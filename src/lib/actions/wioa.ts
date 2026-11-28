@@ -12,7 +12,7 @@ import type {
 import { requireUser, requireCoordinator } from './guard';
 import { getRole } from '@/lib/supabase/server';
 import { matchWorkforceOffice } from '@/lib/wioa/matching';
-import { shouldRequireEdd, EDD_REQUIREMENT_NAME } from '@/lib/wioa/documents';
+import { filterApplicableRequirements } from '@/lib/wioa/documents';
 import { nextEligibilityStatusOptions, nextFundingStatusOptions } from '@/lib/wioa/status';
 import { uploadWioaDocumentFile, getWioaDocumentSignedUrl } from '@/lib/supabase/wioa-storage';
 import { logAuditEvent } from './audit';
@@ -69,20 +69,28 @@ function orNull(value: FormDataEntryValue | null): string | null {
  * requires the applicant to be 18+, so letting an under-18 profile save and only flagging it later
  * would let the whole outreach/eligibility flow start on a profile that can never actually
  * qualify. */
-function requireAge18Plus(dateOfBirth: string): void {
+/** Returns the problem instead of throwing — this is the one write path for dateOfBirth, called
+ * from /learner/funding (AddressCapture), a page whose render shape varies with case data. A
+ * thrown error here hits the same CLAUDE.local.md #11 swallow-into-"Minified React error #441"
+ * failure mode as the rest of this file's expected-validation throws. */
+function age18PlusError(dateOfBirth: string): string | null {
   const dob = new Date(dateOfBirth);
-  if (Number.isNaN(dob.getTime())) throw new Error('Enter a valid date of birth.');
+  if (Number.isNaN(dob.getTime())) return 'Enter a valid date of birth.';
   const eighteenthBirthday = new Date(dob);
   eighteenthBirthday.setFullYear(dob.getFullYear() + 18);
   if (eighteenthBirthday.getTime() > Date.now()) {
-    throw new Error('You must be at least 18 years old to start the WIOA eligibility process.');
+    return 'You must be at least 18 years old to start the WIOA eligibility process.';
   }
+  return null;
 }
 
-export async function updateWioaProfile(formData: FormData): Promise<void> {
+export async function updateWioaProfile(formData: FormData): Promise<WioaActionResult> {
   const user = await requireUser();
   const dateOfBirth = String(formData.get('dateOfBirth') ?? '');
-  if (dateOfBirth) requireAge18Plus(dateOfBirth);
+  if (dateOfBirth) {
+    const error = age18PlusError(dateOfBirth);
+    if (error) return { ok: false, error };
+  }
 
   // RLS-scoped (docs/build/PHASE_1_DB_ACCESS_DECISION.md) — always the caller's own profile.
   await withRlsContext({ userId: user.id, role: getRole(user) ?? 'LEARNER' }, (tx) =>
@@ -119,6 +127,7 @@ export async function updateWioaProfile(formData: FormData): Promise<void> {
   );
 
   revalidatePath('/learner/funding');
+  return { ok: true };
 }
 
 /** Creates the master case's eligibility document checklist — one WioaDocument (MISSING) per
@@ -133,11 +142,7 @@ async function createCaseDocumentChecklist(
   const requirements = await tx.wioaDocumentRequirement.findMany({
     where: { workforceBoardId },
   });
-  const applicable = requirements.filter(
-    (r) =>
-      !r.conditional ||
-      (r.name === EDD_REQUIREMENT_NAME && shouldRequireEdd(unemploymentInsuranceStatus)),
-  );
+  const applicable = filterApplicableRequirements(requirements, unemploymentInsuranceStatus);
   if (applicable.length === 0) return;
 
   await tx.wioaDocument.createMany({
@@ -161,7 +166,7 @@ export async function sendWioaOutreach(
   recipient: string,
   subject: string,
   body: string,
-): Promise<void> {
+): Promise<WioaActionResult> {
   const user = await requireUser();
   const role = getRole(user) ?? 'LEARNER';
 
@@ -233,14 +238,20 @@ export async function sendWioaOutreach(
   revalidatePath('/learner/funding');
 
   if (failureReason) {
-    throw new Error('Could not send this email. Please try again.');
+    // Expected failure (email delivery), not thrown — /learner/funding's component tree varies
+    // with case/requirements state (CLAUDE.md's "Error handling convention", CLAUDE.local.md #11:
+    // a thrown error here can get swallowed into a generic "Minified React error #441" under
+    // cacheComponents instead of reaching the learner). The communication row above already
+    // records the failure either way.
+    return { ok: false, error: 'Could not send this email. Please try again.' };
   }
+  return { ok: true };
 }
 
 /** Learner picks a course to request WIOA funding for, once they're WIOA Eligible (spec Section 3
  * step 10 — "Once eligible, track the ETPL apprenticeship training funding request"). Creates the
  * WioaCourseCase/funding record; the eligibility side (master case) is untouched. */
-export async function requestCourseFunding(courseSlug: string): Promise<void> {
+export async function requestCourseFunding(courseSlug: string): Promise<WioaActionResult> {
   const user = await requireUser();
   const role = getRole(user) ?? 'LEARNER';
   const course = await prisma.course.findUniqueOrThrow({
@@ -248,19 +259,21 @@ export async function requestCourseFunding(courseSlug: string): Promise<void> {
     select: { id: true },
   });
 
-  await withRlsContext({ userId: user.id, role }, async (tx) => {
+  // Expected validation failures returned, not thrown — same reasoning as the rest of this file's
+  // WioaActionResult conversions (/learner/funding's render shape varies with case data).
+  const error = await withRlsContext({ userId: user.id, role }, async (tx) => {
     const masterCase = await tx.wioaCase.findUnique({ where: { learnerId: user.id } });
     if (!masterCase) {
-      throw new Error('Start the WIOA eligibility process before requesting course funding.');
+      return 'Start the WIOA eligibility process before requesting course funding.';
     }
     if (masterCase.status !== 'WIOA_ELIGIBLE') {
-      throw new Error('You must be WIOA Eligible before requesting funding for a course.');
+      return 'You must be WIOA Eligible before requesting funding for a course.';
     }
 
     const existing = await tx.wioaCourseCase.findFirst({
       where: { learnerId: user.id, courseId: course.id, closedAt: null },
     });
-    if (existing) return;
+    if (existing) return null;
 
     const courseCase = await tx.wioaCourseCase.create({
       data: { learnerId: user.id, courseId: course.id, masterCaseId: masterCase.id },
@@ -272,9 +285,12 @@ export async function requestCourseFunding(courseSlug: string): Promise<void> {
         changedBy: user.id,
       },
     });
+    return null;
   });
+  if (error) return { ok: false, error };
 
   revalidatePath('/learner/funding');
+  return { ok: true };
 }
 
 /** Learner document upload (spec Section 9), against the master case's eligibility checklist.
@@ -306,6 +322,8 @@ export async function uploadWioaDocument(
     where: { id: documentId },
     include: { masterCase: true },
   });
+  // SAFE-THROW: genuine access control (ownership check), runs before any conditional rendering —
+  // same reasoning as a requireX guard, just not using that naming convention.
   if (doc.masterCase.learnerId !== user.id) {
     throw new Error('Not your document.');
   }
@@ -468,6 +486,9 @@ export async function getWioaDocumentUrl(documentId: string): Promise<string> {
   const rlsDoc = await withRlsContext({ userId: staff.id, role: getRole(staff) ?? '' }, (tx) =>
     tx.wioaDocument.findUniqueOrThrow({ where: { id: documentId } }),
   );
+  // SAFE-THROW: not a validation/business-rule failure on a page's main render path — this is a
+  // one-off data fetch (open-the-file-in-a-new-tab), called from a click handler with its own
+  // try/catch at the call site, not rendered conditionally into the page itself.
   if (!rlsDoc.storagePath) throw new Error('No file uploaded for this document.');
   await logAuditEvent({
     actor: staff,
@@ -535,6 +556,8 @@ export async function getWioaDocumentVersionsForLearner(
     where: { id: documentId },
     include: { masterCase: true },
   });
+  // SAFE-THROW: genuine access control (ownership check), runs before any conditional rendering —
+  // same reasoning as a requireX guard, just not using that naming convention.
   if (doc.masterCase.learnerId !== user.id) {
     throw new Error('Not your document.');
   }
@@ -564,6 +587,7 @@ export async function getWioaDocumentVersionUrlForLearner(versionId: string): Pr
     where: { id: versionId },
     include: { document: { include: { masterCase: true } } },
   });
+  // SAFE-THROW: genuine access control (ownership check), same reasoning as above.
   if (version.document.masterCase.learnerId !== user.id) {
     throw new Error('Not your document.');
   }
@@ -581,13 +605,15 @@ export async function setWioaDocumentStatus(
   documentId: string,
   status: 'ACCEPTED' | 'REJECTED',
   rejectionReason?: string,
-): Promise<void> {
+): Promise<WioaActionResult> {
   const doc = await prisma.wioaDocument.findUniqueOrThrow({ where: { id: documentId } });
   const staff = await requireMasterCaseAccess(doc.masterCaseId);
   const resolvedRejectionReason =
     status === 'REJECTED' ? rejectionReason?.trim() || 'Resubmission required.' : null;
+  // Expected validation, returned not thrown — called from WioaCaseDetailView on
+  // /coordinator/[caseId], the page CLAUDE.local.md #11's incident happened on.
   if (resolvedRejectionReason && containsSsnPattern(resolvedRejectionReason)) {
-    throw new Error('Rejection reason cannot contain a Social Security Number.');
+    return { ok: false, error: 'Rejection reason cannot contain a Social Security Number.' };
   }
 
   await withRlsContext({ userId: staff.id, role: getRole(staff) ?? '' }, (tx) =>
@@ -612,6 +638,7 @@ export async function setWioaDocumentStatus(
 
   revalidatePath('/coordinator');
   revalidatePath('/partner');
+  return { ok: true };
 }
 
 /** Staff-driven eligibility status transition (master case) — linear, not skippable/reversible
@@ -848,23 +875,30 @@ function validateFundingSequencing(fields: WioaFundingFields): void {
     trainingStartDate != null ||
     !!fields.authorizationStatus?.trim();
 
+  // SAFE-THROW (applies to every throw below): this helper's only caller, updateWioaFunding,
+  // wraps the call in a try/catch that converts any throw here to { ok: false, error }.
   if (hasAuthorizationData && !submittedAt) {
     throw new Error(
       'Record the ETPL funding request as submitted before filling in authorization details.',
     );
   }
+  // SAFE-THROW: see note above validateFundingSequencing's first check.
   if ((fields.approvedAmount != null || approvalDate) && !itaIssuedAt) {
     throw new Error('Record the ITA issue date before the approved amount or approval date.');
   }
+  // SAFE-THROW: see note above validateFundingSequencing's first check.
   if (trainingStartDate && !approvalDate) {
     throw new Error('Record the approval date before a training start date.');
   }
+  // SAFE-THROW: see note above validateFundingSequencing's first check.
   if (itaIssuedAt && submittedAt && itaIssuedAt < submittedAt) {
     throw new Error('ITA issue date cannot be before the request submission date.');
   }
+  // SAFE-THROW: see note above validateFundingSequencing's first check.
   if (approvalDate && itaIssuedAt && approvalDate < itaIssuedAt) {
     throw new Error('Approval date cannot be before the ITA issue date.');
   }
+  // SAFE-THROW: see note above validateFundingSequencing's first check.
   if (trainingStartDate && approvalDate && trainingStartDate < approvalDate) {
     throw new Error('Training start date cannot be before the approval date.');
   }
@@ -956,9 +990,12 @@ export async function updateWioaFunding(
 export async function assignWioaCasePartnerStaff(
   masterCaseId: string,
   partnerStaffId: string | null,
-): Promise<void> {
+): Promise<WioaActionResult> {
   const user = await requireUser();
   const role = getRole(user);
+  // SAFE-THROW: genuine access control, not a data-dependent validation — this runs before any of
+  // WioaCaseDetailView/WioaCaseListView's conditional rendering is reached, so it stays a throw
+  // and hits the error boundary like the rest of this file's access-control checks.
   if (role !== 'ADMIN' && role !== 'WIOA_COORDINATOR') {
     throw new Error('Admin or Coordinator access required.');
   }
@@ -966,10 +1003,13 @@ export async function assignWioaCasePartnerStaff(
   // Previously accepted any id with no check it was even a Partner Staff account, active or not —
   // getPartnerStaffRoster (src/lib/data/learners.ts) already excludes deactivated staff, so this
   // reuses the exact same roster the UI's own dropdown is built from rather than re-deriving it.
+  // Returned, not thrown (CLAUDE.md's "Error handling convention") — this is an expected failure
+  // (a stale dropdown option, not a broken app) on /coordinator/[caseId] and /partner, both pages
+  // whose render shape varies with case data (CLAUDE.local.md #11).
   if (partnerStaffId !== null) {
     const roster = await getPartnerStaffRoster();
     if (!roster.some((p) => p.id === partnerStaffId)) {
-      throw new Error('That account is not an active Partner Staff member.');
+      return { ok: false, error: 'That account is not an active Partner Staff member.' };
     }
   }
 
@@ -991,6 +1031,7 @@ export async function assignWioaCasePartnerStaff(
   revalidatePath('/coordinator');
   revalidatePath(`/coordinator/${masterCaseId}`);
   revalidatePath('/partner');
+  return { ok: true };
 }
 
 /** Clears a Partner Staff account's open case assignments — called when they lose the
@@ -1022,12 +1063,14 @@ export async function unassignPartnerStaffCases(
  * note") — logged as a WioaCommunication with the NOTE channel against the master case, which
  * `getWioaCommunications` explicitly excludes from the learner's own Funding-page outreach log.
  * `recipient` is a fixed placeholder, not a real address — nothing is sent. */
-export async function addWioaCaseNote(masterCaseId: string, body: string): Promise<void> {
+export async function addWioaCaseNote(masterCaseId: string, body: string): Promise<WioaActionResult> {
   const user = await requireMasterCaseAccess(masterCaseId);
   const role = getRole(user) ?? 'PARTNER_STAFF';
   const trimmed = body.trim();
-  if (!trimmed) throw new Error('Note cannot be empty.');
-  if (trimmed.length > 2000) throw new Error('Note is too long.');
+  // Expected validation, returned not thrown — called from WioaCaseListView/PartnerRosterView/
+  // PartnerTraineeDetailView, all pages whose render shape varies with case data.
+  if (!trimmed) return { ok: false, error: 'Note cannot be empty.' };
+  if (trimmed.length > 2000) return { ok: false, error: 'Note is too long.' };
 
   await withRlsContext({ userId: user.id, role }, async (tx) => {
     const masterCase = await tx.wioaCase.findUniqueOrThrow({
@@ -1049,6 +1092,7 @@ export async function addWioaCaseNote(masterCaseId: string, body: string): Promi
   revalidatePath(`/partner/${masterCaseId}`);
   revalidatePath('/coordinator');
   revalidatePath(`/coordinator/${masterCaseId}`);
+  return { ok: true };
 }
 
 /** Sends a real reminder email (src/lib/email.ts — Resend) listing the master case's
@@ -1057,10 +1101,14 @@ export async function addWioaCaseNote(masterCaseId: string, body: string): Promi
  * verified in Resend yet, so delivery only actually reaches Resend's own verified test address
  * until that's resolved — sendEmail() still runs for real and the WioaCommunication log entry is
  * real either way. */
-export async function sendWioaCaseReminder(masterCaseId: string): Promise<void> {
+export async function sendWioaCaseReminder(masterCaseId: string): Promise<WioaActionResult> {
   const user = await requireMasterCaseAccess(masterCaseId);
   const role = getRole(user) ?? 'PARTNER_STAFF';
-  await enforceRateLimit(user.id, 'wioa-case-reminder', 20, 15 * 60 * 1000);
+  try {
+    await enforceRateLimit(user.id, 'wioa-case-reminder', 20, 15 * 60 * 1000);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Too many attempts.' };
+  }
 
   const { learnerId, missingDocumentNames } = await withRlsContext(
     { userId: user.id, role },
@@ -1081,7 +1129,9 @@ export async function sendWioaCaseReminder(masterCaseId: string): Promise<void> 
   // Supabase Auth Admin API call — must happen outside the RLS transaction above (CLAUDE.md
   // performance conventions: never hold a pooler slot across a network call).
   const learner = await getLearnerById(learnerId);
-  if (!learner?.email) throw new Error('Learner has no email on file.');
+  // Expected failure, returned not thrown — called from WioaCaseListView/PartnerRosterView/
+  // PartnerTraineeDetailView, same reasoning as addWioaCaseNote above.
+  if (!learner?.email) return { ok: false, error: 'Learner has no email on file.' };
 
   const subject = `Reminder: documents needed for your WIOA case`;
   const list =
@@ -1120,6 +1170,7 @@ export async function sendWioaCaseReminder(masterCaseId: string): Promise<void> 
   revalidatePath(`/coordinator/${masterCaseId}`);
 
   if (failureReason) {
-    throw new Error('Could not send this reminder email. Please try again.');
+    return { ok: false, error: 'Could not send this reminder email. Please try again.' };
   }
+  return { ok: true };
 }

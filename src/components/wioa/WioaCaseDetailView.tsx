@@ -550,14 +550,18 @@ function DocumentReviewRow({
 
   function review(status: 'ACCEPTED' | 'REJECTED') {
     startTransition(async () => {
-      try {
-        await setWioaDocumentStatus(doc.id, status, status === 'REJECTED' ? reason : undefined);
+      const result = await setWioaDocumentStatus(
+        doc.id,
+        status,
+        status === 'REJECTED' ? reason : undefined,
+      );
+      if (result.ok) {
         toast.success(status === 'ACCEPTED' ? 'Document accepted' : 'Document rejected');
         setReviewing(false);
         setReason('');
         router.refresh();
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not update the document.');
+      } else {
+        toast.error(result.error);
       }
     });
   }
@@ -716,12 +720,12 @@ function AssignmentControl({
 
   function assign(partnerStaffId: string) {
     startTransition(async () => {
-      try {
-        await assignWioaCasePartnerStaff(wioaCase.id, partnerStaffId || null);
+      const result = await assignWioaCasePartnerStaff(wioaCase.id, partnerStaffId || null);
+      if (result.ok) {
         toast.success(partnerStaffId ? 'Case assigned' : 'Case unassigned');
         router.refresh();
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not update the assignment.');
+      } else {
+        toast.error(result.error);
       }
     });
   }

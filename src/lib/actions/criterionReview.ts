@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin } from './guard';
-import { applyEvidenceStatus } from './progress';
+import { applyEvidenceStatus, type ProgressActionResult } from './progress';
 import { logAuditEvent } from './audit';
 import type { AnnotationMark } from '@/lib/types/annotation';
 
@@ -27,11 +27,13 @@ export async function setCriterionVerdict(
   criterionId: string,
   met: boolean,
   reviewerNote?: string,
-): Promise<void> {
+): Promise<ProgressActionResult> {
   const admin = await requireAdmin();
 
   // Scopes the write to this submission's own course, so a stale/forged criterionId from a
-  // different course can't attach a verdict to evidence it was never assessed against.
+  // different course can't attach a verdict to evidence it was never assessed against. Returned,
+  // not thrown — ADM11-PerCriterionReview's render shape varies with criterion state (CLAUDE.md's
+  // "Error handling convention").
   const evidence = await prisma.evidenceSubmission.findUniqueOrThrow({
     where: { id: evidenceSubmissionId },
     include: {
@@ -43,7 +45,7 @@ export async function setCriterionVerdict(
     select: { courseId: true },
   });
   if (criterion.courseId !== evidence.enrollment.course.id) {
-    throw new Error("This criterion does not belong to this submission's course.");
+    return { ok: false, error: "This criterion does not belong to this submission's course." };
   }
 
   await prisma.criterionAssessment.upsert({
@@ -60,6 +62,7 @@ export async function setCriterionVerdict(
   });
 
   revalidateReviewViews(evidence.enrollment.learnerId, evidence.enrollment.course.slug);
+  return { ok: true };
 }
 
 /** Feature #8 — ADM12-PhotoAnnotation's "Save annotation". Reviewer-only marks on the learner's
@@ -68,7 +71,7 @@ export async function saveCriterionAnnotation(
   criterionAssessmentId: string,
   annotationData: AnnotationMark[],
   reviewerNote?: string,
-): Promise<void> {
+): Promise<ProgressActionResult> {
   const admin = await requireAdmin();
 
   const assessment = await prisma.criterionAssessment.findUniqueOrThrow({
@@ -81,8 +84,9 @@ export async function saveCriterionAnnotation(
       },
     },
   });
+  // Returned, not thrown — same reasoning as setCriterionVerdict above.
   if (!assessment.learnerFilePath) {
-    throw new Error('This criterion has no submitted photo to annotate.');
+    return { ok: false, error: 'This criterion has no submitted photo to annotate.' };
   }
 
   await prisma.criterionAssessment.update({
@@ -104,21 +108,24 @@ export async function saveCriterionAnnotation(
     assessment.evidenceSubmission.enrollment.learnerId,
     assessment.evidenceSubmission.enrollment.course.slug,
   );
+  return { ok: true };
 }
 
 /** ADM11-PerCriterionReview's "Mark complete" / "Request resubmission" actions. "Mark complete"
  * goes through `applyEvidenceStatus('approved')` — the single gated-certification check point
- * (src/lib/actions/progress.ts) — so it throws the same error a bulk-approve would if a mandatory
- * criterion isn't Met yet; this screen is what lets Admin clear that before retrying. */
+ * (src/lib/actions/progress.ts) — so it returns the same { ok: false, error } a bulk-approve would
+ * get if a mandatory criterion isn't Met yet; this screen is what lets Admin clear that before
+ * retrying. */
 export async function finalizeCriterionReview(
   learnerId: string,
   courseSlug: string,
   decision: 'complete' | 'resubmit',
   overallNote?: string,
-): Promise<void> {
+): Promise<ProgressActionResult> {
   const admin = await requireAdmin();
   const status = decision === 'complete' ? 'approved' : 'rejected';
-  await applyEvidenceStatus(admin, learnerId, courseSlug, status, overallNote);
+  const result = await applyEvidenceStatus(admin, learnerId, courseSlug, status, overallNote);
+  if (!result.ok) return result;
   if (decision === 'resubmit') {
     await logAuditEvent({
       actor: admin,
@@ -128,4 +135,5 @@ export async function finalizeCriterionReview(
     });
   }
   revalidateReviewViews(learnerId, courseSlug);
+  return { ok: true };
 }

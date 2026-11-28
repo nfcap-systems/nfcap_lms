@@ -104,9 +104,9 @@ describe('evidence → certificate', () => {
     await enroll(course.slug);
     mockAuthUser('ADMIN', fakeUserId());
 
-    await expect(setEvidenceStatus(learnerId, course.slug, 'approved')).rejects.toThrow(
-      /no evidence submission/i,
-    );
+    const result = await setEvidenceStatus(learnerId, course.slug, 'approved');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/no evidence submission/i);
   });
 
   it('refuses to sign a file URL for a submission with no attachment', async () => {

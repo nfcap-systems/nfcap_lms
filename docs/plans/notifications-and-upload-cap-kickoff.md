@@ -420,32 +420,43 @@ nothing about the real user path on its own, so this was checked by hand against
   behavior, not a leak between environments or a bug to fix. Flagging it here rather than quietly
   correcting the brief's assumption without saying why it didn't hold.
 
-**`On Stage` is not `Done`.** `CAP-1`/`CAP-2`/`CAP-5` and `NOTIF-0`/`NOTIF-1` are merged to
-`stage`; `stage` has never been
-promoted to `main` and nothing in this repo is in production. Phase 5 feature #6 (Document Upload
-Limits) is therefore *verified*, not shipped — `docs/build/PHASE_5_PROGRESS.md` should say exactly
-that and no more.
+**`On Stage` is not `Done`.** All ten tickets — `CAP-1`/`CAP-2`/`CAP-5`, `NOTIF-0`/`NOTIF-1`/
+`NOTIF-2`/`NOTIF-3`, and `CAP-3`/`CAP-4`/`CAP-6` — are merged to `stage` (table above); `stage` has
+never been promoted to `main` and nothing in this repo is in production. Phase 5 feature #6
+(Document Upload Limits) is therefore *verified*, not shipped — `docs/build/PHASE_5_PROGRESS.md`
+should say exactly that and no more. **Corrected 2026-11-28** — this section and the one below
+previously still listed `CAP-3`/`CAP-4`/`CAP-6` and the `gh`-account/retention items as open after
+they'd already been resolved or merged; left uncorrected for a day, the exact kind of drift
+`CLAUDE.md`'s "known environment issues" section warns about.
 
 ## Open questions and blocked items
+
+Everything that was open here is now resolved. Kept for the record, not as a live list:
 
 - **Does any document requirement need more than one file? Resolved 2026-11-28 — no.** A slot
   holds exactly **one** live file — each upload archives the previous one. Sadin confirmed the
   single-live-file model is correct as-is: a multi-page/month requirement (e.g. three months of
   pay stubs for "proof of income") gets combined into one PDF before upload, not split across
-  slots. `CAP-4` and `CAP-6` build against the existing model — no schema rethink beyond what was
+  slots. `CAP-4` and `CAP-6` built against the existing model — no schema rethink beyond what was
   already planned (`CAP-4`'s nullable `uploadLimitOverride Int?` on `WioaDocument`).
-- **Email deliverability** — SPF/DKIM and bounce handling remain blocked on DNS access NFCAP has
-  not provided. Decision 2 removes this from the critical path; it is still a launch blocker for
-  anything that must reach a real inbox.
-- **Is the retention sweep's cron actually running?** `runDataRetentionSweep`
+- **`CAP-3`/`CAP-4`/`CAP-6` — resolved 2026-11-28.** Built, merged (PR #40, `0f4c537`), and
+  manually verified against seeded capped-document data on `learner@nfcap.demo` (seed data cleaned
+  up afterward). No longer blocked on anything.
+- **Which `gh` account is authenticated — resolved.** `manjila-tech` confirmed as the account used
+  for PR #36 onward, matching commit authorship and the approver-is-never-the-pusher rule. `CLAUDE.md`'s
+  "known environment issues" section still carries the standing reminder to check
+  `gh auth status` before any write, since the drift to `anishb-nepa` was observed recurring on its
+  own, not from a one-time cause.
+- **Is the retention sweep's cron actually running?** Still genuinely open — not part of this
+  track's scope, carried here only because it was raised during it. `runDataRetentionSweep`
   (`src/lib/actions/retention.ts`) only destroys documents for cases that ended
-  `CLOSED_INELIGIBLE` past the retention window — correct, but it means that for every learner who
-  succeeds, files are kept permanently, and the upload cap is the only bound that exists on active
-  and approved cases. A `chore/disable-data-retention-cron` branch exists; confirm current state.
-- **Which `gh` account is authenticated.** `01447cd` records drift to `anishb-nepa`; the standing
-  rule is `manjila-tech` for this repo, matching commit authorship and the
-  approver-is-never-the-pusher rule. Confirm before the executor opens a PR, or the author and the
-  approver are the same person.
+  `CLOSED_INELIGIBLE` past the retention window, so for every learner who succeeds, files are kept
+  permanently and the upload cap is the only bound on active/approved cases. A
+  `chore/disable-data-retention-cron` branch exists; confirm current state before relying on this
+  doc's description of it.
+- **Email deliverability** — still genuinely open, also out of this track's scope. SPF/DKIM and
+  bounce handling remain blocked on DNS access NFCAP has not provided. Decision 2 removes this
+  from the critical path; it is still a launch blocker for anything that must reach a real inbox.
 
 ## Estimate risk, recorded rather than buried
 
@@ -477,33 +488,31 @@ recorded the same way, per decision 3.
 Read docs/plans/notifications-and-upload-cap-kickoff.md first — it is the local source of truth
 for this work (Plane is not connected; see Step 4).
 
-Three decisions are closed and must not be reopened: two notification panels (not one shared),
-in-app notifications only (no email until DNS exists), and the staff upload action + learner
-upload history are built as normal capability with no client conversation (see Decision 3 for how
-that shapes naming and copy).
+State as of 2026-11-28: all ten tickets are On Stage, not Done — merged to `stage`, nothing in
+production yet.
 
-State as of 2026-11-27, end of day:
+- CAP-1/CAP-2/CAP-5 — PR #35, merge 0782d5e. Closes Phase 5 feature #6 (Document Upload Limits).
+- NOTIF-0/NOTIF-1 — PR #36, merge 88496bd. Emit path split; both notification panels (learner +
+  staff) live on stage with unread badges.
+- NOTIF-2 (EVIDENCE_REVIEWED emitter) — PR #38, merge ee70625.
+- NOTIF-3 (WIOA follow-up triggers emit notifications, plus the two WIOA spec gaps folded in) —
+  PR #39, merge beb3799.
+- CAP-3/CAP-4/CAP-6 (flag capped documents to staff, staff "allow another upload", learner upload
+  history) — PR #40, merge 0f4c537. Manually verified 2026-11-28 against seeded capped-document
+  data on learner@nfcap.demo; seed data cleaned up afterward. Docs-only commit 5b12fe8 recording
+  that verification is sitting on local `stage`, deliberately unpushed — fold it into whichever
+  branch opens the next PR rather than pushing it alone.
 
-- Five of the ten tickets are On Stage, not Done — nothing is in production.
-  CAP-1/CAP-2/CAP-5 merged via PR #35 (merge 0782d5e), closing Phase 5 feature #6.
-  NOTIF-0/NOTIF-1 merged via PR #36 (merge 88496bd) — the emit path is split and both
-  notification panels are live on stage with unread badges.
-- Step 0 is closed: both boards drawn and approved, LRN18-NotificationsPanel indexed in 2c4cbb1.
-  The boards were drawn by the executor rather than the lead; that deviation and its mitigation
-  are recorded in the deviations section.
-- CAP-3 is now unblocked and is the smallest remaining piece — one emitNotification call plus a
-  follow-up-queue row. NOTIF-2 (EVIDENCE_REVIEWED emitter) is unblocked and has no migration.
-  Neither is briefed; only this file's Step 2 and Step 3 describe them.
-- NOTIF-3 is unblocked but needs a NotificationType migration, plus the two WIOA spec gaps folded
-  in (the missing upcoming-appointment trigger, and the calendar-vs-business-day bug). Per
-  CLAUDE.local.md #8, generate AND apply the migration before writing code against it; per #3,
-  restart the dev server after prisma generate.
-- CAP-4 and CAP-6 stay blocked — their board amendments are still undrawn, and the open product
-  question below may change their shape entirely.
-- Loose end from PR #36, not actioned: Header.tsx and AppShell.tsx are dead code with a
-  placeholder bell wired in. Needs a cleanup ticket in docs/build/DEFECTS_AND_HARDENING.md.
+This track is functionally done. The one unanswered product question it depended on (does any
+WIOA document requirement need more than one file?) was resolved 2026-11-28 — no, a slot holds
+exactly one live file by design, confirmed with Sadin.
 
-The one unanswered product question that outranks everything: does any WIOA document requirement
-need more than one file? A slot holds exactly one live file today. Ask NFCAP before building
-CAP-4 or CAP-6.
+Open loose ends, not part of this track's scope but surfaced during it (see "Open questions and
+blocked items"): the retention-sweep cron's current state is unconfirmed, and email deliverability
+is still blocked on DNS access NFCAP hasn't provided. Also still open from PR #36: Header.tsx and
+AppShell.tsx are dead code with a placeholder bell wired in (D-8 in
+docs/build/DEFECTS_AND_HARDENING.md).
+
+Before starting new work, check with the user what the next ticket is — this doc's own worklist
+has nothing left unbuilt.
 ```

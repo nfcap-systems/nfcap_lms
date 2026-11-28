@@ -24,6 +24,7 @@ import type {
   WioaCommunicationRecord,
   WioaCaseRecord,
   WioaCourseFundingRecord,
+  WioaBoardDocumentRequirement,
 } from '@/lib/data/wioa';
 import {
   WIOA_FUNDING_STATUS_LABEL,
@@ -32,7 +33,7 @@ import {
 } from '@/lib/wioa/status';
 import type { WioaEmailTemplateRecord } from '@/lib/data/wioa-email-template';
 import type { MatchedOffice } from '@/lib/wioa/matching';
-import { WioaCaseFeed } from './WioaCaseFeed';
+import { WioaStatusSummary, WioaCaseDocuments } from './WioaCaseFeed';
 
 export function FundingView({
   profile,
@@ -44,6 +45,7 @@ export function FundingView({
   learnerName,
   learnerEmail,
   emailTemplate,
+  preCaseRequirements,
 }: {
   profile: LearnerProfile | null;
   match: MatchedOffice | null;
@@ -54,6 +56,9 @@ export function FundingView({
   learnerName: string;
   learnerEmail: string;
   emailTemplate: WioaEmailTemplateRecord;
+  /** Personalized, board-matched requirements shown before any case exists — see
+   * getApplicableDocumentRequirements. Empty when there's no board match yet. */
+  preCaseRequirements: WioaBoardDocumentRequirement[];
 }) {
   if (!profile || profile.fundingSource !== 'WIOA_PENDING' || !profile.zip) {
     return <AddressCapture profile={profile} />;
@@ -88,6 +93,7 @@ export function FundingView({
       mobilePhone={profile.mobilePhone ?? ''}
       trainingApprenticeshipInterest={profile.trainingApprenticeshipInterest ?? ''}
       emailTemplate={emailTemplate}
+      preCaseRequirements={preCaseRequirements}
     />
   );
 }
@@ -170,12 +176,12 @@ function FundingRequestsCard({
   function request() {
     if (!selectedCourseId) return;
     startTransition(async () => {
-      try {
-        await requestCourseFunding(selectedCourseId);
+      const result = await requestCourseFunding(selectedCourseId);
+      if (result.ok) {
         setSelectedCourseId('');
         router.refresh();
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Could not submit this funding request.');
+      } else {
+        toast.error(result.error);
       }
     });
   }
@@ -242,8 +248,12 @@ function AddressCapture({ profile }: { profile: LearnerProfile | null }) {
         <form
           action={(formData) =>
             startTransition(async () => {
-              await updateWioaProfile(formData);
-              router.refresh();
+              const result = await updateWioaProfile(formData);
+              if (result.ok) {
+                router.refresh();
+              } else {
+                toast.error(result.error);
+              }
             })
           }
           className="flex flex-col gap-4"
@@ -361,6 +371,7 @@ function MatchedOfficeView({
   mobilePhone,
   trainingApprenticeshipInterest,
   emailTemplate,
+  preCaseRequirements,
 }: {
   match: MatchedOffice;
   restrictedCourses: { id: string; title: string }[];
@@ -374,6 +385,7 @@ function MatchedOfficeView({
   mobilePhone: string;
   trainingApprenticeshipInterest: string;
   emailTemplate: WioaEmailTemplateRecord;
+  preCaseRequirements: WioaBoardDocumentRequirement[];
 }) {
   // The learner now has one course-less master case, not one per course
   // (docs/plans/wioa-spec-alignment-kickoff.md #1). Which course they'll eventually request
@@ -409,25 +421,24 @@ function MatchedOfficeView({
 
   function confirmSend() {
     startTransition(async () => {
-      try {
-        await sendWioaOutreach(match.contact?.id ?? null, recipient, subject, body);
+      const result = await sendWioaOutreach(match.contact?.id ?? null, recipient, subject, body);
+      if (result.ok) {
         setEmailOpen(false);
         router.refresh();
-      } catch (err) {
+      } else {
         // Dialog stays open (unlike the success path) so the learner can retry without
         // re-filling the form — a failed send must not look identical to a successful one.
-        toast.error(
-          err instanceof Error ? err.message : 'Could not send this email. Please try again.',
-        );
+        toast.error(result.error);
       }
     });
   }
 
   return (
     <div className="flex flex-col gap-6">
+      {activeCase && <WioaStatusSummary wioaCase={activeCase} />}
+
       <Card>
-        <CardHeader className="flex flex-col items-start gap-1.5">
-          <Badge tone="info">Step 1 of 2 — Confirm your eligibility</Badge>
+        <CardHeader>
           <CardTitle>Your matched workforce office</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -449,7 +460,7 @@ function MatchedOfficeView({
             </div>
           )}
 
-          {restrictedCourses.length > 0 && (
+          {activeCase?.status !== 'WIOA_ELIGIBLE' && restrictedCourses.length > 0 && (
             <div className="flex items-start gap-2 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/5 p-3 text-xs text-[var(--ink)]">
               <Icon name="alert-circle" className="mt-0.5 size-3.5 shrink-0 text-[var(--accent)]" />
               <span>
@@ -479,10 +490,10 @@ function MatchedOfficeView({
         </CardContent>
       </Card>
 
-      {activeCase && <WioaCaseFeed wioaCase={activeCase} />}
+      {activeCase && <WioaCaseDocuments wioaCase={activeCase} />}
 
       {activeCase && activeCase.status !== 'WIOA_ELIGIBLE' && restrictedCourses.length > 0 && (
-        <Card className="border-dashed bg-[var(--surface-muted)]">
+        <Card id="funding-section" className="border-dashed bg-[var(--surface-muted)]">
           <CardHeader className="flex flex-col items-start gap-1.5">
             <Badge tone="neutral" className="inline-flex items-center gap-1">
               <Icon name="lock" className="size-3" />
@@ -500,10 +511,12 @@ function MatchedOfficeView({
       )}
 
       {activeCase?.status === 'WIOA_ELIGIBLE' && (
-        <FundingRequestsCard
-          restrictedCourses={restrictedCourses}
-          fundingRequests={fundingRequests}
-        />
+        <div id="funding-section">
+          <FundingRequestsCard
+            restrictedCourses={restrictedCourses}
+            fundingRequests={fundingRequests}
+          />
+        </div>
       )}
 
       {communications.length > 0 && (
@@ -572,7 +585,12 @@ function MatchedOfficeView({
       <Dialog
         open={requirementsOpen}
         onClose={() => setRequirementsOpen(false)}
-        title="Eligibility document requirements"
+        title="Documents you'll need"
+        description={
+          activeCase && activeCase.documents.length > 0
+            ? `Tracked against your case — ${match.board.name}.`
+            : `Personalized from your intake answers — ${match.board.name}. Start gathering these now; you don't need to contact your office first.`
+        }
       >
         {activeCase && activeCase.documents.length > 0 ? (
           <ul className="flex flex-col gap-3">
@@ -583,10 +601,19 @@ function MatchedOfficeView({
               </li>
             ))}
           </ul>
+        ) : preCaseRequirements.length > 0 ? (
+          <ul className="flex flex-col gap-3">
+            {preCaseRequirements.map((req) => (
+              <li key={req.id}>
+                <p className="text-sm font-medium text-[var(--ink)]">{req.name}</p>
+                <p className="text-sm text-[var(--ink-muted)]">{req.description}</p>
+              </li>
+            ))}
+          </ul>
         ) : (
           <p className="text-sm text-[var(--ink-muted)]">
-            Your full document checklist becomes available once your WIOA case opens after outreach
-            is sent — including any documents specific to {match.board.name}.
+            No document requirements are on file yet for {match.board.name}. Contact your office
+            directly if you have questions about what to prepare.
           </p>
         )}
       </Dialog>

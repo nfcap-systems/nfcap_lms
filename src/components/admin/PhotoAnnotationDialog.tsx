@@ -197,15 +197,14 @@ export function PhotoAnnotationDialog({
   function save() {
     setSaving(true);
     startTransition(async () => {
-      try {
-        await saveCriterionAnnotation(criterionAssessmentId, marks, note);
+      const result = await saveCriterionAnnotation(criterionAssessmentId, marks, note);
+      if (result.ok) {
         toast.success('Annotation saved');
         onClose();
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not save the annotation.');
-      } finally {
-        setSaving(false);
+      } else {
+        toast.error(result.error);
       }
+      setSaving(false);
     });
   }
 

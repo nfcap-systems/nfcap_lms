@@ -26,7 +26,9 @@ describe('enrollment gating', () => {
   it('refuses to enroll in a RESTRICTED course with no unlock', async () => {
     const course = await createCourse({ access: 'RESTRICTED' });
 
-    await expect(enroll(course.slug)).rejects.toThrow(/restricted/i);
+    const result = await enroll(course.slug);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/restricted/i);
 
     const enrollment = await prisma.enrollment.findUnique({
       where: { learnerId_courseId: { learnerId, courseId: course.id } },
@@ -51,7 +53,9 @@ describe('enrollment gating', () => {
   it('still refuses to mark a lesson complete in a RESTRICTED, unenrolled course', async () => {
     const course = await createCourse({ access: 'RESTRICTED' });
 
-    await expect(markLessonComplete(course.slug, 'lesson-1')).rejects.toThrow(/restricted/i);
+    const result = await markLessonComplete(course.slug, 'lesson-1');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/restricted/i);
   });
 
   it('non-admins cannot grant a course unlock', async () => {

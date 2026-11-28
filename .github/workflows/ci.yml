@@ -25,6 +25,9 @@ jobs:
       - name: Prisma generate
         run: npx prisma generate
 
+      - name: Check for unsafe throws in Server Actions
+        run: node scripts/check-action-throws.mjs --enforce=wioa.ts,progress.ts,criterionReview.ts
+
       - name: Build
         run: npm run build
         env:

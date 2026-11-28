@@ -11,6 +11,13 @@ import { enforceRateLimit } from '@/lib/rate-limit';
 import { uploadEvidenceFile, getEvidenceFileSignedUrl } from '@/lib/supabase/evidence-storage';
 import { emitNotification } from '@/lib/notifications/emit';
 
+/** Expected validation/business-rule failures are returned, not thrown — the same reasoning as
+ * WioaActionResult in src/lib/actions/wioa.ts (CLAUDE.md's "Error handling convention",
+ * CLAUDE.local.md #11): every exported action below is called from /learner/courses/[courseId]'s
+ * family of pages or /admin/reviews, both of which render conditionally on evidence/criterion
+ * state, so a thrown error here risks the same "Minified React error #441" swallow. */
+export type ProgressActionResult = { ok: true } | { ok: false; error: string };
+
 /** Must be unique per learner, not just per course — `certificateCode` has a global unique
  * constraint, but this used to be built from `courseSlug` alone, so the second learner ever
  * certified for any given course would collide with the first and the certificate insert would
@@ -53,6 +60,9 @@ async function getOrCreateEnrollment(learnerId: string, courseSlug: string) {
     const unlock = await prisma.courseUnlock.findUnique({
       where: { learnerId_courseId: { learnerId, courseId: course.id } },
     });
+    // SAFE-THROW: this private helper's every caller (enroll, markLessonComplete,
+    // recordQuizAttempt, submitEvidence, submitGuidedEvidence) wraps the call in a try/catch that
+    // converts this to { ok: false, error }, same pattern as validateFundingSequencing in wioa.ts.
     if (!unlock) {
       throw new Error('This course is restricted and has not been unlocked for you yet.');
     }
@@ -92,84 +102,117 @@ export async function grantCourseUnlock(learnerId: string, courseSlug: string): 
   revalidateLearnerViews(learnerId, courseSlug);
 }
 
-export async function enroll(courseSlug: string): Promise<void> {
+export async function enroll(courseSlug: string): Promise<ProgressActionResult> {
   const user = await requireUser();
-  await getOrCreateEnrollment(user.id, courseSlug);
+  try {
+    await getOrCreateEnrollment(user.id, courseSlug);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Could not enroll.' };
+  }
   revalidateLearnerViews(user.id, courseSlug);
+  return { ok: true };
 }
 
-export async function markLessonComplete(courseSlug: string, lessonId: string): Promise<void> {
+export async function markLessonComplete(
+  courseSlug: string,
+  lessonId: string,
+): Promise<ProgressActionResult> {
   const user = await requireUser();
-  const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
-  await prisma.completedLesson.upsert({
-    where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
-    update: {},
-    create: { enrollmentId: enrollment.id, lessonId },
-  });
+  try {
+    const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    await prisma.completedLesson.upsert({
+      where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
+      update: {},
+      create: { enrollmentId: enrollment.id, lessonId },
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not mark this lesson complete.',
+    };
+  }
   revalidateLearnerViews(user.id, courseSlug);
+  return { ok: true };
 }
 
 export async function recordQuizAttempt(
   courseSlug: string,
   scorePercent: number,
   passed: boolean,
-): Promise<void> {
+): Promise<ProgressActionResult> {
   const user = await requireUser();
-  const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+  try {
+    const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
 
-  // Quiz Engine Depth (docs/build/LAYER1_DATA_MODEL_DESIGN.md) — Assessment.maxAttempts null
-  // means unlimited, reproducing today's behavior exactly for every assessment that hasn't
-  // opted into the new field.
-  const assessment = await prisma.assessment.findUnique({
-    where: { courseId: enrollment.courseId },
-    select: { maxAttempts: true },
-  });
-  if (assessment?.maxAttempts != null) {
-    const attemptCount = await prisma.quizAttempt.count({
-      where: { enrollmentId: enrollment.id },
+    // Quiz Engine Depth (docs/build/LAYER1_DATA_MODEL_DESIGN.md) — Assessment.maxAttempts null
+    // means unlimited, reproducing today's behavior exactly for every assessment that hasn't
+    // opted into the new field.
+    const assessment = await prisma.assessment.findUnique({
+      where: { courseId: enrollment.courseId },
+      select: { maxAttempts: true },
     });
-    if (attemptCount >= assessment.maxAttempts) {
-      throw new Error(
-        `You have used all ${assessment.maxAttempts} allowed attempts for this quiz.`,
-      );
+    if (assessment?.maxAttempts != null) {
+      const attemptCount = await prisma.quizAttempt.count({
+        where: { enrollmentId: enrollment.id },
+      });
+      if (attemptCount >= assessment.maxAttempts) {
+        return {
+          ok: false,
+          error: `You have used all ${assessment.maxAttempts} allowed attempts for this quiz.`,
+        };
+      }
     }
-  }
 
-  await prisma.quizAttempt.create({ data: { enrollmentId: enrollment.id, scorePercent, passed } });
+    await prisma.quizAttempt.create({ data: { enrollmentId: enrollment.id, scorePercent, passed } });
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not record this quiz attempt.',
+    };
+  }
   revalidateLearnerViews(user.id, courseSlug);
+  return { ok: true };
 }
 
 export async function submitEvidence(
   courseSlug: string,
   description: string,
   file: File | null,
-): Promise<void> {
+): Promise<ProgressActionResult> {
   const user = await requireUser();
-  await enforceRateLimit(user.id, 'submit-evidence', 20, 15 * 60 * 1000);
-  if (containsSsnPattern(description)) {
-    throw new Error('Evidence description cannot contain a Social Security Number.');
-  }
-  const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+  try {
+    await enforceRateLimit(user.id, 'submit-evidence', 20, 15 * 60 * 1000);
+    if (containsSsnPattern(description)) {
+      return { ok: false, error: 'Evidence description cannot contain a Social Security Number.' };
+    }
+    const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
 
-  // Uploaded before the DB write (CLAUDE.md performance conventions — never hold a pooler slot
-  // across a Storage call). Each submission gets its own storage object, same as WIOA documents —
-  // a rejected-then-resubmitted EvidenceSubmission is a new row with a new file, not an overwrite.
-  let filePath: string | undefined;
-  if (file && file.size > 0) {
-    filePath = `${user.id}/${enrollment.id}/${Date.now()}-${file.name}`;
-    await uploadEvidenceFile(filePath, file);
-  }
+    // Uploaded before the DB write (CLAUDE.md performance conventions — never hold a pooler slot
+    // across a Storage call). Each submission gets its own storage object, same as WIOA documents —
+    // a rejected-then-resubmitted EvidenceSubmission is a new row with a new file, not an overwrite.
+    let filePath: string | undefined;
+    if (file && file.size > 0) {
+      filePath = `${user.id}/${enrollment.id}/${Date.now()}-${file.name}`;
+      await uploadEvidenceFile(filePath, file);
+    }
 
-  await prisma.evidenceSubmission.create({
-    data: {
-      enrollmentId: enrollment.id,
-      description,
-      fileName: file && file.size > 0 ? file.name : undefined,
-      filePath,
-      status: PrismaEvidenceStatus.PENDING,
-    },
-  });
+    await prisma.evidenceSubmission.create({
+      data: {
+        enrollmentId: enrollment.id,
+        description,
+        fileName: file && file.size > 0 ? file.name : undefined,
+        filePath,
+        status: PrismaEvidenceStatus.PENDING,
+      },
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not submit this evidence.',
+    };
+  }
   revalidateLearnerViews(user.id, courseSlug);
+  return { ok: true };
 }
 
 /** Short-lived signed URL to view an evidence attachment — the learner who submitted it, or any
@@ -182,6 +225,8 @@ export async function getEvidenceFileUrl(evidenceSubmissionId: string): Promise<
   });
   const isOwner = evidence.enrollment.learnerId === user.id;
   const isAdmin = getRole(user) === 'ADMIN';
+  // SAFE-THROW: genuine access control (ownership check), and a one-off data fetch (open-the-
+  // file-in-a-new-tab) called from a click handler, not rendered conditionally into the page.
   if (!isOwner && !isAdmin) {
     throw new Error('Not your evidence submission.');
   }
@@ -201,6 +246,7 @@ export async function getCriterionFileUrl(criterionAssessmentId: string): Promis
   });
   const isOwner = assessment.evidenceSubmission.enrollment.learnerId === user.id;
   const isAdmin = getRole(user) === 'ADMIN';
+  // SAFE-THROW: same reasoning as getEvidenceFileUrl above.
   if (!isOwner && !isAdmin) {
     throw new Error('Not your evidence submission.');
   }
@@ -235,9 +281,13 @@ export type GuidedCriterionCapture = {
 export async function submitGuidedEvidence(
   courseSlug: string,
   captures: GuidedCriterionCapture[],
-): Promise<void> {
+): Promise<ProgressActionResult> {
   const user = await requireUser();
-  await enforceRateLimit(user.id, 'submit-evidence', 20, 15 * 60 * 1000);
+  try {
+    await enforceRateLimit(user.id, 'submit-evidence', 20, 15 * 60 * 1000);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Too many attempts.' };
+  }
 
   const course = await prisma.course.findUniqueOrThrow({
     where: { slug: courseSlug },
@@ -261,32 +311,37 @@ export async function submitGuidedEvidence(
       : [];
   const carriedIds = new Set(carried.map((a) => a.criterionId));
 
+  // Expected validation failures returned, not thrown (CLAUDE.md's "Error handling convention") —
+  // GuidedEvidenceCapture's per-criterion render shape is exactly the kind of page this applies to.
   const captureIds = new Set(captures.map((c) => c.criterionId));
   if (captureIds.size !== captures.length) {
-    throw new Error('Each criterion can only be submitted once.');
+    return { ok: false, error: 'Each criterion can only be submitted once.' };
   }
   for (const capture of captures) {
     if (!criterionIds.has(capture.criterionId)) {
-      throw new Error('This criterion does not belong to this course.');
+      return { ok: false, error: 'This criterion does not belong to this course.' };
     }
     if (carriedIds.has(capture.criterionId)) {
-      throw new Error('This criterion was already met — it carries forward automatically.');
+      return {
+        ok: false,
+        error: 'This criterion was already met — it carries forward automatically.',
+      };
     }
     if (containsSsnPattern(capture.description)) {
-      throw new Error('Evidence notes cannot contain a Social Security Number.');
+      return { ok: false, error: 'Evidence notes cannot contain a Social Security Number.' };
     }
     const criterion = criterionById.get(capture.criterionId)!;
     const hasFile = Boolean(capture.file && capture.file.size > 0);
     if (criterion.photoRequired && !hasFile) {
-      throw new Error('A photo is required for one of this course’s criteria.');
+      return { ok: false, error: 'A photo is required for one of this course’s criteria.' };
     }
     if (!hasFile && capture.description.trim().length === 0) {
-      throw new Error('Add a photo or a note for each criterion before submitting.');
+      return { ok: false, error: 'Add a photo or a note for each criterion before submitting.' };
     }
   }
   for (const id of criterionIds) {
     if (!carriedIds.has(id) && !captureIds.has(id)) {
-      throw new Error('Submit evidence for every criterion that still needs it.');
+      return { ok: false, error: 'Submit evidence for every criterion that still needs it.' };
     }
   }
 
@@ -348,6 +403,7 @@ export async function submitGuidedEvidence(
   });
 
   revalidateLearnerViews(user.id, courseSlug);
+  return { ok: true };
 }
 
 type AdminActor = Awaited<ReturnType<typeof requireAdmin>>;
@@ -364,13 +420,18 @@ type AdminActor = Awaited<ReturnType<typeof requireAdmin>>;
  * is enforced here rather than only in the new per-criterion screen so there is exactly one path
  * to a Certificate, not two — a course with no criteria at all has nothing to satisfy and approves
  * exactly as it did before this feature existed. */
+/** Expected failures returned, not thrown — the same reasoning as every other function in this
+ * file (CLAUDE.md's "Error handling convention"). This one matters even more than most: it's
+ * shared by setEvidenceStatus, bulkApproveEvidence, and criterionReview.ts's
+ * finalizeCriterionReview, called from /admin/reviews and the per-criterion review screen, both
+ * rendering conditionally on evidence/criterion state. */
 export async function applyEvidenceStatus(
   admin: AdminActor,
   learnerId: string,
   courseSlug: string,
   status: 'approved' | 'rejected',
   reviewerNote?: string,
-): Promise<void> {
+): Promise<ProgressActionResult> {
   const enrollment = await prisma.enrollment.findFirstOrThrow({
     where: { learnerId, course: { slug: courseSlug } },
     include: {
@@ -388,7 +449,7 @@ export async function applyEvidenceStatus(
     },
   });
   const evidence = enrollment.evidenceSubmissions[0];
-  if (!evidence) throw new Error('No evidence submission to update.');
+  if (!evidence) return { ok: false, error: 'No evidence submission to update.' };
 
   if (status === 'approved') {
     const mandatoryIds = enrollment.course.assessmentCriteria
@@ -399,9 +460,10 @@ export async function applyEvidenceStatus(
     );
     const unmetCount = mandatoryIds.filter((id) => !metIds.has(id)).length;
     if (unmetCount > 0) {
-      throw new Error(
-        `Cannot certify: ${unmetCount} mandatory criterion/criteria not yet marked Met. Use the per-criterion review screen.`,
-      );
+      return {
+        ok: false,
+        error: `Cannot certify: ${unmetCount} mandatory criterion/criteria not yet marked Met. Use the per-criterion review screen.`,
+      };
     }
   }
 
@@ -462,6 +524,7 @@ export async function applyEvidenceStatus(
         : `Your evidence for "${enrollment.course.title}" needs another look${reviewerNote ? ` — ${reviewerNote}` : '.'}`,
     link: `/learner/courses/${courseSlug}`,
   });
+  return { ok: true };
 }
 
 /** Admin-only evidence review (docs/product/PRODUCT_CONTEXT.md Section 5: a course completes only once
@@ -470,10 +533,12 @@ export async function setEvidenceStatus(
   learnerId: string,
   courseSlug: string,
   status: 'approved' | 'rejected',
-): Promise<void> {
+): Promise<ProgressActionResult> {
   const admin = await requireAdmin();
-  await applyEvidenceStatus(admin, learnerId, courseSlug, status);
+  const result = await applyEvidenceStatus(admin, learnerId, courseSlug, status);
+  if (!result.ok) return result;
   revalidateLearnerViews(learnerId, courseSlug);
+  return { ok: true };
 }
 
 export type BulkApproveResult = {
@@ -499,9 +564,16 @@ export async function bulkApproveEvidence(
   const admin = await requireAdmin();
   const result: BulkApproveResult = { approved: 0, skipped: [] };
   for (const { learnerId, courseSlug } of items) {
+    // Still wrapped in try/catch, even though applyEvidenceStatus now returns expected failures
+    // as a result — this also guards the genuinely unexpected case (e.g. findFirstOrThrow failing
+    // for one stale item) from aborting the rest of the bulk operation, same as before.
     try {
-      await applyEvidenceStatus(admin, learnerId, courseSlug, 'approved');
-      result.approved += 1;
+      const itemResult = await applyEvidenceStatus(admin, learnerId, courseSlug, 'approved');
+      if (itemResult.ok) {
+        result.approved += 1;
+      } else {
+        result.skipped.push({ learnerId, courseSlug, reason: itemResult.error });
+      }
     } catch (e) {
       result.skipped.push({
         learnerId,

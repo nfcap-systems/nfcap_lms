@@ -44,6 +44,7 @@ export function HomeView({
   wioaCases,
   announcements,
   firstName,
+  pursuingWioaNotStarted,
 }: {
   allCourses: AdminCourse[];
   pathway: AdminCourse[];
@@ -53,6 +54,10 @@ export function HomeView({
   wioaCases: WioaCaseRecord[];
   announcements: Announcement[];
   firstName: string;
+  /** Learner opted into WIOA at signup (`fundingSource: 'WIOA_PENDING'`) but `sendWioaOutreach`
+   * has never run for them — the hero banner below exists because that state was previously only
+   * surfaced by a quiet right-rail card, easy for a first-time, non-technical applicant to miss. */
+  pursuingWioaNotStarted: boolean;
 }) {
   const router = useRouter();
   const [lockedCourse, setLockedCourse] = useState<AdminCourse | null>(null);
@@ -160,6 +165,22 @@ export function HomeView({
 
   return (
     <div className="flex flex-col gap-6">
+      {pursuingWioaNotStarted && (
+        <Link href="/learner/funding" className="wioa-start-banner">
+          <span className="wioa-start-banner-icon">
+            <Icon name="briefcase" className="h-5 w-5" />
+          </span>
+          <span className="wioa-start-banner-txt">
+            <strong>Your training funding application hasn&apos;t started yet</strong>
+            <span>Step 1 of 3 — contact your local workforce office to begin.</span>
+          </span>
+          <span className="wioa-start-banner-cta">
+            Start my application
+            <Icon name="arrow-right" className="h-3.5 w-3.5" />
+          </span>
+        </Link>
+      )}
+
       <div className="greet-row">
         <div>
           {/* suppressHydrationWarning: see the matching comment in

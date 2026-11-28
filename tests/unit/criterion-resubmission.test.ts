@@ -122,10 +122,13 @@ describe('targeted resubmission + attempt history (features #10 / #11)', () => {
     const first = await latestSubmission(course.id);
     await rejectWithBNotMet(course.slug, first.id, { a: a.id, b: b.id, c: c.id });
 
-    await expect(submitGuidedEvidence(course.slug, [note(a.id), note(b.id)])).rejects.toThrow(
-      /already met/i,
-    );
-    await expect(submitGuidedEvidence(course.slug, [])).rejects.toThrow(/every criterion/i);
+    const redoMet = await submitGuidedEvidence(course.slug, [note(a.id), note(b.id)]);
+    expect(redoMet.ok).toBe(false);
+    if (!redoMet.ok) expect(redoMet.error).toMatch(/already met/i);
+
+    const skipUnmet = await submitGuidedEvidence(course.slug, []);
+    expect(skipUnmet.ok).toBe(false);
+    if (!skipUnmet.ok) expect(skipUnmet.error).toMatch(/every criterion/i);
     // Nothing partial was written.
     expect((await latestSubmission(course.id)).id).toBe(first.id);
   });
@@ -138,7 +141,8 @@ describe('targeted resubmission + attempt history (features #10 / #11)', () => {
     const second = await latestSubmission(course.id);
 
     mockAuthUser('ADMIN', adminId);
-    await expect(setEvidenceStatus(learnerId, course.slug, 'approved')).rejects.toThrow();
+    const beforeMet = await setEvidenceStatus(learnerId, course.slug, 'approved');
+    expect(beforeMet.ok).toBe(false);
     await setCriterionVerdict(second.id, b.id, true);
     await setEvidenceStatus(learnerId, course.slug, 'approved');
 
@@ -166,9 +170,9 @@ describe('targeted resubmission + attempt history (features #10 / #11)', () => {
       ),
     );
     await enroll(course.slug);
-    await expect(submitGuidedEvidence(course.slug, [note(a.id)])).rejects.toThrow(
-      /every criterion/i,
-    );
+    const partial = await submitGuidedEvidence(course.slug, [note(a.id)]);
+    expect(partial.ok).toBe(false);
+    if (!partial.ok) expect(partial.error).toMatch(/every criterion/i);
     await submitGuidedEvidence(course.slug, [note(a.id), note(b.id)]);
   });
 

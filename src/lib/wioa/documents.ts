@@ -90,3 +90,17 @@ export const WIOA_DOCUMENT_REQUIREMENT_TEMPLATES: {
 export function shouldRequireEdd(unemploymentInsuranceStatus: string | null): boolean {
   return !!unemploymentInsuranceStatus && unemploymentInsuranceStatus !== 'Not applicable';
 }
+
+/** Trims a board's full `WioaDocumentRequirement` set down to what a specific learner actually
+ * needs — shared by `createCaseDocumentChecklist` (materializes `WioaDocument` rows once a case
+ * opens) and `getApplicableDocumentRequirements` (pre-case "View Requirements" preview), so the
+ * two never drift on which requirements apply to whom. */
+export function filterApplicableRequirements<T extends { name: string; conditional: boolean }>(
+  requirements: T[],
+  unemploymentInsuranceStatus: string | null,
+): T[] {
+  return requirements.filter(
+    (r) =>
+      !r.conditional || (r.name === EDD_REQUIREMENT_NAME && shouldRequireEdd(unemploymentInsuranceStatus)),
+  );
+}

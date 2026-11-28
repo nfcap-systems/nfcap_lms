@@ -1,4 +1,4 @@
-import { getLearnerProfile } from '@/lib/data/wioa';
+import { getLearnerProfile, hasStartedWioaCase } from '@/lib/data/wioa';
 import { wioaNavItem } from '@/lib/nav';
 import { NavLinkItem } from './NavLinkItem';
 
@@ -9,5 +9,12 @@ import { NavLinkItem } from './NavLinkItem';
 export async function WioaNavLink({ userId, role }: { userId: string; role: string }) {
   const profile = await getLearnerProfile({ userId, role }, userId);
   if (profile?.fundingSource !== 'WIOA_PENDING') return null;
-  return <NavLinkItem href={wioaNavItem.href} label={wioaNavItem.label} />;
+
+  // Second round trip, deliberately only paid by learners who opted into WIOA (the branch above
+  // already returned null for everyone else) — flags the same "hasn't started yet" state the
+  // Home hero banner shows, so a learner who navigates away from Home before acting still sees it.
+  const started = await hasStartedWioaCase({ userId, role }, userId);
+  return (
+    <NavLinkItem href={wioaNavItem.href} label={wioaNavItem.label} badge={started ? undefined : 1} />
+  );
 }

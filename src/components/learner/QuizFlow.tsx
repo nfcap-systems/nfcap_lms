@@ -75,15 +75,14 @@ export function QuizFlow({
     const scorePercent = Math.round((correct / total) * 100);
     const passed = correct / total >= assessment.passThreshold;
     startTransition(async () => {
-      try {
-        await recordQuizAttempt(course.id, scorePercent, passed);
+      const result = await recordQuizAttempt(course.id, scorePercent, passed);
+      if (result.ok) {
         setSessionResult({ scorePercent, passed });
         setStep('result');
         router.refresh();
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Could not submit the quiz.';
-        setSubmitError(message);
-        toast.error(message);
+      } else {
+        setSubmitError(result.error);
+        toast.error(result.error);
         setStep('result');
       }
     });

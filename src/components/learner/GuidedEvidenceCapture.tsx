@@ -91,19 +91,17 @@ export function GuidedEvidenceCapture({
     });
     setSubmitting(true);
     startTransition(async () => {
-      try {
-        await submitGuidedEvidence(course.id, captures);
+      const result = await submitGuidedEvidence(course.id, captures);
+      if (result.ok) {
         toast.success(resubmission ? 'Evidence resubmitted' : 'Evidence submitted');
         setDrafts({});
         onSubmitted?.();
         router.refresh();
-      } catch (e) {
-        const message = e instanceof Error ? e.message : 'Something went wrong.';
-        setError(message);
-        toast.error(message);
-      } finally {
-        setSubmitting(false);
+      } else {
+        setError(result.error);
+        toast.error(result.error);
       }
+      setSubmitting(false);
     });
   }
 

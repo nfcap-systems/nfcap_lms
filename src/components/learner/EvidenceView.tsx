@@ -233,12 +233,12 @@ export function EvidenceView({
             const desc = description.trim();
             const attachment = file;
             startTransition(async () => {
-              try {
-                await submitEvidence(course.id, desc, attachment);
+              const result = await submitEvidence(course.id, desc, attachment);
+              if (result.ok) {
                 toast.success(evidence ? 'Evidence resubmitted' : 'Evidence submitted');
                 router.refresh();
-              } catch (e) {
-                toast.error(e instanceof Error ? e.message : 'Could not submit evidence.');
+              } else {
+                toast.error(result.error);
               }
             });
             setResubmitting(false);

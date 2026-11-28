@@ -5,6 +5,7 @@ import {
   getWioaCommunications,
   getWioaCasesForLearner,
   getWioaCourseFundingForLearner,
+  getApplicableDocumentRequirements,
 } from '@/lib/data/wioa';
 import { getWioaEmailTemplate } from '@/lib/data/wioa-email-template';
 import { matchWorkforceOffice } from '@/lib/wioa/matching';
@@ -29,6 +30,12 @@ export default async function FundingPage() {
     .map((c) => ({ id: c.id, title: c.title }));
 
   const match = profile?.zip ? await matchWorkforceOffice(profile.zip, profile.city) : null;
+  const preCaseRequirements = match
+    ? await getApplicableDocumentRequirements(
+        match.board.id,
+        profile?.unemploymentInsuranceStatus ?? null,
+      )
+    : [];
 
   const name = typeof user.user_metadata?.name === 'string' ? user.user_metadata.name : 'You';
   const learnerEmail = user.email ?? '';
@@ -58,6 +65,7 @@ export default async function FundingPage() {
         learnerName={name}
         learnerEmail={learnerEmail}
         emailTemplate={emailTemplate}
+        preCaseRequirements={preCaseRequirements}
       />
     </div>
   );

@@ -94,21 +94,24 @@ export function PartnerTraineeDetailView({
   async function saveNote() {
     if (!note.trim()) return;
     setSavingNote(true);
-    await addWioaCaseNote(wioaCase.id, note.trim());
+    const result = await addWioaCaseNote(wioaCase.id, note.trim());
     setSavingNote(false);
-    setNote('');
-    router.refresh();
+    if (result.ok) {
+      setNote('');
+      router.refresh();
+    } else {
+      toast.error(result.error);
+    }
   }
 
   async function sendReminder() {
     setSendingReminder(true);
-    try {
-      await sendWioaCaseReminder(wioaCase.id);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not send reminder.');
-    } finally {
-      setSendingReminder(false);
+    const result = await sendWioaCaseReminder(wioaCase.id);
+    setSendingReminder(false);
+    if (result.ok) {
       router.refresh();
+    } else {
+      toast.error(result.error);
     }
   }
 

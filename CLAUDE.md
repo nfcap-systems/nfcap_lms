@@ -147,10 +147,20 @@ Do not reopen decisions already closed in `PRODUCT_CONTEXT.md` or the client sco
   Upload Limits), which had been built since 2026-11-25 but never verified. **On Stage, not Done:**
   `stage` has still never been promoted to `main`, so nothing here is in production.
 
-  **Next:** `NOTIF-0` (split `createNotification`'s role-gated export from an internal
-  `emitNotification`, so system-generated notifications aren't blocked by the acting user's role)
-  and `NOTIF-1` (the two panels — boards drawn and approved 2026-11-27). `NOTIF-3` needs a
-  `NotificationType` migration; `CAP-3`/`CAP-4`/`CAP-6` are blocked on board amendments.
+  **`CAP-3`/`CAP-4`/`CAP-6` are also done** — boards drawn/approved, built, merged to `stage` via
+  PR #40 (merge commit `0f4c537`), and manually verified 2026-11-28 against seeded capped-document
+  data on `learner@nfcap.demo` (seed data cleaned up afterward). Detail in
+  `docs/plans/notifications-and-upload-cap-kickoff.md`. **Pending:** commit `5b12fe8` (docs-only —
+  records that verification/cleanup) is on local `stage` but deliberately not pushed; fold it into
+  the next task's PR rather than pushing it on its own.
+
+  **`NOTIF-0`/`NOTIF-1`/`NOTIF-2`/`NOTIF-3` are also all done** — split write path (PR #36,
+  `2788f4a`), the two panels (learner + staff, same PR #36, `6f904c5`), `EVIDENCE_REVIEWED`
+  emission (PR #38, `ee70625`), and WIOA follow-up triggers emitting notifications (PR #39,
+  `beb3799`). This whole notifications-foundation-plus-upload-cap track is functionally complete
+  on `stage`, not in production. `docs/plans/notifications-and-upload-cap-kickoff.md`'s own "Open
+  questions and blocked items" section is stale against this — it still lists these as blocked;
+  correct it before trusting it next session.
 
   **The one open product question outranks all of it:** does any WIOA document requirement need
   more than one file (e.g. "proof of income" = three months of pay stubs)? A slot holds exactly one
