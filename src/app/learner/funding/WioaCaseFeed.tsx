@@ -13,7 +13,7 @@ import {
   CardTitle,
   ProgressBar,
 } from '@/components/ui';
-import { Icon } from '@/components/icons';
+import { Icon, type IconName } from '@/components/icons';
 import {
   uploadWioaDocument,
   getWioaDocumentVersionsForLearner,
@@ -57,16 +57,27 @@ function formatDate(d: Date) {
   });
 }
 
-/** Learner-facing consolidated activity feed for one WIOA case (WIOA_INTEGRATION_PLAN.md
- * Section 7 — a read-only view over outreach log, documents, appointments, and next-step
- * guidance, plus the document upload UI itself).
- *
- * The "Case status" card below is a per-phase vertical timeline (matching docs/MOCKUP-INDEX.md's
- * `LRN10-FundingStatus` board), not a raw dump of every `WioaStatusHistory` row — that granular
- * view belongs to staff (`WioaCaseDetailView.tsx`'s History tab). Each phase's date is the
- * earliest status-history entry whose phase matches it; the current phase shows the next-step
- * guidance instead of a date. */
-export function WioaCaseFeed({ wioaCase }: { wioaCase: WioaCaseRecord }) {
+/** Icon for the "what to do next" card — a quick visual cue, not meant to cover every status
+ * precisely (CLOSED_INELIGIBLE and WIOA_ELIGIBLE are the only ones that need to read distinctly
+ * from "still in progress"). */
+function nextActionIcon(status: WioaCaseRecord['status']): IconName {
+  switch (status) {
+    case 'INITIAL_CONTACT_SENT':
+    case 'AWAITING_RESPONSE':
+      return 'mail';
+    case 'DOCUMENTS_PENDING':
+    case 'WIOA_APPLICATION_SUBMITTED':
+      return 'upload';
+    case 'WIOA_ELIGIBLE':
+      return 'check';
+    case 'CLOSED_INELIGIBLE':
+      return 'alert-circle';
+    default:
+      return 'clock';
+  }
+}
+
+function phaseProgress(wioaCase: WioaCaseRecord) {
   // CLOSED_INELIGIBLE maps to the 'Closed' phase, which isn't one of WIOA_UI_PHASES' steps — fall
   // back to the furthest phase actually reached per statusHistory, so phases genuinely completed
   // before closure still render as done instead of every step going grey.
@@ -85,43 +96,116 @@ export function WioaCaseFeed({ wioaCase }: { wioaCase: WioaCaseRecord }) {
   const phaseDate = (phase: (typeof WIOA_UI_PHASES)[number]) =>
     wioaCase.statusHistory.find((h) => WIOA_STATUS_PHASE[h.status] === phase)?.changedAt ?? null;
 
+  return { phaseIndex, phaseDate };
+}
+
+/** Leads the funding page (locked mockup: temp_ss/mockups/lrn10-funding-option2-full-page.html,
+ * recorded in docs/MOCKUP-INDEX.md's `LRN10-FundingStatus` row) — a plain-language "what to do
+ * next" card ahead of any status detail, then ONE merged status card: the 2-step overview tracker
+ * ("Confirm Your Eligibility" / "Request Funding") as its header, the real 4-phase eligibility
+ * timeline (`WIOA_UI_PHASES`) as its body. "Request Funding" is a real anchor link to the
+ * `#funding-section` card FundingView.tsx renders below. */
+export function WioaStatusSummary({ wioaCase }: { wioaCase: WioaCaseRecord }) {
+  const { phaseIndex, phaseDate } = phaseProgress(wioaCase);
+
   return (
     <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>WIOA eligibility status</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {wioaCase.status === 'CLOSED_INELIGIBLE' && (
-            <Badge tone="danger" className="mb-4">
-              Closed — ineligible
-            </Badge>
-          )}
-          <div className="tl">
-            {WIOA_UI_PHASES.map((phase, i) => {
-              const state = i < phaseIndex ? 'done' : i === phaseIndex ? 'current' : 'future';
-              const date = state === 'done' ? phaseDate(phase) : null;
-              return (
-                <div key={phase} className={`tlrow ${state}`}>
-                  <div className="tldot" />
-                  <div className="tl-status">{phase}</div>
-                  {state === 'current' ? (
-                    <div className="tl-meta">
-                      {WIOA_STATUS_LABEL[wioaCase.status]} —{' '}
-                      {WIOA_STATUS_NEXT_STEP[wioaCase.status]}
-                    </div>
-                  ) : (
-                    date && <div className="tl-meta">{formatDate(date)}</div>
-                  )}
-                </div>
-              );
-            })}
+      <Card className="border-[var(--nfcap-accent)]">
+        <CardContent className="flex items-start gap-4 py-5">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-[var(--nfcap-accent)] text-[var(--nfcap-accent-contrast)]">
+            <Icon name={nextActionIcon(wioaCase.status)} className="size-4.5" />
+          </div>
+          <div className="min-w-0">
+            <p className="mb-1 text-[11px] font-bold tracking-wide text-[var(--nfcap-accent)] uppercase">
+              What to do next
+            </p>
+            <p className="mb-1 text-[15px] font-bold text-[var(--ink)]">
+              {WIOA_STATUS_LABEL[wioaCase.status]}
+            </p>
+            <p className="text-sm text-[var(--ink-muted)]">
+              {WIOA_STATUS_NEXT_STEP[wioaCase.status]}
+            </p>
+            {wioaCase.status === 'WIOA_ELIGIBLE' ? (
+              <a
+                href="#funding-section"
+                className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--nfcap-accent)] px-3.5 text-sm font-medium text-[var(--nfcap-accent-contrast)] transition-colors hover:bg-[var(--nfcap-accent-hover)]"
+              >
+                <Icon name="check" className="size-4" />
+                Request funding
+              </a>
+            ) : (
+              <a
+                href="#funding-documents"
+                className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--nfcap-accent)] px-3.5 text-sm font-medium text-[var(--nfcap-accent-contrast)] transition-colors hover:bg-[var(--nfcap-accent-hover)]"
+              >
+                <Icon name="upload" className="size-4" />
+                Upload documents now
+              </a>
+            )}
           </div>
         </CardContent>
       </Card>
 
+      <Card>
+        <CardContent className="flex flex-col gap-0 pt-5">
+          <div className="flex items-center pb-5">
+            <span className="step2node on">
+              <span className="step2circ">1</span>
+              <span className="step2lbl">Confirm Your Eligibility</span>
+            </span>
+            <span className="step2connector" />
+            <a href="#funding-section" className="step2node">
+              <span className="step2circ">2</span>
+              <span className="step2lbl">Request Funding</span>
+            </a>
+          </div>
+
+          <div className="border-t border-[var(--nfcap-border)] pt-5">
+            {wioaCase.status === 'CLOSED_INELIGIBLE' && (
+              <Badge tone="danger" className="mb-4">
+                Closed — ineligible
+              </Badge>
+            )}
+            <div className="htl">
+              {WIOA_UI_PHASES.map((phase, i) => {
+                const state = i < phaseIndex ? 'done' : i === phaseIndex ? 'current' : 'future';
+                const date = state === 'done' ? phaseDate(phase) : null;
+                return (
+                  <div key={phase} className="htl-step">
+                    <div className={`htl-line ${state === 'done' ? 'done' : ''}`} />
+                    <div className={`htl-dot ${state}`}>
+                      {state === 'done' ? '✓' : state === 'current' ? '•' : '○'}
+                    </div>
+                    <div
+                      className="htl-nm"
+                      style={state === 'future' ? { color: 'var(--ink-faint)' } : undefined}
+                    >
+                      {phase}
+                    </div>
+                    {state === 'current' ? (
+                      <div className="htl-sub">{WIOA_STATUS_LABEL[wioaCase.status]}</div>
+                    ) : (
+                      date && <div className="htl-sub">{formatDate(date)}</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/** Documents + appointments — rendered below the matched-office card (locked mockup order),
+ * anchored at `#funding-documents` so the "what to do next" card's CTA and the browser back/
+ * forward state both land here directly. */
+export function WioaCaseDocuments({ wioaCase }: { wioaCase: WioaCaseRecord }) {
+  return (
+    <div className="flex flex-col gap-6">
       {wioaCase.documents.length > 0 && (
-        <Card>
+        <Card id="funding-documents">
           <CardHeader>
             <CardTitle>Eligibility documents</CardTitle>
           </CardHeader>

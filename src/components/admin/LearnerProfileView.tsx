@@ -520,12 +520,12 @@ function EnrollmentTab({
 
   function updateStatus(courseId: string, status: 'approved' | 'rejected') {
     startTransition(async () => {
-      try {
-        await setEvidenceStatus(learner.id, courseId, status);
+      const result = await setEvidenceStatus(learner.id, courseId, status);
+      if (result.ok) {
         toast.success(status === 'approved' ? 'Evidence approved' : 'Evidence rejected');
         router.refresh();
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not update evidence status.');
+      } else {
+        toast.error(result.error);
       }
     });
   }

@@ -65,12 +65,12 @@ export function CourseOverviewView({
 
   function handleEnroll() {
     startTransition(async () => {
-      try {
-        await enroll(course.id);
+      const result = await enroll(course.id);
+      if (result.ok) {
         toast.success(`Enrolled in ${course.title}`);
         router.refresh();
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not enroll in this course.');
+      } else {
+        toast.error(result.error);
       }
     });
   }

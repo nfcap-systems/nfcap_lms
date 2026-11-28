@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState, type CSSProperties } from 'react';
+import { useActionState, useEffect, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import NextLink from 'next/link';
 import Image from 'next/image';
@@ -41,23 +41,33 @@ export function SignupAstryx() {
   const router = useRouter();
   const [state, formAction, pending] = useActionState(signup, initialState);
 
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [pursuingWioa, setPursuingWioa] = useState(false);
+
   // Repopulate if the learner came back from Step 2 via "Back" — sessionStorage, not state,
-  // survives the navigation away and back. Lazy initializer (not an effect), same pattern as
-  // AppShell's sidebar-collapsed read, so there's no second render just to apply it.
-  const [step1Prefill] = useState<SignupStep1 | null>(() => {
-    if (typeof window === 'undefined') return null;
+  // survives the navigation away and back. Read inside an effect, not a lazy initializer: a
+  // lazy initializer runs during render, so it reads sessionStorage on the client's very first
+  // render too, which the server (no sessionStorage) never rendered — a hydration mismatch.
+  // Reading it here keeps the first render identical on both sides and just fills in on mount.
+  useEffect(() => {
     try {
       const raw = sessionStorage.getItem(SIGNUP_STEP1_KEY);
-      return raw ? (JSON.parse(raw) as SignupStep1) : null;
+      if (!raw) return;
+      const prefill = JSON.parse(raw) as SignupStep1;
+      // Syncing from sessionStorage, an external store unreadable during SSR — this is the
+      // one-time hydration-safe read, not state derived from props/state.
+      /* eslint-disable react-hooks/set-state-in-effect */
+      setName(prefill.name);
+      setEmail(prefill.email);
+      setPassword(prefill.password);
+      setPursuingWioa(true);
+      /* eslint-enable react-hooks/set-state-in-effect */
     } catch {
-      return null;
+      // Ignore — the learner just re-enters name/email/password.
     }
-  });
-
-  const [name, setName] = useState(step1Prefill?.name ?? '');
-  const [email, setEmail] = useState(step1Prefill?.email ?? '');
-  const [password, setPassword] = useState(step1Prefill?.password ?? '');
-  const [pursuingWioa, setPursuingWioa] = useState(Boolean(step1Prefill));
+  }, []);
 
   // @astryxdesign/core's TextInput only sets aria-required, never the native `required`
   // attribute (see src/lib/validation.ts), so this form gets no browser-level blocking on its

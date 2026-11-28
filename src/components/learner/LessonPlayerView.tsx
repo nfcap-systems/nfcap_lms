@@ -42,14 +42,13 @@ export function LessonPlayerView({
   function handleMarkComplete() {
     setError(null);
     startTransition(async () => {
-      try {
-        await markLessonComplete(course.id, active.lesson.id);
+      const result = await markLessonComplete(course.id, active.lesson.id);
+      if (result.ok) {
         toast.success('Lesson marked complete');
         router.refresh();
-      } catch (e) {
-        const message = e instanceof Error ? e.message : 'Something went wrong.';
-        setError(message);
-        toast.error(message);
+      } else {
+        setError(result.error);
+        toast.error(result.error);
       }
     });
   }

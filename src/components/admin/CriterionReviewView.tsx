@@ -40,11 +40,11 @@ export function CriterionReviewView({
     setError(null);
     const note = met ? undefined : noteDrafts[criterionId] || undefined;
     startTransition(async () => {
-      try {
-        await setCriterionVerdict(review.evidenceSubmissionId, criterionId, met, note);
+      const result = await setCriterionVerdict(review.evidenceSubmissionId, criterionId, met, note);
+      if (result.ok) {
         router.refresh();
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not save that verdict.');
+      } else {
+        toast.error(result.error);
       }
     });
   }
@@ -52,16 +52,16 @@ export function CriterionReviewView({
   function saveNote(criterionId: string, met: boolean | null) {
     if (met !== false) return; // note is only persisted alongside a "Not met" verdict
     startTransition(async () => {
-      try {
-        await setCriterionVerdict(
-          review.evidenceSubmissionId,
-          criterionId,
-          false,
-          noteDrafts[criterionId] || undefined,
-        );
+      const result = await setCriterionVerdict(
+        review.evidenceSubmissionId,
+        criterionId,
+        false,
+        noteDrafts[criterionId] || undefined,
+      );
+      if (result.ok) {
         router.refresh();
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not save that note.');
+      } else {
+        toast.error(result.error);
       }
     });
   }
@@ -69,12 +69,17 @@ export function CriterionReviewView({
   function finalize(decision: 'complete' | 'resubmit') {
     setError(null);
     startTransition(async () => {
-      try {
-        await finalizeCriterionReview(learner.id, course.id, decision, overallNote || undefined);
+      const result = await finalizeCriterionReview(
+        learner.id,
+        course.id,
+        decision,
+        overallNote || undefined,
+      );
+      if (result.ok) {
         toast.success(decision === 'complete' ? 'Marked complete' : 'Resubmission requested');
         router.refresh();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Something went wrong.');
+      } else {
+        setError(result.error);
       }
     });
   }

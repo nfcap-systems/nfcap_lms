@@ -10,6 +10,7 @@
     "start": "next start",
     "start:standalone": "node scripts/start-standalone.mjs",
     "lint": "eslint",
+    "check:action-throws": "node scripts/check-action-throws.mjs --enforce=wioa.ts,progress.ts,criterionReview.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prisma:generate": "prisma generate",

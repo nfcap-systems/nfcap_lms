@@ -10,6 +10,8 @@ import { WIOA_ELIGIBILITY_STATUS_PHASE, WIOA_UI_PHASES, type WioaUiPhase } from 
 import { withRlsContext, type SessionContext } from '@/lib/db/rls';
 import { determineWioaFollowUpReason, type WioaFollowUpReasonCode } from '@/lib/wioa/follow-up';
 import { effectiveUploadLimit } from '@/lib/wioa/constants';
+import { filterApplicableRequirements } from '@/lib/wioa/documents';
+import { prisma } from '@/lib/prisma';
 
 export type LearnerProfile = {
   learnerId: string;
@@ -31,6 +33,45 @@ export async function getLearnerProfile(
   learnerId: string,
 ): Promise<LearnerProfile | null> {
   return withRlsContext(viewer, (tx) => tx.learnerProfile.findUnique({ where: { learnerId } }));
+}
+
+export type WioaBoardDocumentRequirement = {
+  id: string;
+  name: string;
+  description: string;
+};
+
+/** The board's document requirements a specific learner actually needs — available the moment
+ * their ZIP matches a board, independent of whether their `WioaCase` exists yet. Lets
+ * "View Requirements" on /learner/funding show a real, personalized list before outreach is sent,
+ * instead of a placeholder (spec §3 step 4 lists it as a peer of Email/Call, not something gated
+ * behind contact). `WioaDocumentRequirement` carries no RLS policy — it's board-level reference
+ * data, not learner-owned, so this reads through the plain client like `matchWorkforceOffice`
+ * does for `WorkforceJurisdiction`/`WorkforceBoard`, not `withRlsContext`. */
+export async function getApplicableDocumentRequirements(
+  workforceBoardId: string,
+  unemploymentInsuranceStatus: string | null,
+): Promise<WioaBoardDocumentRequirement[]> {
+  const requirements = await prisma.wioaDocumentRequirement.findMany({
+    where: { workforceBoardId },
+    select: { id: true, name: true, description: true, conditional: true },
+  });
+  return filterApplicableRequirements(requirements, unemploymentInsuranceStatus);
+}
+
+/** Whether a learner who opted into WIOA at signup (`fundingSource: 'WIOA_PENDING'`) has actually
+ * started the process yet — i.e. whether `sendWioaOutreach` has ever lazily created their master
+ * `WioaCase`. Used to decide whether to show the "start your funding application" prompt on
+ * `/learner` Home and the Funding nav badge; a single narrow existence check, not the full case
+ * record, since neither caller needs more than this boolean. */
+export async function hasStartedWioaCase(
+  viewer: SessionContext,
+  learnerId: string,
+): Promise<boolean> {
+  const wioaCase = await withRlsContext(viewer, (tx) =>
+    tx.wioaCase.findUnique({ where: { learnerId }, select: { id: true } }),
+  );
+  return wioaCase !== null;
 }
 
 export type WioaCommunicationRecord = {

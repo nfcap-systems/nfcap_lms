@@ -120,8 +120,7 @@ export function PartnerRosterView({ rows }: { rows: PartnerRosterRow[] }) {
   function sendReminder(row: PartnerRosterRow) {
     setSendingReminderId(row.id);
     sendWioaCaseReminder(row.id)
-      .then(() => router.refresh())
-      .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not send reminder.'))
+      .then((result) => (result.ok ? router.refresh() : toast.error(result.error)))
       .finally(() => setSendingReminderId(null));
   }
 
@@ -368,11 +367,15 @@ function AddNoteDialog({ row, onClose }: { row: PartnerRosterRow | null; onClose
   async function save() {
     if (!row || !body.trim()) return;
     setSaving(true);
-    await addWioaCaseNote(row.id, body.trim());
+    const result = await addWioaCaseNote(row.id, body.trim());
     setSaving(false);
-    setBody('');
-    onClose();
-    router.refresh();
+    if (result.ok) {
+      setBody('');
+      onClose();
+      router.refresh();
+    } else {
+      toast.error(result.error);
+    }
   }
 
   return (

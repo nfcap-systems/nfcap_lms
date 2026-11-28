@@ -135,16 +135,15 @@ export function WioaCaseListView({
   async function saveNote() {
     if (!noteTarget || !noteBody.trim()) return;
     setSavingNote(true);
-    try {
-      await addWioaCaseNote(noteTarget.caseId, noteBody);
+    const result = await addWioaCaseNote(noteTarget.caseId, noteBody);
+    if (result.ok) {
       toast.success('Note added');
       closeNoteDialog();
       router.refresh();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not save this note.');
-    } finally {
-      setSavingNote(false);
+    } else {
+      toast.error(result.error);
     }
+    setSavingNote(false);
   }
 
   const boards = useMemo(
@@ -490,28 +489,26 @@ function CaseRow({
 
   async function assign(partnerStaffId: string) {
     setAssigning(true);
-    try {
-      await assignWioaCasePartnerStaff(c.id, partnerStaffId || null);
+    const result = await assignWioaCasePartnerStaff(c.id, partnerStaffId || null);
+    if (result.ok) {
       toast.success(partnerStaffId ? 'Case assigned' : 'Case unassigned');
       router.refresh();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not update the assignment.');
-    } finally {
-      setAssigning(false);
+    } else {
+      toast.error(result.error);
     }
+    setAssigning(false);
   }
 
   async function remind() {
     setSendingReminder(true);
-    try {
-      await sendWioaCaseReminder(c.id);
+    const result = await sendWioaCaseReminder(c.id);
+    if (result.ok) {
       toast.success(`Reminder sent to ${c.learnerName}`);
       router.refresh();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not send the reminder.');
-    } finally {
-      setSendingReminder(false);
+    } else {
+      toast.error(result.error);
     }
+    setSendingReminder(false);
   }
 
   return (

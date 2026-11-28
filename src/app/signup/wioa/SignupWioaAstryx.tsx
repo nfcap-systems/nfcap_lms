@@ -97,25 +97,32 @@ export function SignupWioaAstryx() {
   const [state, formAction, pending] = useActionState(signup, initialState);
 
   // Step 1 must have run first — there's no session yet to carry this any other way pre-auth.
-  // Lazy initializer (not an effect), same pattern as AppShell's sidebar-collapsed read. Left in
-  // sessionStorage rather than cleared on read: Step 1's own "Back" prefill (SignupAstryx.tsx)
-  // depends on it still being there if the learner goes back from here. It's per-tab, never
-  // reaches the server, and clears itself when the tab closes either way.
-  const [step1] = useState<SignupStep1 | null>(() => {
-    if (typeof window === 'undefined') return null;
+  // Read inside an effect, not a lazy initializer: a lazy initializer runs during render, so on
+  // the client's very first render it would read sessionStorage and render the full form while
+  // the server (no sessionStorage) rendered null — a hydration mismatch. Starting at null on both
+  // sides and filling in on mount keeps the first render identical. Left in sessionStorage rather
+  // than cleared on read: Step 1's own "Back" prefill (SignupAstryx.tsx) depends on it still being
+  // there if the learner goes back from here. It's per-tab, never reaches the server, and clears
+  // itself when the tab closes either way.
+  const [step1, setStep1] = useState<SignupStep1 | null>(null);
+
+  // Redirecting (a navigation side effect, not React state) belongs in an effect.
+  useEffect(() => {
     try {
       const raw = sessionStorage.getItem(SIGNUP_STEP1_KEY);
-      return raw ? (JSON.parse(raw) as SignupStep1) : null;
+      const prefill = raw ? (JSON.parse(raw) as SignupStep1) : null;
+      if (prefill) {
+        // Syncing from sessionStorage, an external store unreadable during SSR — this is the
+        // one-time hydration-safe read, not state derived from props/state.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setStep1(prefill);
+      } else {
+        router.replace('/signup');
+      }
     } catch {
-      return null;
+      router.replace('/signup');
     }
-  });
-
-  // Redirecting (a navigation side effect, not React state) belongs in an effect — step1 itself
-  // is never set here, only read above.
-  useEffect(() => {
-    if (!step1) router.replace('/signup');
-  }, [step1, router]);
+  }, [router]);
 
   const [dateOfBirth, setDateOfBirth] = useState<ISODateString | undefined>(undefined);
   const [mobilePhone, setMobilePhone] = useState('');
