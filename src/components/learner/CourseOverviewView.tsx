@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { enroll } from '@/lib/actions/progress';
@@ -70,7 +71,7 @@ export function CourseOverviewView({
         toast.success(`Enrolled in ${course.title}`);
         router.refresh();
       } else {
-        toast.error(result.error);
+        showActionError(result.error);
       }
     });
   }

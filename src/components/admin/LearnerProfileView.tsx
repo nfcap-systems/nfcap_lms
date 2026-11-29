@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import { Check, Clipboard, Paperclip, X } from 'lucide-react';
 
 import { Badge as AdminBadge, type badgeVariants } from '@/components/admin-ui/badge';
@@ -525,7 +526,7 @@ function EnrollmentTab({
         toast.success(status === 'approved' ? 'Evidence approved' : 'Evidence rejected');
         router.refresh();
       } else {
-        toast.error(result.error);
+        showActionError(result.error);
       }
     });
   }

@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import { Badge, Button, Field, Textarea } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { submitEvidence, getEvidenceFileUrl } from '@/lib/actions/progress';
@@ -238,7 +239,7 @@ export function EvidenceView({
                 toast.success(evidence ? 'Evidence resubmitted' : 'Evidence submitted');
                 router.refresh();
               } else {
-                toast.error(result.error);
+                showActionError(result.error);
               }
             });
             setResubmitting(false);

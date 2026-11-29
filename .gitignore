@@ -66,4 +66,7 @@ next-env.d.ts
 # Local-only working reports, never pushed
 /docs/local/
 
+# Real applicant PII — never commit (see file's own header)
+/docs/wioa/REAL_WORLD_OUTREACH_EMAILS_CONTEXT.md
+
 .gstack/

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import { Badge, Button, CompletionRing, ProfileHeader, Textarea } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { WioaCaseDetail, WioaDocumentRecord } from '@/lib/data/wioa';
@@ -100,7 +100,7 @@ export function PartnerTraineeDetailView({
       setNote('');
       router.refresh();
     } else {
-      toast.error(result.error);
+      showActionError(result.error);
     }
   }
 
@@ -111,7 +111,7 @@ export function PartnerTraineeDetailView({
     if (result.ok) {
       router.refresh();
     } else {
-      toast.error(result.error);
+      showActionError(result.error);
     }
   }
 

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import {
   Badge,
   Button,
@@ -141,7 +142,7 @@ export function WioaCaseListView({
       closeNoteDialog();
       router.refresh();
     } else {
-      toast.error(result.error);
+      showActionError(result.error);
     }
     setSavingNote(false);
   }
@@ -494,7 +495,7 @@ function CaseRow({
       toast.success(partnerStaffId ? 'Case assigned' : 'Case unassigned');
       router.refresh();
     } else {
-      toast.error(result.error);
+      showActionError(result.error);
     }
     setAssigning(false);
   }
@@ -506,7 +507,7 @@ function CaseRow({
       toast.success(`Reminder sent to ${c.learnerName}`);
       router.refresh();
     } else {
-      toast.error(result.error);
+      showActionError(result.error);
     }
     setSendingReminder(false);
   }

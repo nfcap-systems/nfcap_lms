@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import { updateUserRole } from '@/lib/actions/roles';
 import { setUserActive } from '@/lib/actions/users';
 import { ALL_ROLES, ROLE_DISPLAY_LABEL, type Role } from '@/lib/roles';
@@ -49,7 +50,7 @@ function RoleRow({ user, isSelf }: { user: UserRecord; isSelf: boolean }) {
     setRolePending(false);
     if ('error' in result) {
       setRoleMessage({ type: 'error', text: result.error });
-      toast.error(result.error);
+      showActionError(result.error);
     } else {
       setRoleMessage({ type: 'success', text: 'Role updated.' });
       toast.success(`${user.name}'s role updated to ${ROLE_DISPLAY_LABEL[role]}`);
@@ -64,7 +65,7 @@ function RoleRow({ user, isSelf }: { user: UserRecord; isSelf: boolean }) {
     setActivePending(false);
     if ('error' in result) {
       setActiveMessage({ type: 'error', text: result.error });
-      toast.error(result.error);
+      showActionError(result.error);
     } else {
       setActive(nextActive);
       setActiveMessage({
@@ -197,7 +198,8 @@ export function RoleManagementTable({
     const query = search.trim().toLowerCase();
     return users.filter((u) => {
       if (roleFilter === 'unassigned' && u.role) return false;
-      if (roleFilter !== 'all' && roleFilter !== 'unassigned' && u.role !== roleFilter) return false;
+      if (roleFilter !== 'all' && roleFilter !== 'unassigned' && u.role !== roleFilter)
+        return false;
       if (statusFilter === 'active' && !u.active) return false;
       if (statusFilter === 'deactivated' && u.active) return false;
       if (!query) return true;

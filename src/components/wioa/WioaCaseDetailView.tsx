@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import { Badge, Button, Field, Input, Select, Textarea } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import {
@@ -149,19 +150,21 @@ export function WioaCaseDetailView({
                 Course funding — one per course, independently advanceable
               </div>
               {!wioaCase.fundingRequests || wioaCase.fundingRequests.length === 0 ? (
-                <p style={{ fontSize: 13.5, color: 'var(--ink-muted)' }}>
-                  No course funding request exists yet for this case.
-                </p>
+                <>
+                  <EmptyFundingCard wioaCase={wioaCase} />
+                  <DocumentsInlineCard wioaCase={wioaCase} startTransition={startTransition} />
+                </>
               ) : (
-                wioaCase.fundingRequests.map((fr) => (
-                  <FundingSection key={fr.id} courseCase={fr} />
-                ))
+                wioaCase.fundingRequests.map((fr) => <FundingSection key={fr.id} courseCase={fr} />)
               )}
             </div>
 
             <RightRail
               wioaCase={wioaCase}
               partnerStaffRoster={partnerStaffRoster}
+              hideDocumentsPanel={
+                !wioaCase.fundingRequests || wioaCase.fundingRequests.length === 0
+              }
               onOpenDocuments={() => setView('documents')}
               onOpenHistory={() => setView('history')}
             />
@@ -283,11 +286,16 @@ function EligibilitySection({ wioaCase }: { wioaCase: WioaCaseDetail }) {
 function RightRail({
   wioaCase,
   partnerStaffRoster,
+  hideDocumentsPanel,
   onOpenDocuments,
   onOpenHistory,
 }: {
   wioaCase: WioaCaseDetail;
   partnerStaffRoster?: LearnerRecord[];
+  /** The left column already shows a live DocumentsInlineCard while there's no funding request
+   * yet — showing this panel too would duplicate the same count/review action twice on one
+   * screen. */
+  hideDocumentsPanel?: boolean;
   onOpenDocuments: () => void;
   onOpenHistory: () => void;
 }) {
@@ -323,23 +331,25 @@ function RightRail({
         </div>
       )}
 
-      <div className="rpanel">
-        <div className="rpanel-h">
-          <span className="left">
-            Documents <span className="cnt">{wioaCase.documents.length}</span>
-          </span>
-        </div>
-        <div className="rpanel-b">
-          {wioaCase.documents.length === 0
-            ? 'No documents required for this case.'
-            : `${docsAccepted} accepted${docsAwaiting > 0 ? `, ${docsAwaiting} awaiting review` : ''}.`}
-          <div style={{ marginTop: 9 }}>
-            <Button size="sm" variant="outline" onClick={onOpenDocuments}>
-              Review documents
-            </Button>
+      {!hideDocumentsPanel && (
+        <div className="rpanel">
+          <div className="rpanel-h">
+            <span className="left">
+              Documents <span className="cnt">{wioaCase.documents.length}</span>
+            </span>
+          </div>
+          <div className="rpanel-b">
+            {wioaCase.documents.length === 0
+              ? 'No documents required for this case.'
+              : `${docsAccepted} accepted${docsAwaiting > 0 ? `, ${docsAwaiting} awaiting review` : ''}.`}
+            <div style={{ marginTop: 9 }}>
+              <Button size="sm" variant="outline" onClick={onOpenDocuments}>
+                Review documents
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       <div className="rpanel">
         <div className="rpanel-h">
@@ -446,14 +456,10 @@ function DocumentsView({
 
 function HistoryView({ wioaCase }: { wioaCase: WioaCaseDetail }) {
   return (
-    <div
-      style={{ paddingTop: 8, display: 'grid', gridTemplateColumns: '1fr 1px 320px', gap: 28 }}
-    >
+    <div style={{ paddingTop: 8, display: 'grid', gridTemplateColumns: '1fr 1px 320px', gap: 28 }}>
       <div>
         <p className="panel-h">Status history</p>
-        <p className="panel-sub">
-          Every transition this case has recorded, oldest to most recent.
-        </p>
+        <p className="panel-sub">Every transition this case has recorded, oldest to most recent.</p>
         <div className="tl">
           {[...wioaCase.statusHistory].reverse().map((h, i, arr) => {
             const isCurrent = i === arr.length - 1;
@@ -492,10 +498,10 @@ function HistoryView({ wioaCase }: { wioaCase: WioaCaseDetail }) {
           Why this matters
         </p>
         <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
-          Several of the funding journey&apos;s steps — orientation, CalJOBS, the application,
-          the intake appointment and the eligibility decision — happen with the workforce board,
-          outside this system. Coordinators record each status here as it&apos;s confirmed; the
-          record is never editable after the fact, only appended to.
+          Several of the funding journey&apos;s steps — orientation, CalJOBS, the application, the
+          intake appointment and the eligibility decision — happen with the workforce board, outside
+          this system. Coordinators record each status here as it&apos;s confirmed; the record is
+          never editable after the fact, only appended to.
         </p>
       </div>
     </div>
@@ -561,7 +567,7 @@ function DocumentReviewRow({
         setReason('');
         router.refresh();
       } else {
-        toast.error(result.error);
+        showActionError(result.error);
       }
     });
   }
@@ -571,7 +577,7 @@ function DocumentReviewRow({
       try {
         const result = await allowAnotherWioaDocumentUpload(doc.id);
         if (!result.ok) {
-          toast.error(result.error);
+          showActionError(result.error);
           return;
         }
         toast.success('The learner can upload this document again.');
@@ -725,7 +731,7 @@ function AssignmentControl({
         toast.success(partnerStaffId ? 'Case assigned' : 'Case unassigned');
         router.refresh();
       } else {
-        toast.error(result.error);
+        showActionError(result.error);
       }
     });
   }
@@ -757,6 +763,93 @@ function toDatetimeLocal(value: Date | string | null | undefined): string {
 function toDateInput(value: Date | string | null | undefined): string {
   if (!value) return '';
   return new Date(value).toISOString().slice(0, 10);
+}
+
+/** Ghost/locked preview of the funding path shown while `wioaCase.fundingRequests` is empty —
+ * reuses FundingSection's own .ccard/.pathwrap/.path.sm/.path-step markup instead of a bare
+ * sentence, so there's no visual jump once a real request exists (replaces
+ * temp_ss/mockups/crd-course-funding-empty-state-options.html's Option 5). Document review is
+ * deliberately NOT inside this card — it's a live, always-actionable task regardless of case
+ * status, unlike the funding path itself, so it gets its own non-dashed DocumentsInlineCard
+ * directly below rather than reading as locked/inactive too. */
+function EmptyFundingCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
+  const linearStatuses: WioaFundingStatus[] = WIOA_FUNDING_STATUS_ORDER.filter(
+    (s) => s !== 'FUNDING_DECLINED',
+  );
+  const isEligible = wioaCase.status === 'WIOA_ELIGIBLE';
+
+  return (
+    <div className="ccard locked">
+      <div className="ccard-h">
+        <div>
+          <div className="ccard-title" style={{ color: 'var(--ink-faint)' }}>
+            No course selected yet
+          </div>
+          <div className="ccard-meta">
+            A funding request appears here once the learner picks a course
+          </div>
+        </div>
+        <span className="ccase-tag">Not started</span>
+      </div>
+      <div className="ccard-body">
+        <div className="pathwrap">
+          <div className="path sm">
+            {linearStatuses.map((s) => (
+              <div key={s} className="path-step wrap2 locked-step">
+                {wrapLabel(WIOA_FUNDING_STATUS_LABEL[s])}
+              </div>
+            ))}
+          </div>
+        </div>
+        <p className="path-current">
+          {isEligible
+            ? 'Funding can be requested once the learner selects a course.'
+            : 'This case must reach WIOA Eligible before funding can be requested.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** The live counterpart to EmptyFundingCard above — document review is a real, always-usable
+ * action independent of the case's eligibility/funding status, so it renders as an ordinary
+ * (non-dashed) .rpanel-style card, not inside the locked ghost card. Replaces the right rail's
+ * "Documents" panel while there's no funding request yet (RightRail's `hideDocumentsPanel`) so
+ * the same count/review action doesn't appear twice on one screen
+ * (temp_ss/mockups/crd-course-funding-empty-state-options.html, Option A). */
+function DocumentsInlineCard({
+  wioaCase,
+  startTransition,
+}: {
+  wioaCase: WioaCaseDetail;
+  startTransition: ReturnType<typeof useTransition>[1];
+}) {
+  const docsAccepted = wioaCase.documents.filter((d) => d.status === 'ACCEPTED').length;
+  const docsAwaiting = wioaCase.documents.filter(
+    (d) => d.status === 'UPLOADED' || d.status === 'UNDER_REVIEW',
+  ).length;
+
+  if (wioaCase.documents.length === 0) return null;
+
+  return (
+    <div id="funding-documents" className="rpanel" style={{ marginTop: 14 }}>
+      <div className="rpanel-h">
+        <span className="left">
+          Documents <span className="cnt">{wioaCase.documents.length}</span>
+        </span>
+      </div>
+      <div className="rpanel-b">
+        {docsAccepted} accepted{docsAwaiting > 0 ? `, ${docsAwaiting} awaiting review` : ''}.
+        <div className="doc-panel">
+          <div className="flex flex-col gap-2">
+            {wioaCase.documents.map((doc) => (
+              <DocumentReviewRow key={doc.id} doc={doc} startTransition={startTransition} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** One course's funding pipeline: the step path (DEMO-1 item 2 — a sibling of the eligibility
@@ -850,7 +943,6 @@ function FundingAdvanceControl({ courseCase }: { courseCase: FundingRequest }) {
       );
       if (!result.ok) {
         setError(result.error);
-        toast.error(result.error);
         return;
       }
       toast.success('Funding status updated');
@@ -983,7 +1075,9 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
         <div className="arow">
           <span className="k">Case manager notified</span>
           <span className={funding?.caseManagerNotifiedAt ? 'v' : 'v empty'}>
-            {funding?.caseManagerNotifiedAt ? formatDate(funding.caseManagerNotifiedAt) : 'Not yet notified'}
+            {funding?.caseManagerNotifiedAt
+              ? formatDate(funding.caseManagerNotifiedAt)
+              : 'Not yet notified'}
           </span>
         </div>
         <div className="arow">
@@ -1093,7 +1187,6 @@ function FundingDetailsForm({
       const result = await updateWioaFunding(courseCase.id, fields);
       if (!result.ok) {
         setError(result.error);
-        toast.error(result.error);
         return;
       }
       toast.success('Funding details saved');
@@ -1262,7 +1355,6 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
       );
       if (!result.ok) {
         setError(result.error);
-        toast.error(result.error);
         return;
       }
       toast.success('Case status updated');
@@ -1286,7 +1378,25 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
 
   return (
     <div style={{ marginTop: 10 }} className="flex flex-col gap-3">
-      <Field label="New status" htmlFor="nextStatus" error={error || undefined}>
+      <Field
+        label="New status"
+        htmlFor="nextStatus"
+        error={
+          error ? (
+            <>
+              {error}
+              {/\bdocuments?\b/i.test(error) && (
+                <>
+                  {' '}
+                  <a href="#funding-documents" className="field-error-link">
+                    Review documents →
+                  </a>
+                </>
+              )}
+            </>
+          ) : undefined
+        }
+      >
         <Select
           id="nextStatus"
           value={nextStatus}

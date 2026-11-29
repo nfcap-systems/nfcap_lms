@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "prisma migrate status",
+    "predev": "prisma migrate status && node scripts/check-zip-dataset-freshness.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

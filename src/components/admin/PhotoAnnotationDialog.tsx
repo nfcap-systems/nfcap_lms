@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import { Dialog } from '@/components/ui';
 import { getCriterionFileUrl } from '@/lib/actions/progress';
 import { saveCriterionAnnotation } from '@/lib/actions/criterionReview';
@@ -202,7 +203,7 @@ export function PhotoAnnotationDialog({
         toast.success('Annotation saved');
         onClose();
       } else {
-        toast.error(result.error);
+        showActionError(result.error);
       }
       setSaving(false);
     });

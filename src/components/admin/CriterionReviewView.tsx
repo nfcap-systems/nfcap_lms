@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import { Icon } from '@/components/icons';
 import { getEvidenceFileUrl, getCriterionFileUrl } from '@/lib/actions/progress';
 import { setCriterionVerdict, finalizeCriterionReview } from '@/lib/actions/criterionReview';
@@ -44,7 +45,7 @@ export function CriterionReviewView({
       if (result.ok) {
         router.refresh();
       } else {
-        toast.error(result.error);
+        showActionError(result.error);
       }
     });
   }
@@ -61,7 +62,7 @@ export function CriterionReviewView({
       if (result.ok) {
         router.refresh();
       } else {
-        toast.error(result.error);
+        showActionError(result.error);
       }
     });
   }

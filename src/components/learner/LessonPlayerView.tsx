@@ -48,7 +48,6 @@ export function LessonPlayerView({
         router.refresh();
       } else {
         setError(result.error);
-        toast.error(result.error);
       }
     });
   }

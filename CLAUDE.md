@@ -159,13 +159,14 @@ Do not reopen decisions already closed in `PRODUCT_CONTEXT.md` or the client sco
   emission (PR #38, `ee70625`), and WIOA follow-up triggers emitting notifications (PR #39,
   `beb3799`). This whole notifications-foundation-plus-upload-cap track is functionally complete
   on `stage`, not in production. `docs/plans/notifications-and-upload-cap-kickoff.md`'s own "Open
-  questions and blocked items" section is stale against this — it still lists these as blocked;
-  correct it before trusting it next session.
+  questions and blocked items" section has since been corrected to reflect this.
 
-  **The one open product question outranks all of it:** does any WIOA document requirement need
-  more than one file (e.g. "proof of income" = three months of pay stubs)? A slot holds exactly one
-  live file today and each upload archives the previous, so if the answer is yes, the single-live-file
-  model is the real problem and the cap is only a symptom. Only NFCAP can answer; unanswered.
+  **The product question this track turned on is resolved.** Does any WIOA document requirement
+  need more than one file (e.g. "proof of income" = three months of pay stubs)? No — Sadin
+  confirmed 2026-11-28 the single-live-file model is correct as-is: a multi-page/month requirement
+  gets combined into one PDF before upload, not split across slots. `CAP-3`/`CAP-4`/`CAP-6` were
+  built and verified against that answer (detail above and in
+  `docs/plans/notifications-and-upload-cap-kickoff.md`).
 - **Deployment: self-hosted, VPS + Docker.** Supabase is retained for database and object storage.
   Deploy target was decided 2026-11-01 (VPS + Docker). Replica count is still undecided but isn't a
   blocker — **build for 2+ instances** is already the working assumption everything is built

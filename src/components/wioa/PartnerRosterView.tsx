@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import {
   Badge,
   DataTableCard,
@@ -120,7 +120,7 @@ export function PartnerRosterView({ rows }: { rows: PartnerRosterRow[] }) {
   function sendReminder(row: PartnerRosterRow) {
     setSendingReminderId(row.id);
     sendWioaCaseReminder(row.id)
-      .then((result) => (result.ok ? router.refresh() : toast.error(result.error)))
+      .then((result) => (result.ok ? router.refresh() : showActionError(result.error)))
       .finally(() => setSendingReminderId(null));
   }
 
@@ -374,7 +374,7 @@ function AddNoteDialog({ row, onClose }: { row: PartnerRosterRow | null; onClose
       onClose();
       router.refresh();
     } else {
-      toast.error(result.error);
+      showActionError(result.error);
     }
   }
 

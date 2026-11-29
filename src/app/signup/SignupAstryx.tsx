@@ -20,12 +20,12 @@ import { isValidEmail } from '@/lib/validation';
 
 const MIN_PASSWORD_LENGTH = 6;
 
-// Background: Unsplash License (free for commercial use), photo by Craftsman Concrete Floors.
-// https://unsplash.com/photos/pmWQwdO9Rpg
+// Same background as Step 2 (SignupWioaAstryx.tsx) — a deliberate choice, not an oversight; see
+// docs/plans/demo-6-signup-prefill-and-polish-plan.md item 5 for the tradeoff this accepts.
 const pageStyle: CSSProperties = {
   minHeight: '100vh',
   backgroundImage:
-    'linear-gradient(rgba(15, 17, 21, 0.55), rgba(15, 17, 21, 0.55)), url(/images/auth/warehouse-floor-bg.jpg)',
+    'linear-gradient(rgba(15, 17, 21, 0.6), rgba(15, 17, 21, 0.6)), url(/images/learner/tile-installation.jpg)',
   backgroundSize: 'cover',
   backgroundPosition: 'center',
 };

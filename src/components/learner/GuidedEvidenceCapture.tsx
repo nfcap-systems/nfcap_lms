@@ -99,7 +99,6 @@ export function GuidedEvidenceCapture({
         router.refresh();
       } else {
         setError(result.error);
-        toast.error(result.error);
       }
       setSubmitting(false);
     });

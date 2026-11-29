@@ -733,7 +733,9 @@ export async function advanceWioaEligibilityStatus(
   });
 
   revalidatePath('/coordinator');
+  revalidatePath(`/coordinator/${masterCaseId}`);
   revalidatePath('/partner');
+  revalidatePath(`/partner/${masterCaseId}`);
   revalidatePath('/learner/funding');
   return { ok: true };
 }
@@ -1063,7 +1065,10 @@ export async function unassignPartnerStaffCases(
  * note") — logged as a WioaCommunication with the NOTE channel against the master case, which
  * `getWioaCommunications` explicitly excludes from the learner's own Funding-page outreach log.
  * `recipient` is a fixed placeholder, not a real address — nothing is sent. */
-export async function addWioaCaseNote(masterCaseId: string, body: string): Promise<WioaActionResult> {
+export async function addWioaCaseNote(
+  masterCaseId: string,
+  body: string,
+): Promise<WioaActionResult> {
   const user = await requireMasterCaseAccess(masterCaseId);
   const role = getRole(user) ?? 'PARTNER_STAFF';
   const trimmed = body.trim();

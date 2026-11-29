@@ -307,7 +307,6 @@ function DocumentCard({ doc }: { doc: WioaDocumentRecord }) {
         const result = await uploadWioaDocument(doc.id, file);
         if (!result.ok) {
           setError(result.error);
-          toast.error(result.error);
         } else {
           toast.success(`${doc.requirementName} uploaded`);
           router.refresh();

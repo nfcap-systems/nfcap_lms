@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import {
   Badge,
   Button,
@@ -181,7 +181,7 @@ function FundingRequestsCard({
         setSelectedCourseId('');
         router.refresh();
       } else {
-        toast.error(result.error);
+        showActionError(result.error);
       }
     });
   }
@@ -252,7 +252,7 @@ function AddressCapture({ profile }: { profile: LearnerProfile | null }) {
               if (result.ok) {
                 router.refresh();
               } else {
-                toast.error(result.error);
+                showActionError(result.error);
               }
             })
           }
@@ -428,7 +428,7 @@ function MatchedOfficeView({
       } else {
         // Dialog stays open (unlike the success path) so the learner can retry without
         // re-filling the form — a failed send must not look identical to a successful one.
-        toast.error(result.error);
+        showActionError(result.error);
       }
     });
   }

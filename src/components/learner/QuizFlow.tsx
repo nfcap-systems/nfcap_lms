@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { showActionError } from '@/lib/toast';
 import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { cn } from '@/lib/cn';
@@ -82,7 +82,7 @@ export function QuizFlow({
         router.refresh();
       } else {
         setSubmitError(result.error);
-        toast.error(result.error);
+        showActionError(result.error);
         setStep('result');
       }
     });
