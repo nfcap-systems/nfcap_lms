@@ -2564,6 +2564,16 @@
   }
 }
 
+/* "You're eligible" reads as good news, not an unresolved warning — distinct from the blue
+   "action needed" tone above (docs/plans/demo-4-eligible-learner-notice-kickoff.md). Same green
+   family as the Home right-rail funding-status card's success state. */
+.wioa-start-banner--success {
+  background: linear-gradient(135deg, #15803d, #16a34a);
+}
+.wioa-start-banner--success .wioa-start-banner-cta {
+  color: #15803d;
+}
+
 .greet-row {
   display: flex;
   align-items: flex-end;

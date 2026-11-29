@@ -59,19 +59,20 @@ export async function getApplicableDocumentRequirements(
   return filterApplicableRequirements(requirements, unemploymentInsuranceStatus);
 }
 
-/** Whether a learner who opted into WIOA at signup (`fundingSource: 'WIOA_PENDING'`) has actually
- * started the process yet — i.e. whether `sendWioaOutreach` has ever lazily created their master
- * `WioaCase`. Used to decide whether to show the "start your funding application" prompt on
- * `/learner` Home and the Funding nav badge; a single narrow existence check, not the full case
- * record, since neither caller needs more than this boolean. */
-export async function hasStartedWioaCase(
+/** The Funding nav badge's own status check (`WioaNavLink.tsx`) — `null` means
+ * `sendWioaOutreach` has never run for this learner (no master `WioaCase` yet) and otherwise the
+ * case's current `status`. Deliberately the narrowest field set the nav badge needs, not the full
+ * case record — `WioaNavLink` is its own isolated Suspense boundary specifically to avoid extra
+ * round trips on every learner page load (docs/plans/demo-4-eligible-learner-notice-kickoff.md),
+ * so this stays a single-field `findUnique` rather than reusing `getWioaCasesForLearner`. */
+export async function getWioaCaseStatusForNav(
   viewer: SessionContext,
   learnerId: string,
-): Promise<boolean> {
+): Promise<WioaEligibilityStatus | null> {
   const wioaCase = await withRlsContext(viewer, (tx) =>
-    tx.wioaCase.findUnique({ where: { learnerId }, select: { id: true } }),
+    tx.wioaCase.findUnique({ where: { learnerId }, select: { status: true } }),
   );
-  return wioaCase !== null;
+  return wioaCase?.status ?? null;
 }
 
 export type WioaCommunicationRecord = {

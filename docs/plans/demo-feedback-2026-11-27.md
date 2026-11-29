@@ -41,7 +41,7 @@ its own.
 | `DEMO-1` | Coordinator WIOA screen is confusing; each pipeline needs unmistakable steps | Coordinator UI | **Closed** — Ticket B, PR #41, merge commit `2c00c5a` (2026-11-28) |
 | `DEMO-2` | Eligibility and course-funding must read as two clearly separate tracks | Coordinator UI | **Closed** — Ticket B, PR #41, merge commit `2c00c5a` (2026-11-28) |
 | `DEMO-3` | **The funding pipeline has no UI caller at all** — no course case can be advanced, so no course is ever unlocked | Coordinator UI + actions | **Verified** — see below. Planned: `docs/plans/demo-1-2-3-coordinator-wioa-plan.md` |
-| `DEMO-4` | A WIOA-eligible learner is never told they are eligible | Learner UI (+ notifications boundary) | Not started |
+| `DEMO-4` | A WIOA-eligible learner is never told they are eligible | Learner UI (+ notifications boundary) | **Built 2026-11-29, not yet browser-verified** — `docs/plans/demo-4-eligible-learner-notice-kickoff.md` |
 | `DEMO-5` | Signup form uses free text where the answer is from a known set | Learner form | Not started |
 | `DEMO-6` | Signup form needs sensible prefilled defaults (US dialling code; dependent ZIP) | Learner form | Needs a data-source decision |
 | `DEMO-7` | Funding amounts must be real USD currency | Funding UI | Needs detail from the demo |
@@ -124,6 +124,14 @@ owned by another lead session with an executor mid-build. The part in scope here
 learner's own Funding page shows when their master case reaches `WIOA_ELIGIBLE`. Anything requiring
 a notification or an email is that track's, not this one's — and email to real addresses is blocked
 anyway until a sending domain is verified (`docs/HANDOFF.md` §7).
+
+**Built 2026-11-29**, plan reviewed and cleared (design 9.5/10, eng 9.5/10) before build. Full
+detail: `docs/plans/demo-4-eligible-learner-notice-kickoff.md`. Short version: the Funding page
+itself already told the learner clearly as of PR #42 (2026-11-28, verified 2026-11-29) — the real
+gap was that nothing outside `/learner/funding` said so. Extended the existing "don't make a
+non-technical learner go looking" pattern (Home hero banner + Funding nav badge, previously built
+only for "application not started") to also cover "now eligible, course still unrequested." **Not
+yet browser-verified** — type-check/lint clean, no real-account pass yet.
 
 ### `DEMO-5` — Dropdowns where the answer is from a known set
 

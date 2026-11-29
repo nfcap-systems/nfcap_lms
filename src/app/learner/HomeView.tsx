@@ -45,6 +45,7 @@ export function HomeView({
   announcements,
   firstName,
   pursuingWioaNotStarted,
+  pursuingWioaEligibleFundingAvailable,
 }: {
   allCourses: AdminCourse[];
   pathway: AdminCourse[];
@@ -58,6 +59,11 @@ export function HomeView({
    * has never run for them — the hero banner below exists because that state was previously only
    * surfaced by a quiet right-rail card, easy for a first-time, non-technical applicant to miss. */
   pursuingWioaNotStarted: boolean;
+  /** Master case is `WIOA_ELIGIBLE` and at least one restricted course still has no funding
+   * request on file — same "easy to miss" reasoning as `pursuingWioaNotStarted` above, applied to
+   * the state the right-rail card alone already failed to surface clearly at the 2026-11-27 demo
+   * (docs/plans/demo-4-eligible-learner-notice-kickoff.md). */
+  pursuingWioaEligibleFundingAvailable: boolean;
 }) {
   const router = useRouter();
   const [lockedCourse, setLockedCourse] = useState<AdminCourse | null>(null);
@@ -176,6 +182,25 @@ export function HomeView({
           </span>
           <span className="wioa-start-banner-cta">
             Start my application
+            <Icon name="arrow-right" className="h-3.5 w-3.5" />
+          </span>
+        </Link>
+      )}
+
+      {pursuingWioaEligibleFundingAvailable && (
+        <Link
+          href="/learner/funding#funding-section"
+          className="wioa-start-banner wioa-start-banner--success"
+        >
+          <span className="wioa-start-banner-icon">
+            <Icon name="check" className="h-5 w-5" />
+          </span>
+          <span className="wioa-start-banner-txt">
+            <strong>You&apos;re approved for WIOA funding</strong>
+            <span>Request funding for your course to get it unlocked.</span>
+          </span>
+          <span className="wioa-start-banner-cta">
+            Request funding
             <Icon name="arrow-right" className="h-3.5 w-3.5" />
           </span>
         </Link>

@@ -1,7 +1,11 @@
 import { getAllCourses, getPublishedCourses } from '@/lib/data/courses';
 import { getLearnerProgressMap, getCourseUnlocksForLearner } from '@/lib/data/progress';
 import { getCredentialsForLearner } from '@/lib/data/credentials';
-import { getWioaCasesForLearner, getLearnerProfile } from '@/lib/data/wioa';
+import {
+  getWioaCasesForLearner,
+  getLearnerProfile,
+  getWioaCourseFundingForLearner,
+} from '@/lib/data/wioa';
 import { getActiveAnnouncementsForViewer } from '@/lib/data/announcements';
 import { getAuthUser, getRole } from '@/lib/supabase/server';
 import { HomeView } from './HomeView';
@@ -22,21 +26,35 @@ export default async function LearnerHomePage() {
   // particular opens its own RLS transaction (src/lib/db/rls.ts's withRlsContext), whose comment
   // documents ~1.7-2s baseline connection latency in this environment — batching lets that
   // transaction run concurrently with the others instead of adding its full cost on top.
-  const [progressMap, courseUnlocks, credentials, wioaCases, announcements, learnerProfile] = user
-    ? await Promise.all([
-        getLearnerProgressMap(user.id),
-        getCourseUnlocksForLearner(user.id),
-        getCredentialsForLearner(user.id, allCourses),
-        getWioaCasesForLearner({ userId: user.id, role: getRole(user) ?? 'LEARNER' }, user.id),
-        getActiveAnnouncementsForViewer(user.id, 'learner'),
-        getLearnerProfile({ userId: user.id, role: getRole(user) ?? 'LEARNER' }, user.id),
-      ])
-    : [{}, {}, [], [], [], null];
+  const [progressMap, courseUnlocks, credentials, wioaCases, announcements, learnerProfile, fundingRequests] =
+    user
+      ? await Promise.all([
+          getLearnerProgressMap(user.id),
+          getCourseUnlocksForLearner(user.id),
+          getCredentialsForLearner(user.id, allCourses),
+          getWioaCasesForLearner({ userId: user.id, role: getRole(user) ?? 'LEARNER' }, user.id),
+          getActiveAnnouncementsForViewer(user.id, 'learner'),
+          getLearnerProfile({ userId: user.id, role: getRole(user) ?? 'LEARNER' }, user.id),
+          getWioaCourseFundingForLearner({ userId: user.id, role: getRole(user) ?? 'LEARNER' }, user.id),
+        ])
+      : [{}, {}, [], [], [], null, []];
   const unlockedCourseSlugs = Object.keys(courseUnlocks);
   // "Opted into WIOA at signup but never started" — wioaCases is only ever the one master case
   // (see getWioaCasesForLearner), so an empty array means sendWioaOutreach has never run for them.
   const pursuingWioaNotStarted =
     learnerProfile?.fundingSource === 'WIOA_PENDING' && wioaCases.length === 0;
+
+  // The eligible-learner hero banner (docs/plans/demo-4-eligible-learner-notice-kickoff.md) —
+  // mirrors FundingRequestsCard's own "anything left to request" condition
+  // (src/app/learner/funding/FundingView.tsx) so Home and the Funding page can't disagree about
+  // whether the learner still has an action here.
+  const latestWioaCase = wioaCases[0] ?? null;
+  const requestedCourseIds = new Set(fundingRequests.map((f) => f.courseId));
+  const hasFundableCourseRemaining = allCourses.some(
+    (c) => c.access === 'restricted' && !requestedCourseIds.has(c.id),
+  );
+  const pursuingWioaEligibleFundingAvailable =
+    latestWioaCase?.status === 'WIOA_ELIGIBLE' && hasFundableCourseRemaining;
 
   return (
     <HomeView
@@ -49,6 +67,7 @@ export default async function LearnerHomePage() {
       announcements={announcements}
       firstName={firstName}
       pursuingWioaNotStarted={pursuingWioaNotStarted}
+      pursuingWioaEligibleFundingAvailable={pursuingWioaEligibleFundingAvailable}
     />
   );
 }
