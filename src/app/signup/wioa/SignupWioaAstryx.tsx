@@ -13,12 +13,11 @@ import { InputGroup, InputGroupText } from '@astryxdesign/core/InputGroup';
 import { Selector } from '@astryxdesign/core/Selector';
 import { DateInput } from '@astryxdesign/core/DateInput';
 import type { ISODateString } from '@astryxdesign/core/Calendar';
-import { Typeahead, createStaticSource, type SearchableItem } from '@astryxdesign/core/Typeahead';
 import { Button } from '@astryxdesign/core/Button';
 import { Link } from '@astryxdesign/core/Link';
 import { Divider } from '@astryxdesign/core/Divider';
 import { signup, type AuthFormState } from '@/lib/actions/auth';
-import { lookupZipCityState, lookupCitiesForState } from '@/lib/actions/zip-lookup';
+import { lookupCitiesForState, lookupZipsForCity } from '@/lib/actions/zip-lookup';
 import { SIGNUP_STEP1_KEY, type SignupStep1 } from '../signup-step1-storage';
 
 const ZIP_PATTERN = /^\d{5}$/;
@@ -102,17 +101,13 @@ const STATE_OPTIONS = [
   { value: 'WY', label: 'Wyoming' },
 ];
 
-// Separated from the real city results at the bottom of the dropdown via its own group heading
-// (docs/plans/demo-6-signup-prefill-and-polish-plan.md item 6, point 5) — the bundled GeoNames
+// Appended as the last option in City's own dropdown (docs/plans/demo-6-signup-prefill-and-
+// polish-plan.md item 6, point 5, restyled to a plain Selector below) — the bundled GeoNames
 // dataset won't have every new incorporation/CDP naming edge case, and a closed list must not
 // strand a legitimate applicant the way item 4's "never block submission" principle already
 // guards against for ZIP.
 const CITY_NOT_LISTED_ID = '__city_not_listed__';
-const CITY_NOT_LISTED_ITEM: SearchableItem = {
-  id: CITY_NOT_LISTED_ID,
-  label: "My city isn't listed",
-  auxiliaryData: { group: 'Not listed' },
-};
+const CITY_NOT_LISTED_OPTION = { value: CITY_NOT_LISTED_ID, label: "My city isn't listed" };
 
 // Curated to Contra Costa County, CA's real top non-English languages (census data), per
 // docs/wioa/REAL_WORLD_OUTREACH_EMAILS_CONTEXT.md — not a generic national list.
@@ -158,11 +153,12 @@ const twoColGridStyle: CSSProperties = {
   gap: 12,
 };
 
-// ZIP / City / State order (ZIP drives the other two — see the semantic-order comment at its
-// usage site). ZIP is short and fixed-width; City and State both need room for full names.
+// State / City / ZIP order (State drives City, City drives ZIP — see the semantic-order comment
+// at the usage site; replaces the old ZIP-first flow, docs/plans/demo-6-signup-prefill-and-polish-
+// plan.md item 8). State and City both need room for full names; ZIP is short and fixed-width.
 const threeColGridStyle: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: '0.8fr 1.3fr 1.3fr',
+  gridTemplateColumns: '1.2fr 1.2fr 1fr',
   gap: 12,
 };
 
@@ -239,51 +235,23 @@ export function SignupWioaAstryx() {
   const [mobilePhoneDigits, setMobilePhoneDigits] = useState('');
   const [streetAddress, setStreetAddress] = useState('');
   const [city, setCity] = useState('');
-  const [state2, setState2] = useState('CA');
+  // Empty, not a hardcoded 'CA' — a non-empty default silently defeated the "Select a state
+  // first" disabled-City placeholder below, so every applicant landed on the full city-search
+  // Typeahead before ever touching ZIP (docs/plans/demo-6-signup-prefill-and-polish-plan.md
+  // item 7, point 1).
+  const [state2, setState2] = useState('');
   const [zip, setZip] = useState('');
-  // Tracks the ZIP that produced the current city/state auto-fill, so a later manual edit to City
-  // or State isn't silently overwritten by a stale lookup, and so an unresolved ZIP is visible as
-  // "not found" (docs/plans/demo-6-signup-prefill-and-polish-plan.md item 4: fall back to manual
-  // entry, never block submission).
-  const [zipLookupState, setZipLookupState] = useState<'idle' | 'found' | 'not-found'>('idle');
-  // "Edit" escape hatch: an applicant can override an auto-filled City/State that's wrong, without
-  // having to change the ZIP that produced it. Resets whenever the ZIP itself changes.
-  const [cityStateOverride, setCityStateOverride] = useState(false);
-  const zipFormatValid = ZIP_PATTERN.test(zip);
-  // Gated on zipFormatValid too, not just zipLookupState, so editing the ZIP away from a resolved
-  // one immediately drops the stale "found" message/lock without needing its own effect+setState.
-  const zipResolved = zipLookupState === 'found' && zipFormatValid;
-  const cityStateLocked = zipResolved && !cityStateOverride;
-
-  useEffect(() => {
-    if (!zipFormatValid) return;
-    let cancelled = false;
-    lookupZipCityState(zip).then((result) => {
-      if (cancelled) return;
-      if (result) {
-        setCity(result.city);
-        setState2(result.state);
-        setZipLookupState('found');
-      } else {
-        setZipLookupState('not-found');
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [zip, zipFormatValid]);
 
   // City-as-dependent-dropdown-on-State (docs/plans/demo-6-signup-prefill-and-polish-plan.md item
-  // 6) — only relevant off the ZIP-first path (!cityStateLocked); the ZIP-resolved happy path
-  // above is untouched. `cityOptions` holds the selected State's distinct city list;
-  // `cityListUnavailable` and `cityNotListedChosen` both fall through to the same plain free-text
-  // City field (point 3 and point 5 of the plan resolve to one shared fallback UI).
+  // 6). `cityOptions` holds the selected State's distinct city list; `cityListUnavailable` and
+  // `cityNotListedChosen` both fall through to the same plain free-text City field (point 3 and
+  // point 5 of the plan resolve to one shared fallback UI).
   const [cityOptions, setCityOptions] = useState<string[]>([]);
   const [cityListUnavailable, setCityListUnavailable] = useState(false);
   const [cityNotListedChosen, setCityNotListedChosen] = useState(false);
 
   useEffect(() => {
-    if (cityStateLocked || !state2) return;
+    if (!state2) return;
     let cancelled = false;
     lookupCitiesForState(state2)
       .then((cities) => {
@@ -298,21 +266,61 @@ export function SignupWioaAstryx() {
     return () => {
       cancelled = true;
     };
-  }, [state2, cityStateLocked]);
+  }, [state2]);
 
-  const citySearchSource = useMemo(() => {
-    const base = createStaticSource(cityOptions.map((c): SearchableItem => ({ id: c, label: c })));
-    return {
-      // `base.search` is typed as possibly async (the SearchSource interface allows it, even
-      // though createStaticSource's own implementation is synchronous) — awaiting keeps this
-      // correct either way rather than assuming the concrete implementation never changes.
-      search: async (query: string) => {
-        const matches = await base.search(query);
-        return [...matches, CITY_NOT_LISTED_ITEM];
-      },
-      bootstrap: () => [] as SearchableItem[],
+  // ZIP-as-dependent-dropdown-on-City (docs/plans/demo-6-signup-prefill-and-polish-plan.md item 8)
+  // — replaces the old ZIP-first autofill entirely. `zipOptions` holds the picked City's ZIP list;
+  // 92.6% of cities resolve to exactly one, auto-filled into an editable field (`zipAutoFilled`
+  // drives the confirmation line below); the remainder get a real picker. `cityNotListedChosen`/
+  // `cityListUnavailable` (item 6's own fallback) drop ZIP into the same unvalidated free-text
+  // fallback as City, never blocking submission on a city this dataset doesn't know.
+  const [zipOptions, setZipOptions] = useState<string[]>([]);
+  const [zipListUnavailable, setZipListUnavailable] = useState(false);
+  const [zipAutoFilled, setZipAutoFilled] = useState(false);
+
+  useEffect(() => {
+    if (!state2 || !city || cityNotListedChosen) return;
+    let cancelled = false;
+    lookupZipsForCity(state2, city)
+      .then((zips) => {
+        if (cancelled) return;
+        if (zips.length === 0) {
+          // Shouldn't happen for a city this dataset itself produced, but the same
+          // never-block-submission principle applies if it ever does.
+          setZipListUnavailable(true);
+          setZipOptions([]);
+          setZipAutoFilled(false);
+        } else if (zips.length === 1) {
+          setZipListUnavailable(false);
+          setZipOptions(zips);
+          setZip(zips[0]);
+          setZipAutoFilled(true);
+        } else {
+          setZipListUnavailable(false);
+          setZipOptions(zips);
+          setZip('');
+          setZipAutoFilled(false);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setZipListUnavailable(true);
+        setZipOptions([]);
+        setZipAutoFilled(false);
+      });
+    return () => {
+      cancelled = true;
     };
-  }, [cityOptions]);
+  }, [state2, city, cityNotListedChosen]);
+
+  // Plain dropdown, not search-gated (user feedback 2026-11-29: City should behave like State's
+  // own Selector — open to a browsable list immediately, search optional via `hasSearch`, not a
+  // Typeahead that shows nothing until you type). "My city isn't listed" is just the list's last
+  // option, same as State has no special grouping of its own.
+  const cityOptionList = useMemo(
+    () => [...cityOptions.map((c) => ({ value: c, label: c })), CITY_NOT_LISTED_OPTION],
+    [cityOptions],
+  );
 
   const [preferredLanguage, setPreferredLanguage] = useState('English');
   const [otherLanguage, setOtherLanguage] = useState('');
@@ -345,10 +353,11 @@ export function SignupWioaAstryx() {
           <input type="hidden" name="pursuingWioa" value="on" />
           <input type="hidden" name="dateOfBirth" value={dateOfBirth ?? ''} />
           <input type="hidden" name="trainingApprenticeshipInterest" value={TRAINING_INTEREST} />
-          {/* City's visible control changes shape (locked display / Typeahead / free-text
-              fallback) depending on path, so submission goes through one hidden input instead of
-              relying on whichever control is currently rendered to carry `htmlName` itself. */}
+          {/* City's and ZIP's visible controls each change shape depending on path, so submission
+              goes through hidden inputs instead of relying on whichever control is currently
+              rendered to carry `htmlName` itself. */}
           <input type="hidden" name="city" value={city} />
+          <input type="hidden" name="zip" value={zip} />
           <input
             type="hidden"
             name="mobilePhone"
@@ -390,13 +399,20 @@ export function SignupWioaAstryx() {
                 />
 
                 <InputGroup label="Mobile phone" isRequired style={{ width: '100%' }}>
-                  <InputGroupText>+1</InputGroupText>
+                  {/* Background matched to the input's own wrapper (`--color-background-surface`,
+                      the same token Field itself uses) instead of InputGroupText's default muted
+                      grey — reads as "+1" inline within one field rather than a separate boxed
+                      segment. */}
+                  <InputGroupText style={{ backgroundColor: 'var(--color-background-surface)' }}>
+                    +1
+                  </InputGroupText>
                   <TextInput
                     label="Number"
                     isLabelHidden
                     type="tel"
                     inputMode="numeric"
                     autoComplete="tel-national"
+                    placeholder="(XXX) XXX-XXXX"
                     value={formatUsPhoneDigits(mobilePhoneDigits)}
                     onChange={(v) => setMobilePhoneDigits(v.replace(/\D/g, '').slice(0, 10))}
                   />
@@ -436,45 +452,42 @@ export function SignupWioaAstryx() {
                 onChange={setStreetAddress}
               />
 
-              {/* ZIP first — it's the field that drives the other two (semantic order: the
-                  applicant provides the one piece of information that determines the rest, see
-                  docs/plans/demo-6-signup-prefill-and-polish-plan.md item 4). */}
+              {/* State drives City, City drives ZIP (semantic order: the applicant provides the
+                  one piece of information that determines the next, left to right — replaces the
+                  old ZIP-first flow, docs/plans/demo-6-signup-prefill-and-polish-plan.md item 8). */}
               <div style={threeColGridStyle}>
-                <TextInput
-                  label="ZIP code"
-                  htmlName="zip"
-                  inputMode="numeric"
-                  autoComplete="postal-code"
+                <Selector
+                  label="State"
+                  htmlName="state"
                   isRequired
                   width="100%"
-                  value={zip}
+                  hasSearch
+                  options={STATE_OPTIONS}
+                  placeholder="Select one"
+                  value={state2}
                   onChange={(v) => {
-                    setZip(v);
-                    setCityStateOverride(false);
+                    setState2(v ?? '');
+                    // A City (and the ZIP it implied) picked under the previous State must not
+                    // survive unexamined under the new one (item 6, point 1, extended to ZIP).
+                    setCity('');
+                    setCityNotListedChosen(false);
+                    setZip('');
+                    setZipOptions([]);
+                    setZipAutoFilled(false);
                   }}
-                  status={
-                    zipFormatInvalid
-                      ? { type: 'error', message: 'Enter a 5-digit ZIP code.' }
-                      : undefined
-                  }
                 />
-                {cityStateLocked || cityListUnavailable || cityNotListedChosen ? (
-                  // Locked (ZIP-resolved, unedited): plain disabled display, unchanged from item
-                  // 4. Off that path, the same free-text TextInput is also the fallback for a
-                  // failed city-list fetch and for "My city isn't listed" (item 6, points 3 and 5
-                  // share this one fallback UI).
+                {cityListUnavailable || cityNotListedChosen ? (
+                  // Fallback for a failed city-list fetch and for "My city isn't listed" (item 6,
+                  // points 3 and 5 share this one plain free-text City).
                   <TextInput
                     label="City"
                     autoComplete="address-level2"
                     isRequired
-                    isDisabled={cityStateLocked}
                     width="100%"
                     value={city}
                     onChange={setCity}
                   />
                 ) : !state2 ? (
-                  // Grid order stays ZIP/City/State on every path (item 6, point 3) — City is
-                  // disabled with a placeholder instead of being reordered after State.
                   <TextInput
                     label="City"
                     isRequired
@@ -485,68 +498,97 @@ export function SignupWioaAstryx() {
                     placeholder="Select a state first"
                   />
                 ) : (
-                  <Typeahead
+                  <Selector
                     label="City"
                     isRequired
                     width="100%"
-                    searchSource={citySearchSource}
-                    // Full state name ("...in California") measured wider than the 3-col
-                    // grid's City field and clipped mid-word with no ellipsis (native
-                    // placeholder overflow is just hidden, not truncated) — the 2-letter
-                    // code keeps this a fixed, short width regardless of which state is
-                    // picked, and the State field right next to it already spells it out.
-                    placeholder={`Search ${cityOptions.length} cities in ${state2}`}
-                    value={city ? { id: city, label: city } : null}
-                    onChange={(item) => {
-                      if (!item) {
-                        setCity('');
-                      } else if (item.id === CITY_NOT_LISTED_ID) {
+                    hasSearch
+                    options={cityOptionList}
+                    placeholder="Select one"
+                    value={city}
+                    onChange={(v) => {
+                      // A ZIP implied by the previous City must not survive unexamined under the
+                      // new one — the ZIP effect re-resolves once `city` changes, but clearing
+                      // immediately avoids a stale ZIP flashing while that fetch is in flight.
+                      setZip('');
+                      setZipOptions([]);
+                      setZipAutoFilled(false);
+                      if (v === CITY_NOT_LISTED_ID) {
                         setCity('');
                         setCityNotListedChosen(true);
                       } else {
-                        setCity(item.label);
+                        setCity(v ?? '');
                       }
                     }}
                   />
                 )}
-                <Selector
-                  label="State"
-                  htmlName="state"
-                  isRequired
-                  isDisabled={cityStateLocked}
-                  width="100%"
-                  hasSearch
-                  options={STATE_OPTIONS}
-                  placeholder="Select one"
-                  value={state2}
-                  onChange={(v) => {
-                    setState2(v ?? '');
-                    // A City picked under the previous State must not survive unexamined under
-                    // the new one (item 6, point 1) — only relevant off the ZIP-locked path,
-                    // which is the only path where this Selector is enabled anyway.
-                    setCity('');
-                    setCityNotListedChosen(false);
-                  }}
-                />
+                {cityListUnavailable || cityNotListedChosen || zipListUnavailable ? (
+                  // Same "never block submission" fallback as City itself — once City is free
+                  // text, or this city's own ZIP lookup failed/came back empty, there's nothing
+                  // to look ZIP up by, so ZIP is too
+                  // (docs/plans/demo-6-signup-prefill-and-polish-plan.md item 8, point 3).
+                  <TextInput
+                    label="ZIP code"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    isRequired
+                    width="100%"
+                    value={zip}
+                    onChange={setZip}
+                    status={
+                      zipFormatInvalid
+                        ? { type: 'error', message: 'Enter a 5-digit ZIP code.' }
+                        : undefined
+                    }
+                  />
+                ) : !city ? (
+                  <TextInput
+                    label="ZIP code"
+                    isRequired
+                    isDisabled
+                    width="100%"
+                    value=""
+                    onChange={() => {}}
+                    placeholder="Select a city first"
+                  />
+                ) : zipOptions.length > 1 ? (
+                  <Selector
+                    label="ZIP code"
+                    isRequired
+                    width="100%"
+                    hasSearch
+                    options={zipOptions.map((z) => ({ value: z, label: z }))}
+                    placeholder="Select one"
+                    value={zip}
+                    onChange={(v) => setZip(v ?? '')}
+                  />
+                ) : (
+                  // Single-ZIP city (92.6% of them): auto-filled by the effect above, left
+                  // editable rather than locked — the confirmation line below says where it came
+                  // from, matching the convention every other auto-fill on this form uses.
+                  <TextInput
+                    label="ZIP code"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    isRequired
+                    width="100%"
+                    value={zip}
+                    onChange={(v) => {
+                      setZip(v);
+                      setZipAutoFilled(false);
+                    }}
+                    status={
+                      zipFormatInvalid
+                        ? { type: 'error', message: 'Enter a 5-digit ZIP code.' }
+                        : undefined
+                    }
+                  />
+                )}
               </div>
-              {zipResolved && (
-                <HStack gap={2} vAlign="center">
-                  <Text type="supporting" color="secondary" size="sm">
-                    City and State filled in from your ZIP code.
-                  </Text>
-                  {!cityStateOverride && (
-                    <Link
-                      href="#"
-                      type="supporting"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setCityStateOverride(true);
-                      }}
-                    >
-                      Not correct? Edit
-                    </Link>
-                  )}
-                </HStack>
+              {zipAutoFilled && !cityListUnavailable && !cityNotListedChosen && (
+                <Text type="supporting" color="secondary" size="sm">
+                  ZIP filled in from your city.
+                </Text>
               )}
             </FormSection>
 

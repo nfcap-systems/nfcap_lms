@@ -1,12 +1,14 @@
 # DEMO-6 + signup-form polish — Round 2
 
-**Status:** Items 1, 3, 4 (ZIP→city/state autofill), 5 built and live-verified 2026-11-29. Item 2
-(mobile phone format) built and live-verified 2026-11-29: fixed the reported rendering defect (the
-"+1" box read as a separate floating pill) by switching from a hand-rolled flex div to
-`@astryxdesign/core`'s own `InputGroup`/`InputGroupText` — the component the design system actually
-built for a prefix-addon case like this (its own doc example is literally an `https://` prefix on a
-URL field); confirmed live via `agent-browser` in both empty and filled/focused states — one
-continuous bordered control, focus ring wraps the whole group.
+**Status:** Items 1, 3, 5 built and live-verified 2026-11-29. **Item 4 (original ZIP→city/state
+autofill) is superseded by item 8** (below) — removed from the form entirely, not just deprioritized;
+see item 8 for what replaced it. Item 2 (mobile phone format) built and live-verified 2026-11-29:
+fixed the reported rendering defect (the "+1" box read as a separate floating pill) by switching from
+a hand-rolled flex div to `@astryxdesign/core`'s own `InputGroup`/`InputGroupText`; **revised again
+2026-11-29** per a follow-up screenshot comparison — "+1"'s background now matches the input's own
+`--color-background-surface` token instead of `InputGroupText`'s default muted grey, so it reads as
+inline within one continuous field rather than a visibly separate boxed segment, and the digits input
+now carries a `(XXX) XXX-XXXX` placeholder. Confirmed live via `agent-browser`.
 
 **Item 6 (below) is new scope from 2026-11-29 follow-up feedback, not yet reviewed — do not build.**
 Everything above item 6 was already reviewed (`/plan-design-review` + `/plan-eng-review` round 1:
@@ -314,6 +316,24 @@ this component — confirm during build that focusing the field actually opens t
 doesn't by default. Approved for build readiness; **still not building until the user explicitly
 says go**, same as every prior item.
 
+**Superseded 2026-11-29, after build** — City was built and live-verified as a `Typeahead` exactly
+as reviewed above, then changed again the same day per direct user feedback: "no dont let user type
+to search just normal dropdown like how we have in the state." City is now a plain `Selector`
+(`hasSearch`, same component/config as the State field right next to it), opening to the full
+alphabetical city list immediately rather than requiring a keystroke first (`Typeahead`'s
+`bootstrap: () => []` forced that). "My city isn't listed" is now just the list's last plain option,
+not a visually separated group — matching State's own "no special grouping" shape. The
+`citySearchSource`/`createStaticSource`/`SearchableItem` machinery and the `Typeahead` import are
+removed entirely, not left dead. Confirmed live via `agent-browser`: Colorado → City opens to a
+400-item list (399 cities + "My city isn't listed") with no typing required; selecting "Denver"
+still correctly cascades into item 8's ZIP dropdown. Typecheck/lint clean.
+
+**Breadcrumb from `nfcap-lms-7e` (2026-11-29), not a problem today:** `Selector` has no
+virtualization/windowing, so PA's worst case renders all 1,786 cities + "not listed" (1,787 DOM
+nodes) on open, not just the handful a `Typeahead` would have shown. CO's 399 opened fine. If a
+sluggish-open complaint ever surfaces specifically on a large state, this is the first thing to
+check.
+
 ## 7. Address section reads as confusing for a non-technical applicant — new scope, 2026-11-29
 
 **Source:** user feedback on a live screenshot of the built Address section (Step 2), verbatim
@@ -365,6 +385,141 @@ interact badly with item 6's state-change-resets-city logic (building on empty `
 `'CA'` as the "from" value) — low risk, but item 6 was built assuming a State is already present on
 load, so this should be checked, not assumed.
 
+**Review round 1 (`nfcap-lms-7e`, 2026-11-29): item 1 9.5/10 (no notes), item 4 9/10 (approach right,
+specific column-width values unmeasured — confirm via `agent-browser` against the real rendered
+font/weight before calling it done, don't just ship the proposed numbers untested), items 2+3's
+Option B lean confirmed correct at 8.5/10 eng, 8.5/10 design, two gaps before it clears >9. Both
+verified directly against source (`SignupWioaAstryx.tsx:242-301`, `475-536`), not taken on faith —
+confirmed no conflict with item 6: the city-list fetch effect already guards on `!state2`
+(line 286), and the reset-on-State-change logic lives in the `Selector`'s own `onChange` (line
+522-529), not anything keyed to the initial value, so `useState('CA')` → `useState('')` is safe as
+proposed.**
+
+**Two gaps, now specified:**
+
+1. **Guidance-line visibility must key off `zipResolved`, not show unconditionally.** Once ZIP
+   resolves, the form already shows "City and State filled in from your ZIP code."
+   (`SignupWioaAstryx.tsx:532-536`, inside `{zipResolved && (...)}`). If the new "Enter your ZIP code
+   first..." line stayed visible at the same time, the applicant would see two overlapping
+   explanations right after succeeding. Spec: new guidance line renders only while `!zipResolved`;
+   once ZIP resolves, it's replaced by the existing confirmation message — never both on screen at
+   once.
+2. **Reuse the existing supporting-text style, don't invent a new one.** The form already has a
+   convention for exactly this kind of secondary explanatory line —
+   `<Text type="supporting" color="secondary" size="sm">` (same component/props as the
+   `zipResolved` confirmation message two lines below it). The new guidance line uses the identical
+   `type`/`color`/`size`, not a separate visual treatment.
+
+## 8. Flip Address causality to State → City → ZIP, replacing ZIP-first entirely — new scope, 2026-11-29
+
+**Source:** user decision, relayed via `nfcap-lms-7e` after two clarifying questions confirmed
+directly: (1) when a City has multiple ZIPs, ZIP becomes a dropdown pre-filtered to that city's known
+ZIPs, not free-text-validated-against-city; (2) this **replaces** item 4's ZIP-first autofill, it does
+not sit beside it as an alternate path.
+
+**This explicitly removes a built, reviewed, live-verified feature.** Item 4 (ZIP → City/State
+autofill-and-lock, reviewed 9/10, shipped and manually verified 2026-11-29) goes away under this
+design — stated here plainly so it reads as a deliberate reversal, not a silent regression discovered
+later. Item 6 (State → City dropdown) is reused as-is; this item only adds the next link, City → ZIP.
+
+**Grounded against the actual data layer, not assumed:**
+
+1. **Can `lookupZipsForCity` reuse today's dataset, or does this need a new index?** Checked
+   `src/lib/actions/zip-lookup.ts` directly. `ZIP_LOOKUP` is a flat `zip -> [city, state]` map; item
+   6's `getStateCityIndex()` already builds a lazy, memoized `state -> city[]` index from that same
+   table on first call. A `getCityZipIndex()` following the identical pattern (`(state, city) ->
+   zip[]`, built once from the same already-loaded `ZIP_LOOKUP`) is a direct reuse of the existing
+   shape — no new committed dataset, no second file to keep in sync. Same `CLAUDE.md` "fetch the
+   narrowest shape that works" convention item 6 already follows: `lookupZipsForCity(state, city)`
+   returns one city's ZIP array, never the full table.
+2. **Auto-select vs. always-show-a-dropdown, answered with real numbers, not a guess.** Computed
+   directly against the bundled GeoNames dataset: of 29,542 distinct (state, city) pairs, **27,359
+   (92.6%) have exactly one ZIP**; only 2,183 (7.4%) have more than one. The worst case is DC
+   ("Washington", 271 ZIPs — a real outlier, not representative). **Recommendation: auto-select the
+   single ZIP silently (populate the field, still editable, not locked the way item 4's autofill was)
+   when a city has exactly one; show the dropdown only when it has more than one.** This makes the
+   dropdown interaction something ~7% of applicants see, not the default experience for everyone —
+   the inverse of item 7's finding #2 about item 6's search box showing by default. Needs
+   `/plan-design-review` sign-off: does the field silently populating (not locked/disabled) read as
+   confusing on its own, the same class of question item 4's lock-vs-edit decision already answered
+   once for ZIP→City/State?
+3. **Not-found-equivalent fallback, specified.** Every city in the reverse index came from the same
+   `ZIP_LOOKUP` table it's built from, so a city the index actually returns always has at least one
+   ZIP — there's no "city with zero ZIPs" case from the *known* dataset. The real gap is the "My city
+   isn't listed" escape hatch (item 6, point 5): once an applicant drops into free-text City, there's
+   nothing to look up by, so ZIP **reverts to free-text entry, unvalidated**, same as today — the
+   same "never block submission" principle item 4 already established, applied to the new direction.
+4. **Field order, stated plainly so it isn't assumed to carry over.** **Street → State → City → ZIP**
+   — the fourth reordering this grid has been through across items 4/6/7/8. State must be picked
+   before City can offer anything (item 6, unchanged); City must be picked before ZIP can
+   auto-populate or offer a list (this item). ZIP moves from first to last.
+
+**Direct consequence for item 7, flagged for the user, not buried in review notes:** item 7's items
+2–3 (Option B: keep ZIP-first, add a guidance line explaining why ZIP comes before City/State) are
+written for a field order this item eliminates entirely. If item 7 ships first and item 8 ships
+right after, the guidance line briefly exists only to be deleted. **Item 7's items 1 and 4 (the
+`state2` default bug and the ZIP-label-wrap layout bug) stay valid regardless of which flow wins** —
+item 1 because `state2` starting empty is correct under either flow, item 4 because *some* field in
+that row will need a readable label under either order. Only item 7's 2–3 (the guidance-copy
+decision) is superseded by this item. Recommend building 1 and 4 now, holding 2–3, and treating item
+8 as the thing that actually resolves item 7's original "order is confusing" complaint — not an
+either/or the user needs to pick between, a sequencing question for the user to confirm before
+either lands.
+
+| Option | Shape | Pro | Con | Score |
+| --- | --- | --- | --- | --- |
+| A — Auto-select single-ZIP cities, dropdown only for multi-ZIP (recommendation above) | ZIP field populates automatically and stays editable the moment City resolves to one ZIP; becomes a `Selector`/`Typeahead` dropdown of that city's ZIPs when there's more than one | Matches the 92.6% single-ZIP reality — nearly every applicant never sees a ZIP decision at all; reuses `hasSearch`/`Typeahead` patterns already live on State and City | Two different ZIP field *shapes* depending on the city picked (plain populated text vs. dropdown) — more states to design/test than item 4's single always-locked shape | 8/10 |
+| B — Always show a ZIP dropdown, even for single-ZIP cities (a one-item list) | One consistent field shape regardless of city | Simpler to implement/test — no branching on list length | Forces an extra click to confirm a ZIP there was never a real choice about, for 92.6% of applicants — actively worse than today's ZIP-first autofill for the common case | 3/10 |
+| C — ZIP stays free-text always, City→ZIP is validation-only (flag mismatch, don't constrain) | No new dropdown shape | Zero new interaction risk | Doesn't deliver what the user actually asked for (a City→ZIP dropdown), same reasoning item 6's own Option C was rejected for | 2/10 |
+
+**My lean: Option A**, per the reasoning above. Needs `/plan-eng-review` (the `getCityZipIndex`
+reuse-of-existing-pattern claim, and whether auto-populate-but-editable vs. item 4's lock-on-resolve
+is the right shape for the single-ZIP case) and `/plan-design-review` (the two-shapes-of-one-field
+question, and the item 7 sequencing recommendation above). **Not building until the user explicitly
+says go — and specifically, not building item 7's items 2–3 until the user confirms the sequencing
+call above, since building them now would be work this item makes obsolete almost immediately.**
+
+**Review round 1 (`nfcap-lms-7e`, 2026-11-29): grounding independently re-verified** — read
+`zip-lookup.ts` directly, recomputed the single/multi-ZIP split against the real dataset
+independently and got identical numbers (27,359/92.6% single, 2,183/7.4% multi, DC "Washington" at
+271 max). **Item 7 sequencing call: signed off** — hold items 2–3, build 1 and 4 now, no objection to
+the reasoning. **Eng 8.5/10, design 8.5/10 — three gaps before it clears >9:**
+
+1. **Race guard on the new City→ZIP lookup effect, now stated explicitly.** The effect that fires
+   `lookupZipsForCity` on City change gets the identical `cancelled`-flag pattern already used twice
+   on this form — item 4's ZIP lookup and item 6's city-list fetch (`SignupWioaAstryx.tsx:285-301`).
+   Not a new pattern, the same one, applied a third time.
+2. **"My city isn't listed" must clear any auto-filled ZIP, specified.** Picking "not listed" already
+   resets `city` to `''` and sets `cityNotListedChosen` (item 6, `SignupWioaAstryx.tsx:503-505`). This
+   item adds: the same handler also clears `zip` back to `''` — an auto-filled ZIP from the
+   single-ZIP case must not sit stale next to a City the applicant then free-texted something
+   different into.
+3. **Confirmation copy for the silent auto-fill case, specified.** The single-ZIP auto-populate has
+   no explanatory affordance anywhere else in the plan — every other auto-fill on this form has one
+   (item 4's "City and State filled in from your ZIP code.", item 6's dropdown is an explicit pick,
+   not silent). Spec: when ZIP auto-populates from a single-ZIP City, show
+   `<Text type="supporting" color="secondary" size="sm">ZIP filled in from your city.</Text>` directly
+   below the row — same reused convention item 7 already pinned down, not a new style.
+
+**Review round 2 (`nfcap-lms-7e`, 2026-11-29): eng 9.5/10, design 9.5/10 — clears the >9 bar.** All
+three gaps closed exactly as specified; no open correctness or copy gaps left.
+
+**Built and live-verified 2026-11-29** (user confirmed go-ahead directly, having independently
+spotted the same gap item 8 was written to close). `getCityZipIndex`/`lookupZipsForCity` added to
+`zip-lookup.ts` (`lookupZipCityState`, item 4's now-dead export, removed — nothing else called it);
+`SignupWioaAstryx.tsx`'s Address row reordered to State/City/ZIP, the old ZIP-first `cityStateLocked`/
+`cityStateOverride`/`zipResolved` machinery removed entirely, and ZIP now cascades off City exactly
+as specified (auto-fill-and-editable for a single-ZIP city, a searchable `Selector` dropdown for a
+multi-ZIP one, free-text fallback shared with City's own "not listed"/list-unavailable paths).
+Confirmed live via `agent-browser`: Washington, DC → "Washington" produces a 271-entry searchable ZIP
+dropdown; Wyoming → "Sundance" auto-fills `82729` with the confirmation line; changing State resets
+City and ZIP together; clearing City resets ZIP back to its disabled placeholder; "My city isn't
+listed" drops both City and ZIP into empty, enabled free-text fields. Typecheck and lint clean.
+
+**Item 7's items 2–3 are now moot, not just held** — item 8 removed the ZIP-first order those items
+were written to explain, so there is no ZIP-first guidance copy left to build. Marked closed, not
+carried forward.
+
 ---
 
 ## Out of scope this round
@@ -380,8 +535,14 @@ live-verified** 2026-11-29 (search dropdown, selection, "not listed" fallback, s
 city all confirmed working via `agent-browser`); the placeholder-overflow bug found during that
 verification is fixed (shortened to the 2-letter state code so it fits the field width).
 
-**Item 7 is new, not yet reviewed — do not build.** Send to `nfcap-lms-7e` for `/plan-eng-review`
-(does fixing `state2`'s default interact with item 6's state-change-reset logic) and
-`/plan-design-review` (Option B's copy/placement, and whether items 1/4's fixes are sufficient on
-their own). Bar is >9 before build, same as every prior round. **Not building until the user
-explicitly says go, regardless of score.**
+**Item 7's items 1 and 4 are built and live-verified** 2026-11-29 (user approved the split: build 1/4
+now, hold 2-3 — see below): `state2` now defaults to `''` (`SignupWioaAstryx.tsx:246`) and
+`threeColGridStyle`'s ZIP column widened from `0.8fr` to `1fr` (now `1fr 1.2fr 1.2fr`). Confirmed via
+`agent-browser`: State shows "Select one," City shows the disabled "Select a state first" placeholder
+on load (the ZIP-first happy path is now what a fresh applicant actually sees, not the item 6
+city-search fallback), and "ZIP code · Required" renders on one line.
+
+**Item 7's items 2-3 are held, not built** — superseded by item 8's full ZIP-first removal (user
+confirmed via the sequencing call both sessions signed off on). If item 8 doesn't ship, revisit 2-3
+on their own merits; if it does, this guidance copy becomes moot and should be dropped from scope
+rather than built and then immediately deleted.
