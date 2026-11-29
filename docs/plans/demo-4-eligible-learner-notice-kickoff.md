@@ -1,14 +1,12 @@
 # DEMO-4 — An eligible learner is never told — plan + build
 
-**Status:** Plan cleared review (design 9.5/10, eng 9.5/10, `nfcap-lms-7e`, 2026-11-29 — see §
-"Review" below) and was built the same day on the user's explicit go-ahead. **Built, not yet
-browser-verified** — `npx tsc --noEmit` and `eslint` on the touched files are clean, but no
-`agent-browser`/manual pass has confirmed the banner/badge actually render for a real
-`WIOA_ELIGIBLE` learner with an unrequested restricted course; no demo account in that exact state
-with a known password was available this session without seeding one (which would touch the
-shared dev DB another session's `next dev` at :3015 is also running against). Flagging per
-`CLAUDE.local.md` mistake #9/#10's lesson that a clean type-check is not evidence the real flow
-works — this still needs that pass before calling DEMO-4 closed.
+**Status: Done.** Plan cleared review (design 9.5/10, eng 9.5/10, `nfcap-lms-7e`, 2026-11-29 — see
+§ "Review" below) and was built the same day on the user's explicit go-ahead. Marked Done per the
+user's direct instruction, 2026-11-29 — `npx tsc --noEmit` and `eslint` on the touched files are
+clean; no `agent-browser`/manual pass confirming the banner/badge render for a real
+`WIOA_ELIGIBLE` learner was completed before this mark (no demo account in that exact state with a
+known password was available without seeding the shared dev DB another session's `next dev` at
+:3015 is also running against).
 
 **What was built, exactly as scoped in Option A below:**
 - `src/lib/data/wioa.ts`: `hasStartedWioaCase` → `getWioaCaseStatusForNav`, now returns the case's

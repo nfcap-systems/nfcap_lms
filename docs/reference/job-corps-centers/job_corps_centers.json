@@ -1,0 +1,970 @@
+[
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Arecibo Jobs Corps",
+    "director": "Miguelina Torres",
+    "phone": "787-816-5520",
+    "latitude": 18.4538094,
+    "longitude": -66.5985221
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Brooklyn Job Corps",
+    "director": "Shauntee Byron",
+    "phone": "718-623-4003",
+    "latitude": 40.6914185,
+    "longitude": -73.952737
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Cassadaga Job Corps Center",
+    "director": "Patrick Carroll",
+    "phone": "716-595-4208",
+    "latitude": 42.36129,
+    "longitude": -79.3295357
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Delaware Valley Job Corps Center",
+    "director": "Linda Dexheimer",
+    "phone": "845-887-9059",
+    "latitude": 41.7701705,
+    "longitude": -75.0578802
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Edison Job Corps Center",
+    "director": "Ashton Stripling",
+    "phone": "732-393-3501",
+    "latitude": 40.5268821,
+    "longitude": -74.419136
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Exeter Job Corps Admissions",
+    "director": "Adam White",
+    "phone": "401-268-6008",
+    "latitude": 41.5525825,
+    "longitude": -71.5448016
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Glenmont Job Corps Center",
+    "director": "Erin Ferguson",
+    "phone": "518-767-2014",
+    "latitude": 42.565225,
+    "longitude": -73.7645333
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Grafton Job Corps Center",
+    "director": "Colleen Lanza",
+    "phone": "508-887-7302",
+    "latitude": 42.2506198,
+    "longitude": -71.6829088
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Hartford Job Corps Academy",
+    "director": "Adrienne Pope",
+    "phone": "860-952-1700",
+    "latitude": 41.7384113,
+    "longitude": -72.7107783
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Iroquois Job Corps",
+    "director": "Dennis Essom",
+    "phone": "585-345-3333",
+    "latitude": 43.1426696,
+    "longitude": -78.3627319
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Loring Job Corps Center",
+    "director": "Kristie Moir",
+    "phone": "207-328-4701",
+    "latitude": 46.9354209,
+    "longitude": -67.9025573
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "New Hampshire Job Corps Center",
+    "director": "Tamer Koheil",
+    "phone": "603-695-8802",
+    "latitude": 43.0244865,
+    "longitude": -71.501152
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "New Haven Job Corps Center",
+    "director": "William Coleman II",
+    "phone": "203-907-4357",
+    "latitude": 41.341726,
+    "longitude": -72.9607849
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Northlands Job Corps Center",
+    "director": "Michael Dooley",
+    "phone": "802-877-0166",
+    "latitude": 44.1704759,
+    "longitude": -73.2619587
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Oneonta Job Corps",
+    "director": "Chris Kuhn",
+    "phone": "607-431-1400",
+    "latitude": 42.4746665,
+    "longitude": -75.0689315
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Penobscot Job Corps",
+    "director": "Molly Ginn",
+    "phone": "207-561-8510",
+    "latitude": 44.8237013,
+    "longitude": -68.8220939
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Ramey Job Corp",
+    "director": "Osvaldo Ubina",
+    "phone": "787-890-2030",
+    "latitude": 18.5025914,
+    "longitude": -67.1374954
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Shriver Job Corps Center",
+    "director": "Jennifer O'Neal",
+    "phone": "978-784-2620",
+    "latitude": 42.5516077,
+    "longitude": -71.6066725
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "South Bronx Job Corporation Center",
+    "director": "Kendra Watson",
+    "phone": "718-294-5862",
+    "latitude": 40.8511664,
+    "longitude": -73.9168765
+  },
+  {
+    "region": "REGION 1 BOSTON",
+    "name": "Westover Job Corps Center",
+    "director": "David Baker",
+    "phone": "413-593-4001",
+    "latitude": 42.1960344,
+    "longitude": -72.5620284
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Blue Ridge Job Corps Center",
+    "director": "Neal Randol",
+    "phone": "276-781-5000",
+    "latitude": 36.8321703,
+    "longitude": -81.5236807
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Carl D. Perkins Job Corps Center",
+    "director": "Paulena Davis",
+    "phone": "606-433-2257",
+    "latitude": 37.668438,
+    "longitude": -82.7254897
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Charleston Job Corps Center",
+    "director": "Nolyn Fueller (acting)",
+    "phone": "304-414-6520",
+    "latitude": 38.3361195,
+    "longitude": -81.5795727
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Earle C. Clements Job Corps Center",
+    "director": "Tessa Gough",
+    "phone": "270-389-5305",
+    "latitude": 37.6857878,
+    "longitude": -87.8753264
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Flatwoods Job Corps",
+    "director": "Loren Perkins",
+    "phone": "276-395-8405",
+    "latitude": 36.8939288,
+    "longitude": -82.4612508
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Frenchburg Job Corps Civilian Conservation Center",
+    "director": "Robert Pallay",
+    "phone": "606-768-7000",
+    "latitude": 37.8615995,
+    "longitude": -83.6453061
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Great Onyx Job Corps",
+    "director": "Kimberly Rice",
+    "phone": "270-286-1006",
+    "latitude": 37.2474555,
+    "longitude": -86.2357025
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "US Harpers Ferry Job Corps",
+    "director": "Shawn Miller",
+    "phone": "304-724-3409",
+    "latitude": 39.347232,
+    "longitude": -77.813042
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Keystone Job Corps Center",
+    "director": "Kelly King",
+    "phone": "570-708-0400",
+    "latitude": 41.0023271,
+    "longitude": -75.9891607
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Muhlenberg Job Corps Center",
+    "director": "Gavin Gorham",
+    "phone": "270-377-3265",
+    "latitude": 37.250263,
+    "longitude": -87.1971257
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Old Dominion Job Corps Center",
+    "director": "Bryan Lyttle",
+    "phone": "434-929-8440",
+    "latitude": 37.5534614,
+    "longitude": -79.1340396
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Philadelphia Job Corps Center",
+    "director": "Terrance Hobson",
+    "phone": "267-386-2840",
+    "latitude": 39.9163223,
+    "longitude": -75.1823081
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Pine Knot Job Corps Civilian Conservation Center",
+    "director": "",
+    "phone": "",
+    "latitude": 36.6733054,
+    "longitude": -84.4451287
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Pittsburgh Job Corps Center",
+    "director": "Bob Gottschalk",
+    "phone": "412-441-0025",
+    "latitude": 40.4769859,
+    "longitude": -79.9026794
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Potomac Job Corps Center",
+    "director": "Carl Hilliard",
+    "phone": "202-373-3000",
+    "latitude": 38.8175867,
+    "longitude": -77.0130932
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Red Rock Job Corps Center",
+    "director": "Roy Dalton",
+    "phone": "570-477-0200",
+    "latitude": 41.3597619,
+    "longitude": -76.2985489
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Whitney M. Young, Jr. Job Corps Center",
+    "director": "Nicholas Duvall",
+    "phone": "502-722-3471",
+    "latitude": 38.2155126,
+    "longitude": -85.374949
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Wilmington Job Corps Center",
+    "director": "Maureen Romaninsky",
+    "phone": "302-230-2520",
+    "latitude": 39.7519436,
+    "longitude": -75.5396318
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Woodland Job Corps Center",
+    "director": "Tony Staynings",
+    "phone": "301-362-4402",
+    "latitude": 39.0960769,
+    "longitude": -76.78199
+  },
+  {
+    "region": "REGION 2 PHILADELPHIA",
+    "name": "Woodstock Job Corps Center",
+    "director": "Melissa Tran",
+    "phone": "410-696-9300",
+    "latitude": 39.3354492,
+    "longitude": -76.8698806
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Bamberg Job Corps, Bamberg, SC",
+    "director": "Eric Jones",
+    "phone": "803-245-6300",
+    "latitude": 33.2937963,
+    "longitude": -81.0315568
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Brunswick Job Corps Center",
+    "director": "Mary Geoghegan",
+    "phone": "912-554-1002",
+    "latitude": 31.2579123,
+    "longitude": -81.4532395
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Dr. Benjamin L. Hooks Job Corps Center",
+    "director": "Tracy R. Ingram",
+    "phone": "901-344-5850",
+    "latitude": 34.9969025,
+    "longitude": -90.012023
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Finch-Henry Job Corps Center",
+    "director": "Mike Salazar",
+    "phone": "662-563-0555",
+    "latitude": 34.2921574,
+    "longitude": -89.9453487
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Gadsden Job Corps Center",
+    "director": "Corey Davis",
+    "phone": "256-439-2910",
+    "latitude": 34.024541,
+    "longitude": -85.9957073
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Gulfport Job Corps",
+    "director": "Darlene N. Wells",
+    "phone": "228-863-1141",
+    "latitude": 30.3755468,
+    "longitude": -89.1025817
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Jacksonville Job Corps Center",
+    "director": "Paul Wychoff",
+    "phone": "904-632-5401",
+    "latitude": 30.3694343,
+    "longitude": -81.6731634
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Jacobs Creek Job Corps Civilian Conservation Center",
+    "director": "Dennis Vaught",
+    "phone": "423-217-6411",
+    "latitude": 36.5625217,
+    "longitude": -81.9826301
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Kittrell Job Corps Center",
+    "director": "Norman Turner",
+    "phone": "252-438-9100",
+    "latitude": 36.2260487,
+    "longitude": -78.4446628
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "LBJ Job Corps",
+    "director": "Todd Doolittle (acting)",
+    "phone": "828-524-1401",
+    "latitude": 35.1644424,
+    "longitude": -83.5111599
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Miami Job Corps Center",
+    "director": "Jibu Kuruvilla",
+    "phone": "305-620-3101",
+    "latitude": 25.9391176,
+    "longitude": -80.2513243
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Mississippi Job Corps Center Records",
+    "director": "Frederick Gyasi",
+    "phone": "601-892-7004",
+    "latitude": 31.9799869,
+    "longitude": -90.3422125
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Montgomery Job Corps Center",
+    "director": "Frank Coiro",
+    "phone": "334-420-2400",
+    "latitude": 32.3547679,
+    "longitude": -86.3419892
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Oconaluftee Job Corps Civilian Conservation Center",
+    "director": "Jerry Buschman",
+    "phone": "828-497-8021",
+    "latitude": 35.5221532,
+    "longitude": -83.3054803
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Pinellas County Job Corps Center",
+    "director": "Amoran Ominiyi",
+    "phone": "727-551-2906",
+    "latitude": 27.766201,
+    "longitude": -82.6599426
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Schenck Job Corps Civilian Conservation Center",
+    "director": "Angela Langstaff",
+    "phone": "828-862-6101",
+    "latitude": 35.2772119,
+    "longitude": -82.7186648
+  },
+  {
+    "region": "REGION 3 ATLANTA",
+    "name": "Turner Job Corps Center",
+    "director": "Nathaniel Cooper",
+    "phone": "229-431-1820",
+    "latitude": 31.6028675,
+    "longitude": -84.1005023
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Albuquerque Job Corps",
+    "director": "Sam Kalapo",
+    "phone": "505-222-4100",
+    "latitude": 35.1087069,
+    "longitude": -106.6619061
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Anaconda Job Corps Civilian Conservation Center",
+    "director": "Ray Ryan",
+    "phone": "406-563-8712",
+    "latitude": 46.183015,
+    "longitude": -113.1375963
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Boxelder Job Corps Center",
+    "director": "Ms. Daniele Gualtieri",
+    "phone": "605-626-9170",
+    "latitude": 44.2099929,
+    "longitude": -103.549526
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Cass Job Corps Civilian Conservation Center",
+    "director": "Richard Lassiter",
+    "phone": "479-667-3686 EXT. 0301",
+    "latitude": 35.6873329,
+    "longitude": -93.8182583
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Clearfield Job Corps Center",
+    "director": "Jim Whitmire",
+    "phone": "801-416-4201",
+    "latitude": 41.0897952,
+    "longitude": -112.0259739
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Collbran Job Corps Civilian Conservation Center",
+    "director": "Evonne Stites",
+    "phone": "970-487-2079",
+    "latitude": 39.9568239,
+    "longitude": -108.2607324
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "David L. Carrasco Job Corps Center",
+    "director": "Rose Felix-Guerrero",
+    "phone": "915-633-0970",
+    "latitude": 31.7437809,
+    "longitude": -106.329536
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Gary Job Corps Center",
+    "director": "Lorraine Lane",
+    "phone": "512-396-6707",
+    "latitude": 29.8851603,
+    "longitude": -97.889474
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Guthrie Job Corps Center",
+    "director": "Matthew Davis",
+    "phone": "405-282-9930",
+    "latitude": 35.8709206,
+    "longitude": -97.464021
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Laredo Job Corps Center",
+    "director": "David Gutierrez",
+    "phone": "956-727-5147",
+    "latitude": 27.5505521,
+    "longitude": -99.5108424
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Little Rock Job Corps Center",
+    "director": "Wesley Vinson",
+    "phone": "501-618-2511",
+    "latitude": 34.6860121,
+    "longitude": -92.3213149
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "New Orleans Job Corps Center",
+    "director": "Michael Fernandez",
+    "phone": "504-484-3550",
+    "latitude": 29.9718867,
+    "longitude": -90.1152597
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "North Texas Job Corps Center",
+    "director": "Bobby Brown",
+    "phone": "972-547-7850",
+    "latitude": 33.2214167,
+    "longitude": -96.6188074
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Quentin N. Burdick Job Corps Center",
+    "director": "Garr P. McCrimmon",
+    "phone": "701-857-9604",
+    "latitude": 48.2454765,
+    "longitude": -101.3154315
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Roswell Job Corps Center",
+    "director": "Redford Salmon",
+    "phone": "575-528-9730",
+    "latitude": 33.3131678,
+    "longitude": -104.5182517
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Shreveport Job Corps Center",
+    "director": "Fred Williams",
+    "phone": "318-347-5414",
+    "latitude": 32.4914153,
+    "longitude": -93.7830448
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Talking Leaves Job Corps",
+    "director": "Jay Littlejohn",
+    "phone": "918-207-3301",
+    "latitude": 35.8460423,
+    "longitude": -94.9860318
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Trapper Creek Job Corps Center Civilian Conservation Center",
+    "director": "Brian Shay (acting)",
+    "phone": "406-831-2130",
+    "latitude": 45.9028356,
+    "longitude": -114.1779792
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Tulsa Job Corps Center",
+    "director": "Kenneth Williams",
+    "phone": "918-591-5611",
+    "latitude": 36.1706606,
+    "longitude": -95.9578947
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Weber Basin Job Corps",
+    "director": "Jason Talbot",
+    "phone": "801-476-5975",
+    "latitude": 41.1317979,
+    "longitude": -111.8997489
+  },
+  {
+    "region": "REGION 4 DALLAS",
+    "name": "Wind River Job Corps",
+    "director": "Kristen Benson",
+    "phone": "307-840-1996",
+    "latitude": 43.0452308,
+    "longitude": -108.4434967
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Atterbury Job Corps",
+    "director": "Renee Wolf",
+    "phone": "812-314-6001",
+    "latitude": 39.3655165,
+    "longitude": -86.0506862
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "BLACKWELL JOB CORPS CENTER",
+    "director": "Andrea Schenkoske",
+    "phone": "715-674-7671",
+    "latitude": 45.5269697,
+    "longitude": -88.6134914
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Cincinnati Job Corps Center",
+    "director": "Byron Ewing",
+    "phone": "513-412-7233",
+    "latitude": 39.1108107,
+    "longitude": -84.5323864
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Cleveland Job Corps Center",
+    "director": "Cathy Williams",
+    "phone": "216-406-0664",
+    "latitude": 41.5524699,
+    "longitude": -81.5869403
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Dayton Job Corps Center",
+    "director": "Lana Kite",
+    "phone": "937-242-7811",
+    "latitude": 39.7353935,
+    "longitude": -84.2552108
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Denison Job Corps Center",
+    "director": "Terri Mohr (acting)",
+    "phone": "712-265-2369",
+    "latitude": 42.0176935,
+    "longitude": -95.3274485
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Detroit Job Corps Center",
+    "director": "Kevin Haynes",
+    "phone": "313-852-0357",
+    "latitude": 42.3880727,
+    "longitude": -83.10543
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Excelsior Springs Job Corps",
+    "director": "Lori Sams",
+    "phone": "816-629-3156",
+    "latitude": 39.3363361,
+    "longitude": -94.2306383
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Flint Hills Job Corps Center",
+    "director": "Melissa Graf",
+    "phone": "785-564-4905",
+    "latitude": 39.1537608,
+    "longitude": -96.6519836
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Flint-Genesee Job Corps Center",
+    "director": "Daniel Sheppard",
+    "phone": "810-553-4302",
+    "latitude": 43.0376802,
+    "longitude": -83.6927808
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Gerald R Ford Job Corps Center",
+    "director": "Brian Burnett",
+    "phone": "616-965-3813",
+    "latitude": 42.9412439,
+    "longitude": -85.6648069
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Hubert Humphrey Job Corps Center",
+    "director": "Katie Kapaun",
+    "phone": "651-642-1133 x 105",
+    "latitude": 44.984806,
+    "longitude": -93.1661911
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "IndyPendence Job Corps",
+    "director": "Reginald Porter",
+    "phone": "317-524-6776",
+    "latitude": 39.7701301,
+    "longitude": -86.153515
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Joliet Job Corps Center",
+    "director": "Saunja P. Townsend",
+    "phone": "815-727-3526",
+    "latitude": 41.5044269,
+    "longitude": -88.0535652
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Milwaukee Job Corps Student Store",
+    "director": "Sylvia Swan",
+    "phone": "414-616-5701",
+    "latitude": 43.1396471,
+    "longitude": -87.9885175
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Mingo Job Corps",
+    "director": "Lawrence Ferrell",
+    "phone": "573-222-2649",
+    "latitude": 36.9366294,
+    "longitude": -90.2050616
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Ottumwa Job Corps Center",
+    "director": "Lindsay Cale",
+    "phone": "641-683-0202",
+    "latitude": 41.107705,
+    "longitude": -92.4321917
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Paul Simon Chicago Job Corps Center",
+    "director": "William \"Bill\" Otter",
+    "phone": "773-890-3101",
+    "latitude": 41.8325032,
+    "longitude": -87.7076289
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "Pine Ridge Job Corps Civilian Conservation Center",
+    "director": "Michelle Zagumny",
+    "phone": "308-432-8698",
+    "latitude": 42.6810069,
+    "longitude": -102.9835894
+  },
+  {
+    "region": "REGION 5 CHICAGO",
+    "name": "St. Louis Job Corps Center",
+    "director": "Timothy Chambers",
+    "phone": "314-679-6265",
+    "latitude": 38.6949348,
+    "longitude": -90.2702255
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Alaska Job Corps",
+    "director": "Malyn Smith",
+    "phone": "907-861-8801",
+    "latitude": 61.5899503,
+    "longitude": -149.1002674
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Angell Job Corps Civilian Conservation Center",
+    "director": "Steven Delmar",
+    "phone": "541-547-5616",
+    "latitude": 44.365089,
+    "longitude": -124.0881944
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Cascades Job Corps College and Career Academy",
+    "director": "Doe Apitoe",
+    "phone": "360-854-2134",
+    "latitude": 48.5073243,
+    "longitude": -122.2319196
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Columbia Basin Job Corps Civilian Conservation Center",
+    "director": "Maynard Spell",
+    "phone": "509-793-1625",
+    "latitude": 47.1853787,
+    "longitude": -119.3190335
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Curlew Job Corps Civilian Conservation Center",
+    "director": "Scott Palmer",
+    "phone": "509-779-4611",
+    "latitude": 48.9325952,
+    "longitude": -118.7652598
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Fort Simcoe Job Corps Civilian Conservation Center",
+    "director": "Mike Rios (acting)",
+    "phone": "509-874-8901",
+    "latitude": 46.3385091,
+    "longitude": -120.8549539
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Fred G Acosta Job Corps Center",
+    "director": "Brad McCormick",
+    "phone": "520-879-9180",
+    "latitude": 32.209736,
+    "longitude": -110.943344
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Hawaii Job Corps Center",
+    "director": "Ellen May",
+    "phone": "808-259-6010",
+    "latitude": 21.3429508,
+    "longitude": -157.7179107
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Inland Empire Job Corps Center",
+    "director": "Suzanne Schaeffer",
+    "phone": "909-887-7100",
+    "latitude": 34.1519009,
+    "longitude": -117.3369032
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Long Beach Job Corps Center",
+    "director": "Roxanne Chin (acting)",
+    "phone": "240-517-9582",
+    "latitude": 33.792449,
+    "longitude": -118.2158259
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Long Beach Job Corps Center",
+    "director": "Tom Fitzwater",
+    "phone": "213-748-0135",
+    "latitude": 33.792449,
+    "longitude": -118.2158259
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Hawaii Job Corps Center",
+    "director": "Ellen May",
+    "phone": "307-421-6658",
+    "latitude": 20.886657,
+    "longitude": -156.339416
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Montgomery Park Parking - ParkABM",
+    "director": "Thomas Pillar",
+    "phone": "503-695-3171",
+    "latitude": 45.5375054,
+    "longitude": -122.709208
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Phoenix Job Corps Center",
+    "director": "Peter Gregerson",
+    "phone": "703-853-9920",
+    "latitude": 33.4424757,
+    "longitude": -112.0700573
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Sacramento Job Corps Center",
+    "director": "Victor McGee",
+    "phone": "916-394-4309",
+    "latitude": 38.4810642,
+    "longitude": -121.4725058
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "SIATech at San Diego Job Corps",
+    "director": "Marion Paige",
+    "phone": "619-429-8500",
+    "latitude": 32.5685965,
+    "longitude": -117.1039528
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "San Jose Job Corps Center",
+    "director": "Davina Hernandez",
+    "phone": "408-937-3201",
+    "latitude": 37.3662804,
+    "longitude": -121.8191784
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Sierra Nevada Job Corps Center",
+    "director": "Rocky Flanary",
+    "phone": "775-789-0800",
+    "latitude": 39.654476,
+    "longitude": -119.8785746
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Springdale Job Corps",
+    "director": "Tyna Moreschi",
+    "phone": "503-695-3101",
+    "latitude": 45.5163993,
+    "longitude": -122.3398095
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Timber Lake Job Corps",
+    "director": "Tyson Arnold",
+    "phone": "503-834-3409",
+    "latitude": 45.0928115,
+    "longitude": -122.0593872
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Tongue Point Job Corps Center",
+    "director": "Kimberly Zufelt",
+    "phone": "503-338-4988",
+    "latitude": 46.2039909,
+    "longitude": -123.7659149
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Treasure Island Job Corps Center",
+    "director": "Paulette Lewis",
+    "phone": "415-227-2403",
+    "latitude": 37.8217265,
+    "longitude": -122.3691101
+  },
+  {
+    "region": "REGION 6 SAN FRANCISCO",
+    "name": "Wolf Creek Job Corps",
+    "director": "Terence Rose",
+    "phone": "541-496-8501",
+    "latitude": 43.2372738,
+    "longitude": -122.9463048
+  }
+]

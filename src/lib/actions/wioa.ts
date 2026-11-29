@@ -13,7 +13,12 @@ import { requireUser, requireCoordinator } from './guard';
 import { getRole } from '@/lib/supabase/server';
 import { matchWorkforceOffice } from '@/lib/wioa/matching';
 import { filterApplicableRequirements } from '@/lib/wioa/documents';
-import { nextEligibilityStatusOptions, nextFundingStatusOptions } from '@/lib/wioa/status';
+import {
+  nextEligibilityStatusOptions,
+  nextFundingStatusOptions,
+  getFundingSequencingBlockReason,
+  getFundingStatusBlockReason,
+} from '@/lib/wioa/status';
 import { uploadWioaDocumentFile, getWioaDocumentSignedUrl } from '@/lib/supabase/wioa-storage';
 import { logAuditEvent } from './audit';
 import { containsSsnPattern } from '@/lib/pii';
@@ -758,12 +763,36 @@ export async function advanceWioaFundingStatus(
       async (tx) => {
         const current = await tx.wioaCourseCase.findUniqueOrThrow({
           where: { id: courseCaseId },
+          include: { fundingRequest: { include: { authorization: true } } },
         });
         const allowed = nextFundingStatusOptions(current.status);
         if (!allowed.includes(nextStatus)) {
           throw new Error(
             `Cannot move this funding request from ${current.status} to ${nextStatus}.`,
           );
+        }
+
+        // Mirrors getFundingStatusBlockReason's client-side preview in FundingPipelineCard
+        // (src/components/wioa/WioaCaseDetailView.tsx) — found missing 2026-11-29: this status
+        // could previously reach e.g. TUITION_APPROVED with its own ITA/approved-amount/approval-
+        // date fields still empty. Keep both call sites pointed at the same helper.
+        const statusBlockReason = getFundingStatusBlockReason(
+          {
+            trainingProgram: current.fundingRequest?.trainingProgram ?? null,
+            etplProviderConfirmed: current.fundingRequest?.etplProviderConfirmed ?? null,
+            requestedAmount: current.fundingRequest?.requestedAmount ?? null,
+            submittedAt: current.fundingRequest?.submittedAt ?? null,
+            caseManagerNotifiedAt: current.fundingRequest?.caseManagerNotifiedAt ?? null,
+            fundingReviewStatus: current.fundingRequest?.fundingReviewStatus ?? null,
+            itaIssuedAt: current.fundingRequest?.authorization?.itaIssuedAt ?? null,
+            approvedAmount: current.fundingRequest?.authorization?.approvedAmount ?? null,
+            approvalDate: current.fundingRequest?.authorization?.approvalDate ?? null,
+            trainingStartDate: current.fundingRequest?.authorization?.trainingStartDate ?? null,
+          },
+          nextStatus,
+        );
+        if (statusBlockReason) {
+          throw new Error(statusBlockReason);
         }
 
         const terminal =
@@ -864,46 +893,15 @@ export type WioaFundingFields = {
 /** Funding Approval Sequencing Fix (docs/client/NFCAP_LMS_Feature_Detail_Client.md: "Prevent
  * funding paperwork from being completed earlier in the process than it logically should be").
  * The funding form always resubmits every field's current value, so `fields` alone is the
- * complete picture of what this save would record, and is enough to validate against. */
+ * complete picture of what this save would record, and is enough to validate against. The rule
+ * itself lives in `getFundingSequencingBlockReason` (src/lib/wioa/status.ts) so this server check
+ * and `FundingDetailsSection`'s client-side proactive gating
+ * (docs/plans/coordinator-status-gating-kickoff.md, Finding 3) can't drift apart.
+ * SAFE-THROW: this helper's only caller, updateWioaFunding, wraps the call in a try/catch that
+ * converts this throw to { ok: false, error }. */
 function validateFundingSequencing(fields: WioaFundingFields): void {
-  const submittedAt = optionalDate(fields.submittedAt);
-  const itaIssuedAt = optionalDate(fields.itaIssuedAt);
-  const approvalDate = optionalDate(fields.approvalDate);
-  const trainingStartDate = optionalDate(fields.trainingStartDate);
-  const hasAuthorizationData =
-    itaIssuedAt != null ||
-    fields.approvedAmount != null ||
-    approvalDate != null ||
-    trainingStartDate != null ||
-    !!fields.authorizationStatus?.trim();
-
-  // SAFE-THROW (applies to every throw below): this helper's only caller, updateWioaFunding,
-  // wraps the call in a try/catch that converts any throw here to { ok: false, error }.
-  if (hasAuthorizationData && !submittedAt) {
-    throw new Error(
-      'Record the ETPL funding request as submitted before filling in authorization details.',
-    );
-  }
-  // SAFE-THROW: see note above validateFundingSequencing's first check.
-  if ((fields.approvedAmount != null || approvalDate) && !itaIssuedAt) {
-    throw new Error('Record the ITA issue date before the approved amount or approval date.');
-  }
-  // SAFE-THROW: see note above validateFundingSequencing's first check.
-  if (trainingStartDate && !approvalDate) {
-    throw new Error('Record the approval date before a training start date.');
-  }
-  // SAFE-THROW: see note above validateFundingSequencing's first check.
-  if (itaIssuedAt && submittedAt && itaIssuedAt < submittedAt) {
-    throw new Error('ITA issue date cannot be before the request submission date.');
-  }
-  // SAFE-THROW: see note above validateFundingSequencing's first check.
-  if (approvalDate && itaIssuedAt && approvalDate < itaIssuedAt) {
-    throw new Error('Approval date cannot be before the ITA issue date.');
-  }
-  // SAFE-THROW: see note above validateFundingSequencing's first check.
-  if (trainingStartDate && approvalDate && trainingStartDate < approvalDate) {
-    throw new Error('Training start date cannot be before the approval date.');
-  }
+  const reason = getFundingSequencingBlockReason(fields);
+  if (reason) throw new Error(reason);
 }
 
 /** Coordinator-only (Partner Staff's dashboard excludes funding data entirely, not just its

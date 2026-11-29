@@ -522,11 +522,20 @@ carried forward.
 
 ---
 
+## 9. `DEMO-7` — currency formatting on WIOA funding-amount inputs — moved out
+
+**Moved 2026-11-29** to its own doc,
+`docs/plans/wioa-funding-amount-currency-format-kickoff.md` — this item's actual scope
+(`WioaCaseDetailView.tsx`, a coordinator page) was outside this doc's own stated `Scope` line
+(`SignupAstryx.tsx`/`SignupWioaAstryx.tsx`), a gap `nfcap-lms-7e`'s review of the first draft
+correctly flagged. That first draft also proposed reusing `@astryxdesign/core`'s `InputGroup`,
+which doesn't apply to this page (`WioaCaseDetailView.tsx` has zero Astryx imports) — see the new
+doc for the corrected approach and current review status.
+
 ## Out of scope this round
 
 - Mobile phone formatting on `AccountSettingsForm.tsx` (post-signup edit) — flagged above, separate
   ticket.
-- `DEMO-7` (currency formatting) — untouched, still needs the specific demo screenshot.
 
 ## Next step
 

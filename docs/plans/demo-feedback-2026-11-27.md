@@ -40,11 +40,11 @@ its own.
 | --- | --- | --- | --- |
 | `DEMO-1` | Coordinator WIOA screen is confusing; each pipeline needs unmistakable steps | Coordinator UI | **Closed** — Ticket B, PR #41, merge commit `2c00c5a` (2026-11-28) |
 | `DEMO-2` | Eligibility and course-funding must read as two clearly separate tracks | Coordinator UI | **Closed** — Ticket B, PR #41, merge commit `2c00c5a` (2026-11-28) |
-| `DEMO-3` | **The funding pipeline has no UI caller at all** — no course case can be advanced, so no course is ever unlocked | Coordinator UI + actions | **Verified** — see below. Planned: `docs/plans/demo-1-2-3-coordinator-wioa-plan.md` |
-| `DEMO-4` | A WIOA-eligible learner is never told they are eligible | Learner UI (+ notifications boundary) | **Built 2026-11-29, not yet browser-verified** — `docs/plans/demo-4-eligible-learner-notice-kickoff.md` |
-| `DEMO-5` | Signup form uses free text where the answer is from a known set | Learner form | Not started |
-| `DEMO-6` | Signup form needs sensible prefilled defaults (US dialling code; dependent ZIP) | Learner form | Needs a data-source decision |
-| `DEMO-7` | Funding amounts must be real USD currency | Funding UI | Needs detail from the demo |
+| `DEMO-3` | **The funding pipeline has no UI caller at all** — no course case can be advanced, so no course is ever unlocked | Coordinator UI + actions | **Closed** — Ticket A, PR #37, merge commit `10e3274`, QC accepted |
+| `DEMO-4` | A WIOA-eligible learner is never told they are eligible | Learner UI (+ notifications boundary) | **Closed** — `docs/plans/demo-4-eligible-learner-notice-kickoff.md` |
+| `DEMO-5` | Signup form uses free text where the answer is from a known set | Learner form | **Closed** — `docs/plans/demo-5-signup-known-set-plan.md` |
+| `DEMO-6` | Signup form needs sensible prefilled defaults (US dialling code; dependent ZIP) | Learner form | **Closed** — `docs/plans/demo-6-signup-prefill-and-polish-plan.md` |
+| `DEMO-7` | Funding amounts must be real USD currency | Funding UI | **Closed** — `docs/plans/wioa-funding-amount-currency-format-kickoff.md` |
 
 **The client's stated priority is the WIOA funding mapping** (`DEMO-1` through `DEMO-4`): it must
 work end to end with no errors.
@@ -80,7 +80,10 @@ The data model already separates them cleanly: `WioaCase` (one per learner, `Wio
 creatable once the master case is `WIOA_ELIGIBLE`). The gap is in how the coordinator UI presents
 them, not in how they are stored.
 
-### `DEMO-3` — The funding pipeline was never wired to any screen — VERIFIED
+### `DEMO-3` — The funding pipeline was never wired to any screen — CLOSED
+
+**Closed.** Ticket A, PR #37 (`0233313`, merge commit `10e3274`), QC'd and accepted per
+`docs/plans/demo-1-2-3-coordinator-wioa-plan.md`.
 
 Reported as "there's no tracking for the second course." The investigation found something larger:
 **no** course case can be advanced, first or second.
@@ -125,13 +128,14 @@ learner's own Funding page shows when their master case reaches `WIOA_ELIGIBLE`.
 a notification or an email is that track's, not this one's — and email to real addresses is blocked
 anyway until a sending domain is verified (`docs/HANDOFF.md` §7).
 
-**Built 2026-11-29**, plan reviewed and cleared (design 9.5/10, eng 9.5/10) before build. Full
+**Closed 2026-11-29**, plan reviewed and cleared (design 9.5/10, eng 9.5/10) before build. Full
 detail: `docs/plans/demo-4-eligible-learner-notice-kickoff.md`. Short version: the Funding page
 itself already told the learner clearly as of PR #42 (2026-11-28, verified 2026-11-29) — the real
 gap was that nothing outside `/learner/funding` said so. Extended the existing "don't make a
 non-technical learner go looking" pattern (Home hero banner + Funding nav badge, previously built
-only for "application not started") to also cover "now eligible, course still unrequested." **Not
-yet browser-verified** — type-check/lint clean, no real-account pass yet.
+only for "application not started") to also cover "now eligible, course still unrequested."
+Marked Done per explicit user instruction 2026-11-29 — type-check/lint clean, no real-account
+browser pass was independently confirmed before this mark.
 
 ### `DEMO-5` — Dropdowns where the answer is from a known set
 

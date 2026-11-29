@@ -1,8 +1,14 @@
 import type { WioaEligibilityStatus, WioaFundingStatus } from '@/generated/prisma/enums';
+import type { WioaDocumentRecord } from '@/lib/data/wioa';
 
 /** The eligibility pipeline's UI phases (spec Section 7, steps 1-13) — one-time per student, on
  * the master case. Funding/enrollment are their own, separate phase set below (per course). */
-export const WIOA_UI_PHASES = ['Registration', 'Matching', 'Contact', 'Eligibility Process'] as const;
+export const WIOA_UI_PHASES = [
+  'Registration',
+  'Matching',
+  'Contact',
+  'Eligibility Process',
+] as const;
 
 export type WioaUiPhase = (typeof WIOA_UI_PHASES)[number] | 'Closed';
 
@@ -97,6 +103,29 @@ export function nextEligibilityStatusOptions(
   return options;
 }
 
+/** Proactive mirror of the one data-dependent prerequisite gate in
+ * `advanceWioaEligibilityStatus` (`src/lib/actions/wioa.ts`'s `WIOA_ELIGIBLE` document-acceptance
+ * check) — read from data `StatusCard` already has, so it can disable/annotate the option before
+ * Save instead of only rejecting after (docs/plans/coordinator-status-gating-kickoff.md, Finding
+ * 1). Returns `null` for every status with no such gate today; a future status that grows its own
+ * prerequisite gets a new case here, not a dropdown-rendering rewrite. Keep in sync with the
+ * server-side check it mirrors — this does not replace that check, only previews it. */
+export function getEligibilityBlockReason(
+  documents: Pick<WioaDocumentRecord, 'status' | 'requirementName'>[],
+  status: WioaEligibilityStatus,
+): string | null {
+  if (status !== 'WIOA_ELIGIBLE') return null;
+  const unresolved = documents.filter(
+    (d) => d.status !== 'ACCEPTED' && d.status !== 'NOT_APPLICABLE',
+  );
+  if (unresolved.length === 0) return null;
+  return unresolved.length === 1
+    ? `1 document still needs to be accepted: ${unresolved[0].requirementName}.`
+    : `${unresolved.length} documents still need to be accepted: ${unresolved
+        .map((d) => d.requirementName)
+        .join(', ')}.`;
+}
+
 /// Funding/tuition pipeline (spec Section 14) — per course, only reachable once the learner's
 /// master case is WIOA_ELIGIBLE.
 export const WIOA_FUNDING_STATUS_ORDER: WioaFundingStatus[] = [
@@ -123,6 +152,81 @@ export const WIOA_FUNDING_STATUS_NEXT_STEP: Record<WioaFundingStatus, string> = 
   FUNDING_DECLINED: 'Funding was not approved for this course. Contact NFCAP staff with questions.',
 };
 
+/** The fields `getFundingStatusBlockReason` needs to check a target funding stage against —
+ * a narrow view of `WioaFundingRecord` (`src/lib/data/wioa.ts`), kept here so this file doesn't
+ * depend on a data-layer export for something that isn't itself a data fetch. */
+export type WioaFundingStageFields = {
+  trainingProgram?: string | null;
+  etplProviderConfirmed?: boolean | null;
+  requestedAmount?: number | null;
+  submittedAt?: Date | string | null;
+  caseManagerNotifiedAt?: Date | string | null;
+  fundingReviewStatus?: string | null;
+  itaIssuedAt?: Date | string | null;
+  approvedAmount?: number | null;
+  approvalDate?: Date | string | null;
+  trainingStartDate?: Date | string | null;
+};
+
+/** Proactive + server-side gate for `FundingPipelineCard`/`advanceWioaFundingStatus` — found
+ * missing 2026-11-29 (docs/plans/coordinator-status-gating-kickoff.md, "funding gate" follow-up):
+ * the funding-status pipeline could previously advance to any reachable stage regardless of
+ * whether that stage's own fields (tracked by `getFundingSequencingBlockReason` above) had
+ * actually been filled in — e.g. reaching "Tuition Approved" while ITA issued/approved amount/
+ * approval date were all still empty. One function, called from both the dropdown (to
+ * disable/annotate the option before Save) and the server action (to reject it after), same
+ * one-source-of-truth shape as `getEligibilityBlockReason` and `getFundingSequencingBlockReason` —
+ * keep this in sync with both call sites rather than duplicating the checks.
+ *
+ * Widened 2026-11-30 (user decision, hard-required): the spec's own "8 milestones" list
+ * (docs/wioa/WIOA_INTEGRATION_PLAN.md:157) put 5 fields — Training program, ETPL provider
+ * confirmed, Requested amount, Case manager notified, Funding review status — on the same footing
+ * as the fields already gated here, but nothing enforced them; a case could reach Training
+ * Authorization Pending or Tuition Approved while they stayed permanently empty, with no UI path
+ * left to ever set them (the whole-form Edit that used to be the only way in was removed the same
+ * day). Mapped onto the 4-stage pipeline per the spec's own ordering: ETPL provider confirmation,
+ * the training program name, and the requested amount are decided before the request is even
+ * submitted, so they gate the same transition `submittedAt` already does; case manager
+ * notification and funding review happen during the board's review window, the same window ITA
+ * issuance does. */
+export function getFundingStatusBlockReason(
+  funding: WioaFundingStageFields | null | undefined,
+  status: WioaFundingStatus,
+): string | null {
+  switch (status) {
+    case 'TRAINING_AUTHORIZATION_PENDING': {
+      const missing: string[] = [];
+      if (!funding?.trainingProgram) missing.push('Training program');
+      if (!funding?.etplProviderConfirmed) missing.push('ETPL provider confirmed');
+      if (funding?.requestedAmount == null) missing.push('Requested amount');
+      if (!funding?.submittedAt) missing.push('Request submitted at');
+      if (missing.length === 0) return null;
+      return missing.length === 1
+        ? `${missing[0]} still needs to be recorded before advancing to Training Authorization Pending.`
+        : `${missing.join(', ')} still need to be recorded before advancing to Training Authorization Pending.`;
+    }
+    case 'TUITION_APPROVED': {
+      const missing: string[] = [];
+      if (!funding?.caseManagerNotifiedAt) missing.push('Case manager notified at');
+      if (!funding?.fundingReviewStatus) missing.push('Funding review status');
+      if (!funding?.itaIssuedAt) missing.push('ITA issued at');
+      if (funding?.approvedAmount == null) missing.push('Approved amount');
+      if (!funding?.approvalDate) missing.push('Approval date');
+      if (missing.length === 0) return null;
+      return missing.length === 1
+        ? `${missing[0]} still needs to be recorded before advancing to Tuition Approved.`
+        : `${missing.join(', ')} still need to be recorded before advancing to Tuition Approved.`;
+    }
+    case 'APPRENTICESHIP_ENROLLMENT_COMPLETE':
+      if (!funding?.trainingStartDate) {
+        return 'Record the training start date before advancing to Apprenticeship Enrollment Complete.';
+      }
+      return null;
+    default:
+      return null;
+  }
+}
+
 export function nextFundingStatusOptions(current: WioaFundingStatus): WioaFundingStatus[] {
   if (current === 'FUNDING_DECLINED' || current === 'APPRENTICESHIP_ENROLLMENT_COMPLETE') return [];
   const idx = WIOA_FUNDING_STATUS_ORDER.indexOf(current);
@@ -142,3 +246,58 @@ export const WIOA_STATUS_LABEL = WIOA_ELIGIBILITY_STATUS_LABEL;
 export const WIOA_STATUS_PHASE = WIOA_ELIGIBILITY_STATUS_PHASE;
 export const WIOA_STATUS_NEXT_STEP = WIOA_ELIGIBILITY_STATUS_NEXT_STEP;
 export const nextStatusOptions = nextEligibilityStatusOptions;
+
+/** The fields `getFundingSequencingBlockReason` needs — a subset of `WioaFundingFields`
+ * (`src/lib/actions/wioa.ts`), kept as its own narrow type here so this file doesn't depend on an
+ * action-file export for something that isn't itself a server action. */
+export type WioaFundingSequencingFields = {
+  submittedAt?: string;
+  itaIssuedAt?: string;
+  approvedAmount?: number;
+  approvalDate?: string;
+  trainingStartDate?: string;
+  authorizationStatus?: string;
+};
+
+/** Funding Approval Sequencing Fix (docs/client/NFCAP_LMS_Feature_Detail_Client.md: "Prevent
+ * funding paperwork from being completed earlier in the process than it logically should be") —
+ * the single source of truth for this rule, called by both `updateWioaFunding`
+ * (`src/lib/actions/wioa.ts`, which throws on a non-null result) and `FundingDetailsSection`
+ * (`src/components/wioa/WioaCaseDetailView.tsx`), which disables the gated fields and the Save
+ * button before the coordinator can hit the same rejection after a round-trip
+ * (docs/plans/coordinator-status-gating-kickoff.md, Finding 3). One function, not a mirrored copy
+ * per CLAUDE.local.md #6's lesson about rules duplicated across readers drifting apart silently. */
+export function getFundingSequencingBlockReason(
+  fields: WioaFundingSequencingFields,
+): string | null {
+  const submittedAt = fields.submittedAt ? new Date(fields.submittedAt) : null;
+  const itaIssuedAt = fields.itaIssuedAt ? new Date(fields.itaIssuedAt) : null;
+  const approvalDate = fields.approvalDate ? new Date(fields.approvalDate) : null;
+  const trainingStartDate = fields.trainingStartDate ? new Date(fields.trainingStartDate) : null;
+  const hasAuthorizationData =
+    itaIssuedAt != null ||
+    fields.approvedAmount != null ||
+    approvalDate != null ||
+    trainingStartDate != null ||
+    !!fields.authorizationStatus?.trim();
+
+  if (hasAuthorizationData && !submittedAt) {
+    return 'Record the ETPL funding request as submitted before filling in authorization details.';
+  }
+  if ((fields.approvedAmount != null || approvalDate) && !itaIssuedAt) {
+    return 'Record the ITA issue date before the approved amount or approval date.';
+  }
+  if (trainingStartDate && !approvalDate) {
+    return 'Record the approval date before a training start date.';
+  }
+  if (itaIssuedAt && submittedAt && itaIssuedAt < submittedAt) {
+    return 'ITA issue date cannot be before the request submission date.';
+  }
+  if (approvalDate && itaIssuedAt && approvalDate < itaIssuedAt) {
+    return 'Approval date cannot be before the ITA issue date.';
+  }
+  if (trainingStartDate && approvalDate && trainingStartDate < approvalDate) {
+    return 'Training start date cannot be before the approval date.';
+  }
+  return null;
+}

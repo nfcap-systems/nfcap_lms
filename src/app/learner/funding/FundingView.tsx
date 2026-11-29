@@ -19,6 +19,7 @@ import { Icon } from '@/components/icons';
 import { Dialog } from '@/components/ui/Dialog';
 import { updateWioaProfile, sendWioaOutreach, requestCourseFunding } from '@/lib/actions/wioa';
 import { fillWioaEmailTemplate } from '@/lib/wioa/email-template';
+import { timeAgo } from '@/lib/time-ago';
 import type {
   LearnerProfile,
   WioaCommunicationRecord,
@@ -405,7 +406,26 @@ function MatchedOfficeView({
   const courseTitle = trainingApprenticeshipInterest || 'apprenticeship training';
   const recipient = match.contact?.email ?? match.board.email;
 
+  // Case A #3 (resend half, docs/plans/outreach-resend-confirm-kickoff.md) — standard CRM pattern
+  // (Salesforce/HubSpot/Intercom/Front, confirmed with the user): never hard-block a repeat send,
+  // always surface "last sent" near the action, confirm (not block) only on a rapid repeat. The
+  // existing backend rate limit (enforceRateLimit, src/lib/actions/wioa.ts) stays as the safety
+  // net; this is purely the UX layer on top of it. No new data — `communications` already carries
+  // full send history.
+  const lastEmailSentAt: Date | undefined = communications
+    .filter((c) => c.channel === 'EMAIL' && c.status !== 'FAILED')
+    .map((c) => c.sentAt)
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  const [isRapidRepeat, setIsRapidRepeat] = useState(false);
+
   function openEmailDialog() {
+    // 4 hours is a first-pass guess (not derived from anything in this codebase), flagged as
+    // adjustable copy, not locked — same caveat the kickoff doc itself carries. Computed here,
+    // not at render time, since `Date.now()` in a component body is an impure render call.
+    const RAPID_REPEAT_WINDOW_MS = 4 * 60 * 60 * 1000;
+    setIsRapidRepeat(
+      Boolean(lastEmailSentAt && Date.now() - lastEmailSentAt.getTime() < RAPID_REPEAT_WINDOW_MS),
+    );
     const placeholders = {
       learnerName,
       city,
@@ -470,11 +490,18 @@ function MatchedOfficeView({
             </div>
           )}
 
-          <div className="flex flex-wrap gap-3">
-            <Button onClick={openEmailDialog}>
-              <Icon name="mail" className="size-4" />
-              Email
-            </Button>
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="flex flex-col gap-1">
+              <Button onClick={openEmailDialog}>
+                <Icon name="mail" className="size-4" />
+                Email
+              </Button>
+              {lastEmailSentAt && (
+                <span className="text-xs text-[var(--ink-muted)]">
+                  Last emailed {timeAgo(lastEmailSentAt.toISOString())}
+                </span>
+              )}
+            </div>
             <a
               href={`tel:${match.contact?.phone ?? match.board.phone}`}
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[var(--nfcap-border)] bg-transparent px-4 text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)]"
@@ -567,6 +594,17 @@ function MatchedOfficeView({
         }
       >
         <div className="flex flex-col gap-3">
+          {isRapidRepeat && lastEmailSentAt && (
+            <div className="flex items-start gap-2 rounded-lg border border-[var(--nfcap-border)] bg-[var(--surface-muted)] p-3 text-xs text-[var(--ink)]">
+              <Icon
+                name="alert-circle"
+                className="mt-0.5 size-3.5 shrink-0 text-[var(--ink-muted)]"
+              />
+              <span>
+                You emailed this contact {timeAgo(lastEmailSentAt.toISOString())} — send again?
+              </span>
+            </div>
+          )}
           <Field label="Subject" htmlFor="subject">
             <Input id="subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
           </Field>

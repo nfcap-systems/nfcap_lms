@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type KeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -20,7 +20,7 @@ import {
   type WioaDocumentVersionRecord,
 } from '@/lib/actions/wioa';
 import { advanceWioaFundingStatus } from '@/lib/actions/wioa';
-import type { WioaCaseDetail, WioaDocumentRecord } from '@/lib/data/wioa';
+import type { WioaCaseDetail, WioaDocumentRecord, WioaFundingRecord } from '@/lib/data/wioa';
 import type { LearnerRecord } from '@/lib/data/learners';
 import type {
   WioaEligibilityStatus,
@@ -35,6 +35,9 @@ import {
   WIOA_FUNDING_STATUS_ORDER,
   WIOA_FUNDING_STATUS_LABEL,
   nextFundingStatusOptions,
+  getEligibilityBlockReason,
+  getFundingSequencingBlockReason,
+  getFundingStatusBlockReason,
 } from '@/lib/wioa/status';
 
 type FundingRequest = NonNullable<WioaCaseDetail['fundingRequests']>[number];
@@ -597,14 +600,23 @@ function DocumentReviewRow({
             {doc.requirementName}
           </p>
           {doc.fileName && (
-            <button
-              type="button"
+            // Was underlined accent-colored text next to a paperclip icon — read as a caption,
+            // not a button, in a screenshot (2026-11-30 feedback: "there must be a view doc
+            // button"). The click handler was always real (`viewFile` → `getWioaDocumentUrl` →
+            // opens in a new tab); this only changes the affordance to a bordered pill matching
+            // the Accept/Reject buttons right below it (same `variant="outline"` convention) —
+            // still labeled with the real filename, not a generic caption, and still truncated
+            // (CLAUDE.local.md #5: free-text in a fixed-width row needs explicit truncation).
+            <Button
+              size="sm"
+              variant="outline"
               onClick={viewFile}
-              className="mt-1 flex items-center gap-1.5 text-xs text-[var(--nfcap-accent)] hover:underline"
+              title={doc.fileName}
+              className="mt-1.5 w-fit max-w-full gap-1.5"
             >
-              <Icon name="paperclip" className="size-3.5" />
-              {doc.fileName}
-            </button>
+              <Icon name="paperclip" className="size-3.5 shrink-0" />
+              <span className="min-w-0 truncate">{doc.fileName}</span>
+            </Button>
           )}
         </div>
         <Badge tone={docStatusTone[doc.status]}>{doc.status.replace('_', ' ')}</Badge>
@@ -765,6 +777,63 @@ function toDateInput(value: Date | string | null | undefined): string {
   return new Date(value).toISOString().slice(0, 10);
 }
 
+/** Enter-to-submit for a bare field (no `<form>` wrapping these cards, so Enter is otherwise a
+ * no-op — found 2026-11-29 after the GatedField edit-pencil fix: a coordinator who fixes a field
+ * inline expects Enter to save it, same as any normal form). Shared by every input in
+ * `FundingPipelineCard` and the per-row editors on `FundingDetailsSection` rather than
+ * re-implemented per field. */
+function handleEnterToSubmit(
+  e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
+  submit: () => void,
+  disabled: boolean,
+) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  if (!disabled) submit();
+}
+
+/** The complete, current `WioaFundingFields` snapshot for a course case — every caller that saves
+ * through `updateWioaFunding` (which always upserts every field, never a partial patch) needs this
+ * same pass-through shape for whichever fields it isn't itself editing, so it doesn't silently
+ * wipe them. One function instead of the same 12-field object rebuilt per caller
+ * (`FundingPipelineCard` and the per-row editors on `FundingDetailsSection` below both share it). */
+/** `fundingReviewStatus` and `authorizationStatus` are both free-text in the schema
+ * (`EtplFundingRequest.fundingReviewStatus`/`FundingAuthorization.status`, `String?`, no DB enum)
+ * — kept that way so a future real status set doesn't need a migration — but the UI only ever
+ * offered these three as a typed hint ("e.g. Pending, Approved, Denied"). Found 2026-11-30: a
+ * free-text input for a fixed set of options invites typos/inconsistent casing with no upside, so
+ * every place either field is edited uses this as a dropdown instead. Shared between the two
+ * fields since they're the same conceptual options today — split it the moment they diverge. */
+const APPROVAL_STATUS_OPTIONS = ['Pending', 'Approved', 'Denied'] as const;
+
+/** A pre-existing value typed before this was a dropdown (e.g. "In review") must still render as
+ * its own selectable option — otherwise switching to a fixed list would silently blank out
+ * whatever a save-without-changing-it then overwrites it with. */
+function approvalStatusSelectOptions(current: string): readonly string[] {
+  if (!current || (APPROVAL_STATUS_OPTIONS as readonly string[]).includes(current)) {
+    return APPROVAL_STATUS_OPTIONS;
+  }
+  return [current, ...APPROVAL_STATUS_OPTIONS];
+}
+
+function buildFullFundingFields(funding: WioaFundingRecord | null | undefined): WioaFundingFields {
+  const auth = funding?.authorization;
+  return {
+    trainingProgram: funding?.trainingProgram ?? undefined,
+    etplProviderConfirmed: funding?.etplProviderConfirmed ?? false,
+    submittedAt: toDatetimeLocal(funding?.submittedAt) || undefined,
+    caseManagerNotifiedAt: toDatetimeLocal(funding?.caseManagerNotifiedAt) || undefined,
+    requestedAmount: funding?.requestedAmount ?? undefined,
+    fundingReviewStatus: funding?.fundingReviewStatus ?? undefined,
+    requestStatus: funding?.status ?? undefined,
+    itaIssuedAt: toDatetimeLocal(auth?.itaIssuedAt) || undefined,
+    approvedAmount: auth?.approvedAmount ?? undefined,
+    approvalDate: toDateInput(auth?.approvalDate) || undefined,
+    trainingStartDate: toDateInput(auth?.trainingStartDate) || undefined,
+    authorizationStatus: auth?.status ?? undefined,
+  };
+}
+
 /** Ghost/locked preview of the funding path shown while `wioaCase.fundingRequests` is empty —
  * reuses FundingSection's own .ccard/.pathwrap/.path.sm/.path-step markup instead of a bare
  * sentence, so there's no visual jump once a real request exists (replaces
@@ -857,11 +926,16 @@ function DocumentsInlineCard({
  * ETPL/funding milestone fields (DEMO-3/A4) presented as attribute rows under the step they
  * belong to. One instance per entry in `wioaCase.fundingRequests` (DEMO-3/A3) — no more pinning
  * to the first course case. */
+/** Found 2026-11-30: with more than one course case on a master case, every card rendered fully
+ * expanded at once — fine for one, unreadable for several. Closed cases (nothing left to act on)
+ * default collapsed to a single row; an open/active case always defaults expanded, since that's
+ * the one thing on this page actually needing attention. Either can still be toggled by hand. */
 function FundingSection({ courseCase }: { courseCase: FundingRequest }) {
   // FUNDING_DECLINED is a terminal branch, not the furthest step in the linear order — it must
   // replace the path, never render as "Step 5 of 5" (QC finding Q-2).
   const isDeclined = courseCase.status === 'FUNDING_DECLINED';
   const isClosed = isDeclined || courseCase.status === 'APPRENTICESHIP_ENROLLMENT_COMPLETE';
+  const [expanded, setExpanded] = useState(!isClosed);
   const linearStatuses: WioaFundingStatus[] = WIOA_FUNDING_STATUS_ORDER.filter(
     (s) => s !== 'FUNDING_DECLINED',
   );
@@ -870,7 +944,13 @@ function FundingSection({ courseCase }: { courseCase: FundingRequest }) {
 
   return (
     <div className="ccard">
-      <div className="ccard-h">
+      <button
+        type="button"
+        onClick={() => setExpanded((e) => !e)}
+        className="ccard-h w-full text-left"
+        style={{ cursor: 'pointer' }}
+        aria-expanded={expanded}
+      >
         <div>
           <div className="ccard-title">{courseCase.courseTitle}</div>
           <div className="ccard-meta">
@@ -878,51 +958,102 @@ function FundingSection({ courseCase }: { courseCase: FundingRequest }) {
             {requestedAmount ? ` · ${requestedAmount} requested` : ' · amount not yet set'}
           </div>
         </div>
-        <span className="ccase-tag">{isClosed ? 'Closed' : 'Open'}</span>
-      </div>
-      <div className="ccard-body">
-        {isDeclined ? (
-          <div className="path-terminal">
-            <span>✕</span>
-            <span>Funding Declined</span>
-          </div>
-        ) : (
-          <div className="pathwrap">
-            <div className="path sm">
-              {linearStatuses.map((s, i) => (
-                <div
-                  key={s}
-                  className={`path-step wrap2${i < linearIndex ? ' done' : i === linearIndex ? ' now' : ''}`}
-                >
-                  {wrapLabel(WIOA_FUNDING_STATUS_LABEL[s])}
-                </div>
-              ))}
+        <span className="flex items-center gap-2">
+          {/* Open = green, Closed = neutral grey (not red) — "Closed" covers both a successful
+              Apprenticeship Enrollment Complete and a declined request, so red would wrongly read
+              as a problem on the successful case. Reuses the existing FND07 badge classes
+              (design-system.css) rather than inventing new colors (2026-11-30). */}
+          <span className={isClosed ? 'badge-neutral' : 'badge-complete'}>
+            {isClosed ? 'Closed' : 'Open'}
+          </span>
+          <Icon
+            name={expanded ? 'chevron-up' : 'chevron-down'}
+            className="size-4 text-[var(--ink-muted)]"
+          />
+        </span>
+      </button>
+      {expanded && (
+        <div className="ccard-body">
+          {isDeclined ? (
+            <div className="path-terminal">
+              <span>✕</span>
+              <span>Funding Declined</span>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="pathwrap">
+              <div className="path sm">
+                {linearStatuses.map((s, i) => (
+                  <div
+                    key={s}
+                    className={`path-step wrap2${i < linearIndex ? ' done' : i === linearIndex ? ' now' : ''}`}
+                  >
+                    {wrapLabel(WIOA_FUNDING_STATUS_LABEL[s])}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-        <FundingAdvanceControl courseCase={courseCase} />
-        <div style={{ height: 1, background: 'var(--nfcap-border)', margin: '14px 0' }} />
-        <FundingDetailsSection courseCase={courseCase} />
-      </div>
+          <FundingPipelineCard courseCase={courseCase} />
+          <div style={{ height: 1, background: 'var(--nfcap-border)', margin: '14px 0' }} />
+          <FundingDetailsSection courseCase={courseCase} />
+        </div>
+      )}
     </div>
   );
 }
 
-/** DEMO-3/A2 — the funding advance control, docked directly under the step path it drives
- * (DEMO-1 item 3 — out of the old Status history tab). Next statuses only ever come from
- * `nextFundingStatusOptions`, never a free list of all five. Errors are shown inline from
- * `result.ok === false` (DEMO-3/A1, CLAUDE.md's error-handling convention), not via try/catch. */
-function FundingAdvanceControl({ courseCase }: { courseCase: FundingRequest }) {
+/** Replaces the old FundingAdvanceControl's disconnected status dropdown (2026-11-29,
+ * docs/plans/coordinator-status-gating-kickoff.md "funding gate" follow-up — user picked the
+ * horizontal-stepper direction from the 3-option UX comparison, locked in as Option A). Sits
+ * directly under the pipeline chevrons (`FundingSection`'s existing `.pathwrap`/`.path sm` —
+ * unchanged, it's already the shared horizontal pipeline visual used by the eligibility status
+ * card too, so it isn't touched here) and shows exactly the fields that gate the one reachable
+ * forward transition: `GatedField` (below) collapses an already-filled one to read-only, an empty
+ * one renders as a normal input — always unlocked here, since by definition everything this card
+ * renders belongs to the stage that's actually reachable next. One button saves those fields and
+ * advances in the same action, via `updateWioaFunding` then `advanceWioaFundingStatus` — no more
+ * "fill a hidden form, then separately pick a status from a dropdown." Declining is a secondary,
+ * always-available action (`getFundingStatusBlockReason` never blocks FUNDING_DECLINED). */
+function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [open, setOpen] = useState(false);
+  const funding = courseCase.funding;
+  const auth = funding?.authorization;
   const options = nextFundingStatusOptions(courseCase.status);
-  const [nextStatus, setNextStatus] = useState<WioaFundingStatus | ''>('');
+  const nextStatus = options.find((s) => s !== 'FUNDING_DECLINED');
+  const [error, setError] = useState('');
   const [scheduleAppointment, setScheduleAppointment] = useState(false);
   const [scheduledAt, setScheduledAt] = useState('');
   const [notes, setNotes] = useState('');
-  const [error, setError] = useState('');
+
+  // Prefilled with the course title until a real answer on what this field represents comes back
+  // (docs/plans/coordinator-status-gating-kickoff.md, Finding 4 — still an open product question
+  // as of 2026-11-30) — the course name is the only thing anyone can type here today anyway, so
+  // defaulting to it saves a redundant retype rather than leaving the field blank.
+  const [trainingProgram, setTrainingProgram] = useState(
+    funding?.trainingProgram ?? courseCase.courseTitle ?? '',
+  );
+  const [etplProviderConfirmed, setEtplProviderConfirmed] = useState(
+    funding?.etplProviderConfirmed ?? false,
+  );
+  const [requestedAmount, setRequestedAmount] = useState(
+    funding?.requestedAmount != null ? String(funding.requestedAmount) : '',
+  );
+  const [submittedAt, setSubmittedAt] = useState(toDatetimeLocal(funding?.submittedAt));
+  const [caseManagerNotifiedAt, setCaseManagerNotifiedAt] = useState(
+    toDatetimeLocal(funding?.caseManagerNotifiedAt),
+  );
+  const [fundingReviewStatus, setFundingReviewStatus] = useState(
+    funding?.fundingReviewStatus ?? '',
+  );
+  const [itaIssuedAt, setItaIssuedAt] = useState(toDatetimeLocal(auth?.itaIssuedAt));
+  const [approvedAmount, setApprovedAmount] = useState(
+    auth?.approvedAmount != null ? String(auth.approvedAmount) : '',
+  );
+  const [approvalDate, setApprovalDate] = useState(toDateInput(auth?.approvalDate));
+  const [authorizationStatus, setAuthorizationStatus] = useState(auth?.status ?? '');
+  const [trainingStartDate, setTrainingStartDate] = useState(toDateInput(auth?.trainingStartDate));
 
   if (options.length === 0) {
     return (
@@ -931,63 +1062,313 @@ function FundingAdvanceControl({ courseCase }: { courseCase: FundingRequest }) {
       </p>
     );
   }
+  if (!nextStatus) return null;
+  // Rebound to a definitely-typed const — `advance`/`decline` below are closures, and TS doesn't
+  // carry the `!nextStatus` narrowing above through a nested function declaration's own body.
+  const targetStatus: WioaFundingStatus = nextStatus;
+
+  // requestStatus isn't edited here or gated by anything — the shared pass-through baseline
+  // carries it unchanged, same reasoning as every other `updateWioaFunding` caller. Every other
+  // field below (including the 5 widened 2026-11-30 to be hard-required — see
+  // getFundingStatusBlockReason's own comment) is owned by whichever stage's card is showing it.
+  const mergedFields: WioaFundingFields = {
+    ...buildFullFundingFields(funding),
+    trainingProgram: trainingProgram || undefined,
+    etplProviderConfirmed,
+    requestedAmount: requestedAmount ? Number(requestedAmount) : undefined,
+    submittedAt: submittedAt || undefined,
+    caseManagerNotifiedAt: caseManagerNotifiedAt || undefined,
+    fundingReviewStatus: fundingReviewStatus || undefined,
+    itaIssuedAt: itaIssuedAt || undefined,
+    approvedAmount: approvedAmount ? Number(approvedAmount) : undefined,
+    approvalDate: approvalDate || undefined,
+    trainingStartDate: trainingStartDate || undefined,
+    authorizationStatus: authorizationStatus || undefined,
+  };
+  const sequencingBlockReason = getFundingSequencingBlockReason(mergedFields);
+  const statusBlockReason = getFundingStatusBlockReason(
+    {
+      trainingProgram: mergedFields.trainingProgram ?? null,
+      etplProviderConfirmed: mergedFields.etplProviderConfirmed ?? null,
+      requestedAmount: mergedFields.requestedAmount ?? null,
+      submittedAt: mergedFields.submittedAt ?? null,
+      caseManagerNotifiedAt: mergedFields.caseManagerNotifiedAt ?? null,
+      fundingReviewStatus: mergedFields.fundingReviewStatus ?? null,
+      itaIssuedAt: mergedFields.itaIssuedAt ?? null,
+      approvedAmount: mergedFields.approvedAmount ?? null,
+      approvalDate: mergedFields.approvalDate ?? null,
+      trainingStartDate: mergedFields.trainingStartDate ?? null,
+    },
+    nextStatus,
+  );
+  const blockReason = sequencingBlockReason || statusBlockReason;
 
   function advance() {
-    if (!nextStatus) return;
     setError('');
     startTransition(async () => {
-      const result = await advanceWioaFundingStatus(
+      const saveResult = await updateWioaFunding(courseCase.id, mergedFields);
+      if (!saveResult.ok) {
+        setError(saveResult.error);
+        return;
+      }
+      const advanceResult = await advanceWioaFundingStatus(
         courseCase.id,
-        nextStatus,
+        targetStatus,
         scheduleAppointment && scheduledAt ? { scheduledAt, notes: notes || undefined } : undefined,
       );
-      if (!result.ok) {
-        setError(result.error);
+      if (!advanceResult.ok) {
+        setError(advanceResult.error);
         return;
       }
       toast.success('Funding status updated');
-      setNextStatus('');
-      setScheduleAppointment(false);
-      setScheduledAt('');
-      setNotes('');
-      setOpen(false);
       router.refresh();
     });
   }
 
-  if (!open) {
-    return (
-      <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10 }}>
-        <Button size="sm" onClick={() => setOpen(true)}>
-          Advance
-        </Button>
-      </div>
-    );
+  function decline() {
+    setError('');
+    startTransition(async () => {
+      const result = await advanceWioaFundingStatus(courseCase.id, 'FUNDING_DECLINED');
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast.success('Funding declined');
+      router.refresh();
+    });
   }
 
   return (
     <div style={{ marginTop: 10 }} className="flex flex-col gap-3">
-      <Field
-        label="New funding status"
-        htmlFor={`fundingStatus-${courseCase.id}`}
-        error={error || undefined}
-      >
-        <Select
-          id={`fundingStatus-${courseCase.id}`}
-          value={nextStatus}
-          onChange={(e) => {
-            setError('');
-            setNextStatus(e.target.value as WioaFundingStatus);
-          }}
+      <p className="text-sm font-medium text-[var(--ink)]">
+        Advance to &quot;{WIOA_FUNDING_STATUS_LABEL[nextStatus]}&quot;
+      </p>
+
+      {nextStatus === 'TRAINING_AUTHORIZATION_PENDING' && (
+        <>
+          <GatedField
+            label="Training program"
+            value={trainingProgram}
+            locked={false}
+            display={(v) => v}
+          >
+            <Field label="Training program" htmlFor={`pcTrainingProgram-${courseCase.id}`}>
+              <Input
+                id={`pcTrainingProgram-${courseCase.id}`}
+                value={trainingProgram}
+                onChange={(e) => setTrainingProgram(e.target.value)}
+                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+              />
+            </Field>
+          </GatedField>
+          <label className="flex items-center gap-2 text-sm text-[var(--ink)]">
+            <input
+              type="checkbox"
+              checked={etplProviderConfirmed}
+              onChange={(e) => setEtplProviderConfirmed(e.target.checked)}
+            />
+            ETPL provider confirmed
+          </label>
+          <GatedField
+            label="Requested amount"
+            value={requestedAmount}
+            locked={false}
+            display={(v) => formatMoney(Number(v)) ?? v}
+          >
+            <Field label="Requested amount" htmlFor={`pcRequestedAmount-${courseCase.id}`}>
+              <div className="relative">
+                <span
+                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px]"
+                  style={{ left: '14px', color: 'var(--ink-muted)' }}
+                >
+                  $
+                </span>
+                <Input
+                  id={`pcRequestedAmount-${courseCase.id}`}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={requestedAmount}
+                  onChange={(e) => setRequestedAmount(e.target.value)}
+                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+                  style={{ paddingLeft: '28px' }}
+                />
+              </div>
+            </Field>
+          </GatedField>
+          <GatedField
+            label="Request submitted at"
+            value={submittedAt}
+            locked={false}
+            display={formatDate}
+          >
+            <Field label="Request submitted at" htmlFor={`pcSubmittedAt-${courseCase.id}`}>
+              <Input
+                id={`pcSubmittedAt-${courseCase.id}`}
+                type="datetime-local"
+                value={submittedAt}
+                onChange={(e) => setSubmittedAt(e.target.value)}
+                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+              />
+            </Field>
+          </GatedField>
+        </>
+      )}
+
+      {nextStatus === 'TUITION_APPROVED' && (
+        <>
+          <GatedField
+            label="Case manager notified at"
+            value={caseManagerNotifiedAt}
+            locked={false}
+            display={formatDate}
+          >
+            <Field
+              label="Case manager notified at"
+              htmlFor={`pcCaseManagerNotifiedAt-${courseCase.id}`}
+            >
+              <Input
+                id={`pcCaseManagerNotifiedAt-${courseCase.id}`}
+                type="datetime-local"
+                value={caseManagerNotifiedAt}
+                onChange={(e) => setCaseManagerNotifiedAt(e.target.value)}
+                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+              />
+            </Field>
+          </GatedField>
+          <GatedField
+            label="Funding review status"
+            value={fundingReviewStatus}
+            locked={false}
+            display={(v) => v}
+          >
+            <Field label="Funding review status" htmlFor={`pcFundingReviewStatus-${courseCase.id}`}>
+              <Select
+                id={`pcFundingReviewStatus-${courseCase.id}`}
+                value={fundingReviewStatus}
+                onChange={(e) => setFundingReviewStatus(e.target.value)}
+                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+              >
+                <option value="">Select status</option>
+                {approvalStatusSelectOptions(fundingReviewStatus).map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </GatedField>
+          <GatedField label="ITA issued at" value={itaIssuedAt} locked={false} display={formatDate}>
+            <Field label="ITA issued at" htmlFor={`pcIta-${courseCase.id}`}>
+              <Input
+                id={`pcIta-${courseCase.id}`}
+                type="datetime-local"
+                value={itaIssuedAt}
+                onChange={(e) => setItaIssuedAt(e.target.value)}
+                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+              />
+            </Field>
+          </GatedField>
+          <GatedField
+            label="Approved amount"
+            value={approvedAmount}
+            locked={false}
+            display={(v) => formatMoney(Number(v)) ?? v}
+          >
+            <Field label="Approved amount" htmlFor={`pcAmount-${courseCase.id}`}>
+              <div className="relative">
+                <span
+                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px]"
+                  style={{ left: '14px', color: 'var(--ink-muted)' }}
+                >
+                  $
+                </span>
+                <Input
+                  id={`pcAmount-${courseCase.id}`}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={approvedAmount}
+                  onChange={(e) => setApprovedAmount(e.target.value)}
+                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+                  style={{ paddingLeft: '28px' }}
+                />
+              </div>
+              {/* A native <datalist> suggestion here only ever showed the bare number (e.g.
+                  "1200") with no label explaining where it came from — confusing to a coordinator
+                  who didn't type it themselves, and datalist's own `label` attribute isn't
+                  rendered consistently across browsers to fix that. An explicit, labeled button
+                  gives the same one-click fill with none of that ambiguity (2026-11-30). */}
+              {funding?.requestedAmount != null &&
+                approvedAmount !== String(funding.requestedAmount) && (
+                  <button
+                    type="button"
+                    onClick={() => setApprovedAmount(String(funding.requestedAmount))}
+                    className="mt-1.5 self-start text-xs text-[var(--nfcap-accent)] hover:underline"
+                  >
+                    Use requested amount ({formatMoney(funding.requestedAmount)})
+                  </button>
+                )}
+            </Field>
+          </GatedField>
+          <GatedField
+            label="Approval date"
+            value={approvalDate}
+            locked={false}
+            display={formatDate}
+          >
+            <Field label="Approval date" htmlFor={`pcApprovalDate-${courseCase.id}`}>
+              <Input
+                id={`pcApprovalDate-${courseCase.id}`}
+                type="date"
+                value={approvalDate}
+                onChange={(e) => setApprovalDate(e.target.value)}
+                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+              />
+            </Field>
+          </GatedField>
+          <Field label="Authorization status (optional)" htmlFor={`pcAuthStatus-${courseCase.id}`}>
+            <Select
+              id={`pcAuthStatus-${courseCase.id}`}
+              value={authorizationStatus}
+              onChange={(e) => setAuthorizationStatus(e.target.value)}
+              onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+            >
+              <option value="">Select status</option>
+              {approvalStatusSelectOptions(authorizationStatus).map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </>
+      )}
+
+      {nextStatus === 'APPRENTICESHIP_ENROLLMENT_COMPLETE' && (
+        <GatedField
+          label="Training start date"
+          value={trainingStartDate}
+          locked={false}
+          display={formatDate}
         >
-          <option value="">Select next status</option>
-          {options.map((s) => (
-            <option key={s} value={s}>
-              {WIOA_FUNDING_STATUS_LABEL[s]}
-            </option>
-          ))}
-        </Select>
-      </Field>
+          <Field label="Training start date" htmlFor={`pcTrainingStart-${courseCase.id}`}>
+            <Input
+              id={`pcTrainingStart-${courseCase.id}`}
+              type="date"
+              value={trainingStartDate}
+              onChange={(e) => setTrainingStartDate(e.target.value)}
+              onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+            />
+          </Field>
+        </GatedField>
+      )}
+
+      {(error || blockReason) && (
+        <p className="text-sm" style={{ color: 'var(--ink-error, #b91c1c)' }}>
+          {error || blockReason}
+        </p>
+      )}
 
       <label className="flex items-center gap-2 text-sm text-[var(--ink)]">
         <input
@@ -1000,17 +1381,17 @@ function FundingAdvanceControl({ courseCase }: { courseCase: FundingRequest }) {
 
       {scheduleAppointment && (
         <>
-          <Field label="Appointment date/time" htmlFor={`fundingAppt-${courseCase.id}`}>
+          <Field label="Appointment date/time" htmlFor={`pcAppt-${courseCase.id}`}>
             <Input
-              id={`fundingAppt-${courseCase.id}`}
+              id={`pcAppt-${courseCase.id}`}
               type="datetime-local"
               value={scheduledAt}
               onChange={(e) => setScheduledAt(e.target.value)}
             />
           </Field>
-          <Field label="Notes (optional)" htmlFor={`fundingApptNotes-${courseCase.id}`}>
+          <Field label="Notes (optional)" htmlFor={`pcApptNotes-${courseCase.id}`}>
             <Textarea
-              id={`fundingApptNotes-${courseCase.id}`}
+              id={`pcApptNotes-${courseCase.id}`}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
@@ -1020,10 +1401,152 @@ function FundingAdvanceControl({ courseCase }: { courseCase: FundingRequest }) {
       )}
 
       <div className="flex gap-2">
-        <Button size="sm" disabled={!nextStatus || pending} onClick={advance} className="w-fit">
-          {pending ? 'Saving…' : 'Save funding status'}
+        <Button size="sm" disabled={!!blockReason || pending} onClick={advance} className="w-fit">
+          {pending ? 'Saving…' : `Save & advance to ${WIOA_FUNDING_STATUS_LABEL[nextStatus]} →`}
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setOpen(false)} className="w-fit">
+        <Button size="sm" variant="ghost" onClick={decline} disabled={pending} className="w-fit">
+          Decline funding
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** One of three states per field, computed purely from its own value and lock, no step index or
+ * wizard chrome (docs/plans/coordinator-status-gating-kickoff.md, Finding 3's hide-vs-disable
+ * scope correction): collapsed read-only (has a value — shown regardless of lock, so a stray
+ * historical value is never hidden), active editable (empty, unlocked — the one thing to fill
+ * next), or hidden (empty, still locked). `children` is the field's normal editable `<Field>`.
+ *
+ * The collapsed row carries its own edit control (`forceOpen`, found missing 2026-11-29 — a
+ * coordinator could reach a dead end with no way back: the instant any field went from empty to
+ * filled, even from a single keystroke before Save, it permanently swapped to this read-only row
+ * with nothing to click). Icon-only (no "Edit" label, per 2026-11-29 feedback) — same
+ * `Icon name="edit" className="size-3.5"` glyph this codebase already uses elsewhere (e.g.
+ * CriterionReviewView.tsx, CurriculumBuilderView.tsx), with an `aria-label` carrying the text
+ * instead. Always visible, not hover-only, same as this page's own static "Edit" button on
+ * FundingDetailsSection. */
+function GatedField({
+  label,
+  value,
+  locked,
+  display,
+  children,
+}: {
+  label: string;
+  value: string;
+  locked: boolean;
+  display: (raw: string) => string;
+  children: ReactNode;
+}) {
+  const [forceOpen, setForceOpen] = useState(false);
+
+  if (value && !forceOpen) {
+    return (
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-[var(--ink-muted)]">{label}</span>
+        <span className="flex items-center gap-3">
+          <span className="text-[var(--ink)] font-medium">{display(value)}</span>
+          <button
+            type="button"
+            onClick={() => setForceOpen(true)}
+            aria-label={`Edit ${label}`}
+            className="text-[var(--nfcap-accent)]"
+          >
+            <Icon name="edit" className="size-3.5" />
+          </button>
+        </span>
+      </div>
+    );
+  }
+  if (!value && locked) return null;
+  return <>{children}</>;
+}
+
+/** A recorded field in FundingDetailsSection's read-only summary — found 2026-11-30: the single
+ * whole-form "Edit" link (now removed, along with FundingDetailsForm) forced reopening every
+ * field just to fix one. Each row now edits only itself, same pencil-icon pattern as GatedField
+ * (not reused directly — GatedField's own `locked` concept doesn't apply here, there's no pipeline
+ * gate on these fields) and the same "has a value" visibility rule as before: only rendered by the
+ * caller when the field already has a value, so a never-filled field still stays hidden — this
+ * component only ever handles the already-recorded case. Saves the full merged snapshot via
+ * `buildFullFundingFields`, same pass-through reasoning every other `updateWioaFunding` caller
+ * uses, so editing one field here can't wipe any other. */
+function EditableSummaryField({
+  courseCase,
+  label,
+  initialValue,
+  display,
+  toFieldOverrides,
+  renderInput,
+}: {
+  courseCase: FundingRequest;
+  label: string;
+  initialValue: string;
+  display: (raw: string) => string;
+  toFieldOverrides: (raw: string) => Partial<WioaFundingFields>;
+  renderInput: (
+    value: string,
+    onChange: (v: string) => void,
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => void,
+  ) => ReactNode;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [forceOpen, setForceOpen] = useState(false);
+  const [value, setValue] = useState(initialValue);
+
+  function save() {
+    startTransition(async () => {
+      const result = await updateWioaFunding(courseCase.id, {
+        ...buildFullFundingFields(courseCase.funding),
+        ...toFieldOverrides(value),
+      });
+      if (!result.ok) {
+        showActionError(result.error);
+        return;
+      }
+      toast.success('Saved');
+      // Found 2026-11-30: without this the row stayed open after a successful save (nothing here
+      // ever unmounts it the way FundingPipelineCard's own fields get unmounted by a stage
+      // advancing) — it looked like the save silently did nothing, including on Enter.
+      setForceOpen(false);
+      router.refresh();
+    });
+  }
+
+  function cancel() {
+    setValue(initialValue);
+    setForceOpen(false);
+  }
+
+  if (!forceOpen) {
+    return (
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-[var(--ink-muted)]">{label}</span>
+        <span className="flex items-center gap-3">
+          <span className="text-[var(--ink)] font-medium">{display(value)}</span>
+          <button
+            type="button"
+            onClick={() => setForceOpen(true)}
+            aria-label={`Edit ${label}`}
+            className="text-[var(--nfcap-accent)]"
+          >
+            <Icon name="edit" className="size-3.5" />
+          </button>
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {renderInput(value, setValue, (e) => handleEnterToSubmit(e, save, pending))}
+      <div className="flex gap-2">
+        <Button size="sm" onClick={save} disabled={pending} className="w-fit">
+          {pending ? 'Saving…' : 'Save'}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={cancel} disabled={pending} className="w-fit">
           Cancel
         </Button>
       </div>
@@ -1031,297 +1554,315 @@ function FundingAdvanceControl({ courseCase }: { courseCase: FundingRequest }) {
   );
 }
 
-/** DEMO-3/A4 — the 12 ETPL/funding fields as attribute rows under the step above, read-only by
- * default (the CRD02 board's presentation) with an explicit Edit control that swaps in the real
- * form; still saves through `updateWioaFunding`, keyed to this course case's id (DEMO-3/A3). */
+/** Same pencil pattern as EditableSummaryField, specialized for the one boolean field
+ * (ETPL provider confirmed) — a checkbox is its own editor, so there's no separate open/closed
+ * state: the pencil toggles and saves in the same click. */
+function EditableBooleanSummaryField({
+  courseCase,
+  label,
+}: {
+  courseCase: FundingRequest;
+  label: string;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  function toggle() {
+    startTransition(async () => {
+      const result = await updateWioaFunding(courseCase.id, {
+        ...buildFullFundingFields(courseCase.funding),
+        etplProviderConfirmed: !courseCase.funding?.etplProviderConfirmed,
+      });
+      if (!result.ok) {
+        showActionError(result.error);
+        return;
+      }
+      toast.success('Saved');
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="flex items-center justify-between text-sm">
+      <span className="text-[var(--ink-muted)]">{label}</span>
+      <span className="flex items-center gap-3">
+        <span className="text-[var(--ink)] font-medium">Yes</span>
+        <button
+          type="button"
+          onClick={toggle}
+          disabled={pending}
+          aria-label={`Edit ${label}`}
+          className="text-[var(--nfcap-accent)]"
+        >
+          <Icon name="edit" className="size-3.5" />
+        </button>
+      </span>
+    </div>
+  );
+}
+
 function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
-  const [editing, setEditing] = useState(false);
   const funding = courseCase.funding;
   const auth = funding?.authorization;
-
-  if (editing) {
-    return <FundingDetailsForm courseCase={courseCase} onDone={() => setEditing(false)} />;
-  }
 
   return (
     <div>
       <div className="grp">
         <div className="grp-h">
           <span>Training request</span>
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="text-xs text-[var(--nfcap-accent)] hover:underline"
-          >
-            Edit
-          </button>
         </div>
-        <div className="arow">
-          <span className="k">Training program</span>
-          <span className={funding?.trainingProgram ? 'v' : 'v empty'}>
-            {funding?.trainingProgram || 'Not set'}
-          </span>
-        </div>
-        <div className="arow">
-          <span className="k">ETPL provider confirmed</span>
-          <span className="v">{funding?.etplProviderConfirmed ? 'Yes' : 'No'}</span>
-        </div>
-        <div className="arow">
-          <span className="k">Submitted</span>
-          <span className={funding?.submittedAt ? 'v' : 'v empty'}>
-            {funding?.submittedAt ? formatDate(funding.submittedAt) : 'Not yet submitted'}
-          </span>
-        </div>
-        <div className="arow">
-          <span className="k">Case manager notified</span>
-          <span className={funding?.caseManagerNotifiedAt ? 'v' : 'v empty'}>
-            {funding?.caseManagerNotifiedAt
-              ? formatDate(funding.caseManagerNotifiedAt)
-              : 'Not yet notified'}
-          </span>
-        </div>
-        <div className="arow">
-          <span className="k">Requested amount</span>
-          <span className={funding?.requestedAmount != null ? 'v' : 'v empty'}>
-            {formatMoney(funding?.requestedAmount) ?? 'Not set'}
-          </span>
-        </div>
-        <div className="arow">
-          <span className="k">Funding review status</span>
-          <span className={funding?.fundingReviewStatus ? 'v' : 'v empty'}>
-            {funding?.fundingReviewStatus || 'Not set'}
-          </span>
-        </div>
+        {funding?.trainingProgram && (
+          <EditableSummaryField
+            courseCase={courseCase}
+            label="Training program"
+            initialValue={funding.trainingProgram}
+            display={(v) => v}
+            toFieldOverrides={(v) => ({ trainingProgram: v || undefined })}
+            renderInput={(value, onChange, onKeyDown) => (
+              <Field label="Training program" htmlFor={`sumTrainingProgram-${courseCase.id}`}>
+                <Input
+                  id={`sumTrainingProgram-${courseCase.id}`}
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  onKeyDown={onKeyDown}
+                />
+              </Field>
+            )}
+          />
+        )}
+        {funding?.etplProviderConfirmed && (
+          <EditableBooleanSummaryField courseCase={courseCase} label="ETPL provider confirmed" />
+        )}
+        {funding?.submittedAt && (
+          <EditableSummaryField
+            courseCase={courseCase}
+            label="Submitted"
+            initialValue={toDatetimeLocal(funding.submittedAt)}
+            display={formatDate}
+            toFieldOverrides={(v) => ({ submittedAt: v || undefined })}
+            renderInput={(value, onChange, onKeyDown) => (
+              <Field label="Submitted" htmlFor={`sumSubmittedAt-${courseCase.id}`}>
+                <Input
+                  id={`sumSubmittedAt-${courseCase.id}`}
+                  type="datetime-local"
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  onKeyDown={onKeyDown}
+                />
+              </Field>
+            )}
+          />
+        )}
+        {funding?.caseManagerNotifiedAt && (
+          <EditableSummaryField
+            courseCase={courseCase}
+            label="Case manager notified"
+            initialValue={toDatetimeLocal(funding.caseManagerNotifiedAt)}
+            display={formatDate}
+            toFieldOverrides={(v) => ({ caseManagerNotifiedAt: v || undefined })}
+            renderInput={(value, onChange, onKeyDown) => (
+              <Field
+                label="Case manager notified"
+                htmlFor={`sumCaseManagerNotifiedAt-${courseCase.id}`}
+              >
+                <Input
+                  id={`sumCaseManagerNotifiedAt-${courseCase.id}`}
+                  type="datetime-local"
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  onKeyDown={onKeyDown}
+                />
+              </Field>
+            )}
+          />
+        )}
+        {funding?.requestedAmount != null && (
+          <EditableSummaryField
+            courseCase={courseCase}
+            label="Requested amount"
+            initialValue={String(funding.requestedAmount)}
+            display={(v) => formatMoney(Number(v)) ?? v}
+            toFieldOverrides={(v) => ({ requestedAmount: v ? Number(v) : undefined })}
+            renderInput={(value, onChange, onKeyDown) => (
+              <Field label="Requested amount" htmlFor={`sumRequestedAmount-${courseCase.id}`}>
+                <div className="relative">
+                  <span
+                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px]"
+                    style={{ left: '14px', color: 'var(--ink-muted)' }}
+                  >
+                    $
+                  </span>
+                  <Input
+                    id={`sumRequestedAmount-${courseCase.id}`}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    onKeyDown={onKeyDown}
+                    style={{ paddingLeft: '28px' }}
+                  />
+                </div>
+              </Field>
+            )}
+          />
+        )}
+        {funding?.fundingReviewStatus && (
+          <EditableSummaryField
+            courseCase={courseCase}
+            label="Funding review status"
+            initialValue={funding.fundingReviewStatus}
+            display={(v) => v}
+            toFieldOverrides={(v) => ({ fundingReviewStatus: v || undefined })}
+            renderInput={(value, onChange, onKeyDown) => (
+              <Field
+                label="Funding review status"
+                htmlFor={`sumFundingReviewStatus-${courseCase.id}`}
+              >
+                <Select
+                  id={`sumFundingReviewStatus-${courseCase.id}`}
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  onKeyDown={onKeyDown}
+                >
+                  <option value="">Select status</option>
+                  {approvalStatusSelectOptions(value).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+          />
+        )}
       </div>
 
       <div className="grp">
         <div className="grp-h">
           <span>Authorization</span>
         </div>
-        <div className="arow">
-          <span className="k">ITA issued</span>
-          <span className={auth?.itaIssuedAt ? 'v' : 'v empty'}>
-            {auth?.itaIssuedAt ? formatDate(auth.itaIssuedAt) : 'Not yet issued'}
-          </span>
-        </div>
-        <div className="arow">
-          <span className="k">Approved amount</span>
-          <span className={auth?.approvedAmount != null ? 'v' : 'v empty'}>
-            {formatMoney(auth?.approvedAmount) ?? 'Pending approval'}
-          </span>
-        </div>
-        <div className="arow">
-          <span className="k">Approval date</span>
-          <span className={auth?.approvalDate ? 'v' : 'v empty'}>
-            {auth?.approvalDate ? formatDate(auth.approvalDate) : 'Not yet approved'}
-          </span>
-        </div>
-        <div className="arow">
-          <span className="k">Training start date</span>
-          <span className={auth?.trainingStartDate ? 'v' : 'v empty'}>
-            {auth?.trainingStartDate ? formatDate(auth.trainingStartDate) : 'Not set'}
-          </span>
-        </div>
-        <div className="arow">
-          <span className="k">Authorization status</span>
-          <span className={auth?.status ? 'v' : 'v empty'}>{auth?.status || 'Not set'}</span>
-        </div>
+        {auth?.itaIssuedAt && (
+          <EditableSummaryField
+            courseCase={courseCase}
+            label="ITA issued"
+            initialValue={toDatetimeLocal(auth.itaIssuedAt)}
+            display={formatDate}
+            toFieldOverrides={(v) => ({ itaIssuedAt: v || undefined })}
+            renderInput={(value, onChange, onKeyDown) => (
+              <Field label="ITA issued at" htmlFor={`sumItaIssuedAt-${courseCase.id}`}>
+                <Input
+                  id={`sumItaIssuedAt-${courseCase.id}`}
+                  type="datetime-local"
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  onKeyDown={onKeyDown}
+                />
+              </Field>
+            )}
+          />
+        )}
+        {auth?.approvedAmount != null && (
+          <EditableSummaryField
+            courseCase={courseCase}
+            label="Approved amount"
+            initialValue={String(auth.approvedAmount)}
+            display={(v) => formatMoney(Number(v)) ?? v}
+            toFieldOverrides={(v) => ({ approvedAmount: v ? Number(v) : undefined })}
+            renderInput={(value, onChange, onKeyDown) => (
+              <Field label="Approved amount" htmlFor={`sumApprovedAmount-${courseCase.id}`}>
+                <div className="relative">
+                  <span
+                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px]"
+                    style={{ left: '14px', color: 'var(--ink-muted)' }}
+                  >
+                    $
+                  </span>
+                  <Input
+                    id={`sumApprovedAmount-${courseCase.id}`}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    onKeyDown={onKeyDown}
+                    style={{ paddingLeft: '28px' }}
+                  />
+                </div>
+              </Field>
+            )}
+          />
+        )}
+        {auth?.approvalDate && (
+          <EditableSummaryField
+            courseCase={courseCase}
+            label="Approval date"
+            initialValue={toDateInput(auth.approvalDate)}
+            display={formatDate}
+            toFieldOverrides={(v) => ({ approvalDate: v || undefined })}
+            renderInput={(value, onChange, onKeyDown) => (
+              <Field label="Approval date" htmlFor={`sumApprovalDate-${courseCase.id}`}>
+                <Input
+                  id={`sumApprovalDate-${courseCase.id}`}
+                  type="date"
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  onKeyDown={onKeyDown}
+                />
+              </Field>
+            )}
+          />
+        )}
+        {auth?.trainingStartDate && (
+          <EditableSummaryField
+            courseCase={courseCase}
+            label="Training start date"
+            initialValue={toDateInput(auth.trainingStartDate)}
+            display={formatDate}
+            toFieldOverrides={(v) => ({ trainingStartDate: v || undefined })}
+            renderInput={(value, onChange, onKeyDown) => (
+              <Field label="Training start date" htmlFor={`sumTrainingStartDate-${courseCase.id}`}>
+                <Input
+                  id={`sumTrainingStartDate-${courseCase.id}`}
+                  type="date"
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  onKeyDown={onKeyDown}
+                />
+              </Field>
+            )}
+          />
+        )}
+        {auth?.status && (
+          <EditableSummaryField
+            courseCase={courseCase}
+            label="Authorization status"
+            initialValue={auth.status}
+            display={(v) => v}
+            toFieldOverrides={(v) => ({ authorizationStatus: v || undefined })}
+            renderInput={(value, onChange, onKeyDown) => (
+              <Field
+                label="Authorization status"
+                htmlFor={`sumAuthorizationStatus-${courseCase.id}`}
+              >
+                <Select
+                  id={`sumAuthorizationStatus-${courseCase.id}`}
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  onKeyDown={onKeyDown}
+                >
+                  <option value="">Select status</option>
+                  {approvalStatusSelectOptions(value).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+          />
+        )}
       </div>
-    </div>
-  );
-}
-
-function FundingDetailsForm({
-  courseCase,
-  onDone,
-}: {
-  courseCase: FundingRequest;
-  onDone: () => void;
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const funding = courseCase.funding;
-  const auth = funding?.authorization;
-
-  const [trainingProgram, setTrainingProgram] = useState(funding?.trainingProgram ?? '');
-  const [etplProviderConfirmed, setEtplProviderConfirmed] = useState(
-    funding?.etplProviderConfirmed ?? false,
-  );
-  const [submittedAt, setSubmittedAt] = useState(toDatetimeLocal(funding?.submittedAt));
-  const [caseManagerNotifiedAt, setCaseManagerNotifiedAt] = useState(
-    toDatetimeLocal(funding?.caseManagerNotifiedAt),
-  );
-  const [requestedAmount, setRequestedAmount] = useState(
-    funding?.requestedAmount != null ? String(funding.requestedAmount) : '',
-  );
-  const [fundingReviewStatus, setFundingReviewStatus] = useState(
-    funding?.fundingReviewStatus ?? '',
-  );
-  const [requestStatus, setRequestStatus] = useState(funding?.status ?? '');
-  const [itaIssuedAt, setItaIssuedAt] = useState(toDatetimeLocal(auth?.itaIssuedAt));
-  const [approvedAmount, setApprovedAmount] = useState(
-    auth?.approvedAmount != null ? String(auth.approvedAmount) : '',
-  );
-  const [approvalDate, setApprovalDate] = useState(toDateInput(auth?.approvalDate));
-  const [trainingStartDate, setTrainingStartDate] = useState(toDateInput(auth?.trainingStartDate));
-  const [authorizationStatus, setAuthorizationStatus] = useState(auth?.status ?? '');
-  const [error, setError] = useState<string | null>(null);
-
-  function save() {
-    setError(null);
-    const fields: WioaFundingFields = {
-      trainingProgram: trainingProgram || undefined,
-      etplProviderConfirmed,
-      submittedAt: submittedAt || undefined,
-      caseManagerNotifiedAt: caseManagerNotifiedAt || undefined,
-      requestedAmount: requestedAmount ? Number(requestedAmount) : undefined,
-      fundingReviewStatus: fundingReviewStatus || undefined,
-      requestStatus: requestStatus || undefined,
-      itaIssuedAt: itaIssuedAt || undefined,
-      approvedAmount: approvedAmount ? Number(approvedAmount) : undefined,
-      approvalDate: approvalDate || undefined,
-      trainingStartDate: trainingStartDate || undefined,
-      authorizationStatus: authorizationStatus || undefined,
-    };
-    startTransition(async () => {
-      const result = await updateWioaFunding(courseCase.id, fields);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      toast.success('Funding details saved');
-      router.refresh();
-      onDone();
-    });
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="grp-h" style={{ marginTop: 0 }}>
-        <span>Funding &amp; authorization details</span>
-        <button
-          type="button"
-          onClick={onDone}
-          className="text-xs text-[var(--ink-muted)] hover:underline"
-        >
-          Cancel
-        </button>
-      </div>
-      <Field label="Training program" htmlFor={`trainingProgram-${courseCase.id}`}>
-        <Input
-          id={`trainingProgram-${courseCase.id}`}
-          value={trainingProgram}
-          onChange={(e) => setTrainingProgram(e.target.value)}
-        />
-      </Field>
-
-      <label className="flex items-center gap-2 text-sm text-[var(--ink)]">
-        <input
-          type="checkbox"
-          checked={etplProviderConfirmed}
-          onChange={(e) => setEtplProviderConfirmed(e.target.checked)}
-        />
-        ETPL provider confirmed
-      </label>
-
-      <Field label="Request submitted at" htmlFor={`submittedAt-${courseCase.id}`}>
-        <Input
-          id={`submittedAt-${courseCase.id}`}
-          type="datetime-local"
-          value={submittedAt}
-          onChange={(e) => setSubmittedAt(e.target.value)}
-        />
-      </Field>
-      <Field label="Case manager notified at" htmlFor={`caseManagerNotifiedAt-${courseCase.id}`}>
-        <Input
-          id={`caseManagerNotifiedAt-${courseCase.id}`}
-          type="datetime-local"
-          value={caseManagerNotifiedAt}
-          onChange={(e) => setCaseManagerNotifiedAt(e.target.value)}
-        />
-      </Field>
-      <Field
-        label="Requested amount"
-        htmlFor={`requestedAmount-${courseCase.id}`}
-        hint="What was asked for, before the board's own approved amount below"
-      >
-        <Input
-          id={`requestedAmount-${courseCase.id}`}
-          type="number"
-          min="0"
-          step="0.01"
-          value={requestedAmount}
-          onChange={(e) => setRequestedAmount(e.target.value)}
-        />
-      </Field>
-      <Field label="Funding review status" htmlFor={`fundingReviewStatus-${courseCase.id}`}>
-        <Input
-          id={`fundingReviewStatus-${courseCase.id}`}
-          value={fundingReviewStatus}
-          onChange={(e) => setFundingReviewStatus(e.target.value)}
-          placeholder="e.g. Pending, Approved, Denied"
-        />
-      </Field>
-      <Field label="Request status" htmlFor={`requestStatus-${courseCase.id}`}>
-        <Input
-          id={`requestStatus-${courseCase.id}`}
-          value={requestStatus}
-          onChange={(e) => setRequestStatus(e.target.value)}
-        />
-      </Field>
-
-      <div className="border-t border-[var(--nfcap-border)] pt-4">
-        <p className="mb-3 text-sm font-medium text-[var(--ink)]">Authorization</p>
-        <div className="flex flex-col gap-4">
-          <Field label="ITA issued at" htmlFor={`itaIssuedAt-${courseCase.id}`}>
-            <Input
-              id={`itaIssuedAt-${courseCase.id}`}
-              type="datetime-local"
-              value={itaIssuedAt}
-              onChange={(e) => setItaIssuedAt(e.target.value)}
-            />
-          </Field>
-          <Field label="Approved amount" htmlFor={`approvedAmount-${courseCase.id}`}>
-            <Input
-              id={`approvedAmount-${courseCase.id}`}
-              type="number"
-              min="0"
-              step="0.01"
-              value={approvedAmount}
-              onChange={(e) => setApprovedAmount(e.target.value)}
-            />
-          </Field>
-          <Field label="Approval date" htmlFor={`approvalDate-${courseCase.id}`}>
-            <Input
-              id={`approvalDate-${courseCase.id}`}
-              type="date"
-              value={approvalDate}
-              onChange={(e) => setApprovalDate(e.target.value)}
-            />
-          </Field>
-          <Field label="Training start date" htmlFor={`trainingStartDate-${courseCase.id}`}>
-            <Input
-              id={`trainingStartDate-${courseCase.id}`}
-              type="date"
-              value={trainingStartDate}
-              onChange={(e) => setTrainingStartDate(e.target.value)}
-            />
-          </Field>
-          <Field label="Authorization status" htmlFor={`authorizationStatus-${courseCase.id}`}>
-            <Input
-              id={`authorizationStatus-${courseCase.id}`}
-              value={authorizationStatus}
-              onChange={(e) => setAuthorizationStatus(e.target.value)}
-            />
-          </Field>
-        </div>
-      </div>
-
-      {error && <p className="text-xs text-[var(--status-problem)]">{error}</p>}
-
-      <Button size="sm" disabled={pending} onClick={save} className="w-fit">
-        {pending ? 'Saving…' : 'Save funding details'}
-      </Button>
     </div>
   );
 }
@@ -1339,8 +1880,18 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
   const [error, setError] = useState('');
 
   const appointmentType = nextStatus ? APPOINTMENT_STATUS_TYPE[nextStatus] : undefined;
+  const blockReason = nextStatus ? getEligibilityBlockReason(wioaCase.documents, nextStatus) : null;
 
   if (options.length === 0) return null;
+
+  // Without this, a status that advanced since this panel was last cancelled leaves the dropdown
+  // holding a now-unreachable value and a stale error (docs/plans/coordinator-status-gating-kickoff.md).
+  function resetForm() {
+    setNextStatus('');
+    setScheduledAt('');
+    setNotes('');
+    setError('');
+  }
 
   function advance() {
     if (!nextStatus) return;
@@ -1358,9 +1909,7 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
         return;
       }
       toast.success('Case status updated');
-      setNextStatus('');
-      setScheduledAt('');
-      setNotes('');
+      resetForm();
       setOpen(false);
       router.refresh();
     });
@@ -1369,7 +1918,13 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
   if (!open) {
     return (
       <div style={{ marginTop: 8 }}>
-        <Button size="sm" onClick={() => setOpen(true)}>
+        <Button
+          size="sm"
+          onClick={() => {
+            resetForm();
+            setOpen(true);
+          }}
+        >
           Advance
         </Button>
       </div>
@@ -1406,13 +1961,25 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
           }}
         >
           <option value="">Select next status</option>
-          {options.map((s) => (
-            <option key={s} value={s}>
-              {WIOA_STATUS_LABEL[s]}
-            </option>
-          ))}
+          {options.map((s) => {
+            const reason = getEligibilityBlockReason(wioaCase.documents, s);
+            return (
+              <option key={s} value={s} disabled={!!reason}>
+                {WIOA_STATUS_LABEL[s]}
+                {reason ? ` — ${reason}` : ''}
+              </option>
+            );
+          })}
         </Select>
       </Field>
+      {blockReason && (
+        <p className="text-sm" style={{ color: 'var(--ink-error, #b91c1c)' }}>
+          {blockReason}{' '}
+          <a href="#funding-documents" className="field-error-link">
+            Review documents →
+          </a>
+        </p>
+      )}
 
       {appointmentType && (
         <>
@@ -1436,10 +2003,23 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
       )}
 
       <div className="flex gap-2">
-        <Button size="sm" disabled={!nextStatus || pending} onClick={advance} className="w-fit">
+        <Button
+          size="sm"
+          disabled={!nextStatus || !!blockReason || pending}
+          onClick={advance}
+          className="w-fit"
+        >
           {pending ? 'Saving…' : 'Save status'}
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setOpen(false)} className="w-fit">
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            resetForm();
+            setOpen(false);
+          }}
+          className="w-fit"
+        >
           Cancel
         </Button>
       </div>
