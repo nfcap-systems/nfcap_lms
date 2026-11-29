@@ -1047,6 +1047,10 @@ export async function getWioaReportingSummary(
       })()
     : null;
 
+  followUpQueue.sort(
+    (a, b) => WIOA_FOLLOW_UP_URGENCY[a.reasonCode] - WIOA_FOLLOW_UP_URGENCY[b.reasonCode],
+  );
+
   return {
     totalCases: masterCases.length,
     phaseCounts,
@@ -1056,3 +1060,16 @@ export async function getWioaReportingSummary(
     fundingImpact,
   };
 }
+
+/** Urgency order spec §16 asks `followUpQueue` to be sorted by — mirrors
+ * `determineWioaFollowUpReason`'s own if/else priority chain (`src/lib/wioa/follow-up.ts`), which
+ * already encodes this implicitly but never sorted anything with it until now. Lower number =
+ * more urgent. */
+const WIOA_FOLLOW_UP_URGENCY: Record<WioaFollowUpReasonCode, number> = {
+  UPLOAD_CAP_REACHED: 0,
+  DOCUMENT_REJECTED: 1,
+  NO_RESPONSE: 2,
+  DOCUMENTS_PENDING: 3,
+  ELIGIBLE_NO_FUNDING: 4,
+  APPOINTMENT_UPCOMING: 5,
+};

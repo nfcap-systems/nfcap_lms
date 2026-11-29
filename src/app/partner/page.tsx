@@ -1,5 +1,5 @@
 import { requirePartnerStaff } from '@/lib/actions/guard';
-import { getWioaCases } from '@/lib/data/wioa';
+import { getWioaCases, getWioaReportingSummary } from '@/lib/data/wioa';
 import { getCoursePathwayList } from '@/lib/data/courses';
 import { getProgressByLearner } from '@/lib/data/progress';
 import { getCohortMembershipsForLearners } from '@/lib/data/cohorts';
@@ -12,10 +12,17 @@ export default async function PartnerPage() {
 
   // getCoursePathwayList doesn't depend on `cases` at all, but was previously stuck waiting for
   // it to resolve before even starting — the two run concurrently instead now.
-  const [cases, pathwayCourses, announcements] = await Promise.all([
+  const [cases, pathwayCourses, announcements, summary] = await Promise.all([
     getWioaCases({ userId: user.id, role: 'PARTNER_STAFF' }, { assignedPartnerStaffId: user.id }),
     getCoursePathwayList(),
     getActiveAnnouncementsForViewer(user.id, 'partner'),
+    // D-7: spec §16's follow-up queue / cohort-pipeline / document-readiness, scoped to this
+    // Partner Staff member's own cases. includeFunding stays false — R4 ("no funding amounts for
+    // Partner Staff"), docs/MOCKUP-INDEX.md:805.
+    getWioaReportingSummary(
+      { userId: user.id, role: 'PARTNER_STAFF' },
+      { assignedPartnerStaffId: user.id, includeFunding: false },
+    ),
   ]);
 
   const [progressByLearner, cohortMembershipByLearner] = await Promise.all([
@@ -45,7 +52,12 @@ export default async function PartnerPage() {
 
       <AnnouncementBanner announcements={announcements} />
 
-      <PartnerRosterView rows={rows} />
+      <PartnerRosterView
+        rows={rows}
+        followUpQueue={summary.followUpQueue}
+        phaseCounts={summary.phaseCounts}
+        documentReadiness={summary.documentReadiness}
+      />
     </div>
   );
 }

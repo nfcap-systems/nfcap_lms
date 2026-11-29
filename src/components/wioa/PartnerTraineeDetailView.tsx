@@ -4,10 +4,15 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { showActionError } from '@/lib/toast';
-import { Badge, Button, CompletionRing, ProfileHeader, Textarea } from '@/components/ui';
+import { Badge, Button, CompletionRing, Field, ProfileHeader, Textarea } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { WioaCaseDetail, WioaDocumentRecord } from '@/lib/data/wioa';
-import { addWioaCaseNote, sendWioaCaseReminder, getWioaDocumentUrl } from '@/lib/actions/wioa';
+import {
+  addWioaCaseNote,
+  sendWioaCaseReminder,
+  getWioaDocumentUrl,
+  setWioaDocumentStatus,
+} from '@/lib/actions/wioa';
 
 export type TraineeCourseProgress = {
   courseId: string;
@@ -65,6 +70,123 @@ function formatDate(value: Date | string | null | undefined): string {
   });
 }
 
+function PartnerDocumentRow({
+  doc,
+  sendingReminder,
+  onSendReminder,
+}: {
+  doc: WioaDocumentRecord;
+  sendingReminder: boolean;
+  onSendReminder: () => void;
+}) {
+  const router = useRouter();
+  const [reviewing, setReviewing] = useState(false);
+  const [reason, setReason] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
+  async function viewDocument() {
+    const url = await getWioaDocumentUrl(doc.id);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  async function review(status: 'ACCEPTED' | 'REJECTED') {
+    setReviewSubmitting(true);
+    const result = await setWioaDocumentStatus(
+      doc.id,
+      status,
+      status === 'REJECTED' ? reason : undefined,
+    );
+    setReviewSubmitting(false);
+    if (result.ok) {
+      setReviewing(false);
+      setReason('');
+      router.refresh();
+    } else {
+      showActionError(result.error);
+    }
+  }
+
+  const reviewable = doc.status === 'UPLOADED' || doc.status === 'UNDER_REVIEW';
+  const needsReminder = doc.status === 'MISSING' || doc.status === 'REJECTED';
+
+  return (
+    <div className="docrow" key={doc.id}>
+      <div className="doc-ic">
+        <Icon name="file-text" className="h-4 w-4" />
+      </div>
+      <div className="doc-main">
+        <div className="doc-name">{doc.requirementName}</div>
+        <div className="doc-desc">{doc.requirementDescription}</div>
+      </div>
+      <div className="doc-meta">
+        <Badge tone={DOC_STATUS_TONE[doc.status]}>{DOC_STATUS_LABEL[doc.status]}</Badge>
+      </div>
+      <div className="doc-actions" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {doc.fileName && (
+            <button type="button" className="dtbtn" onClick={viewDocument}>
+              View
+            </button>
+          )}
+          {needsReminder && (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={sendingReminder}
+              onClick={onSendReminder}
+            >
+              Send reminder
+            </Button>
+          )}
+          {reviewable && !reviewing && (
+            <>
+              <Button size="sm" variant="primary" onClick={() => review('ACCEPTED')}>
+                Accept
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setReviewing(true)}>
+                Reject
+              </Button>
+            </>
+          )}
+        </div>
+        {reviewable && reviewing && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Field label="Rejection reason" htmlFor={`reason-${doc.id}`}>
+              <Textarea
+                id={`reason-${doc.id}`}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={2}
+              />
+            </Field>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={reviewSubmitting}
+                onClick={() => review('REJECTED')}
+              >
+                Confirm reject
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={reviewSubmitting}
+                onClick={() => {
+                  setReviewing(false);
+                  setReason('');
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function PartnerTraineeDetailView({
   wioaCase,
   courseProgress,
@@ -113,11 +235,6 @@ export function PartnerTraineeDetailView({
     } else {
       showActionError(result.error);
     }
-  }
-
-  async function viewDocument(documentId: string) {
-    const url = await getWioaDocumentUrl(documentId);
-    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   return (
@@ -203,40 +320,12 @@ export function PartnerTraineeDetailView({
             ) : (
               <div className="doccard">
                 {wioaCase.documents.map((doc) => (
-                  <div className="docrow" key={doc.id}>
-                    <div className="doc-ic">
-                      <Icon name="file-text" className="h-4 w-4" />
-                    </div>
-                    <div className="doc-main">
-                      <div className="doc-name">{doc.requirementName}</div>
-                      <div className="doc-desc">{doc.requirementDescription}</div>
-                    </div>
-                    <div className="doc-meta">
-                      <Badge tone={DOC_STATUS_TONE[doc.status]}>
-                        {DOC_STATUS_LABEL[doc.status]}
-                      </Badge>
-                    </div>
-                    <div className="doc-actions">
-                      {doc.status === 'MISSING' || doc.status === 'REJECTED' ? (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={sendingReminder}
-                          onClick={sendReminder}
-                        >
-                          Send reminder
-                        </Button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="dtbtn"
-                          onClick={() => viewDocument(doc.id)}
-                        >
-                          View
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  <PartnerDocumentRow
+                    key={doc.id}
+                    doc={doc}
+                    sendingReminder={sendingReminder}
+                    onSendReminder={sendReminder}
+                  />
                 ))}
               </div>
             )}

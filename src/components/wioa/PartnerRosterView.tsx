@@ -16,8 +16,40 @@ import {
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
 import { Icon } from '@/components/icons';
-import type { WioaCaseSummary } from '@/lib/data/wioa';
+import type {
+  WioaCaseSummary,
+  WioaDocumentReadiness,
+  WioaFollowUpItem,
+} from '@/lib/data/wioa';
+import type { WioaUiPhase } from '@/lib/wioa/status';
+import type { WioaFollowUpReasonCode } from '@/lib/wioa/follow-up';
 import { addWioaCaseNote, sendWioaCaseReminder } from '@/lib/actions/wioa';
+
+/** Plain-language replacement for `WIOA_UI_PHASES`/`WioaUiPhase` display text, Partner-only.
+ * docs/MOCKUP-INDEX.md:635-638 reads the "no WIOA jargon for Partner" rule strictly — raw phase
+ * names ("Workforce Board Matched", "Eligibility Under Review") don't ship here, only this map's
+ * text. The underlying `WioaUiPhase` keys are unchanged so this stays a display-only layer.
+ * First-pass copy — flagged to the user as adjustable, not locked. */
+const PARTNER_PHASE_LABEL: Record<WioaUiPhase, string> = {
+  Registration: 'Just signed up',
+  Matching: 'Matching in progress',
+  Contact: 'Reached out, waiting to hear back',
+  'Eligibility Process': 'Confirming eligibility',
+  Closed: 'Case closed',
+};
+
+/** Plain-language replacement for `WioaFollowUpItem.reason`, Partner-only — drops ETPL/funding
+ * references the raw reason text carries (R4, docs/MOCKUP-INDEX.md:805: no funding amounts for
+ * Partner Staff). `reasonCode` itself (used for sorting/grouping) is untouched. First-pass copy,
+ * same caveat as the phase labels above. */
+const PARTNER_FOLLOWUP_REASON_LABEL: Record<WioaFollowUpReasonCode, string> = {
+  UPLOAD_CAP_REACHED: "Can't upload more documents — needs your help",
+  DOCUMENT_REJECTED: 'A document was rejected — needs resubmission',
+  NO_RESPONSE: 'No response in a few business days',
+  DOCUMENTS_PENDING: 'Documents still pending',
+  ELIGIBLE_NO_FUNDING: "Eligible — hasn't picked a course yet",
+  APPOINTMENT_UPCOMING: 'Upcoming appointment',
+};
 
 /** A trainee's real position in the single apprenticeship pathway (docs/product/PRODUCT_CONTEXT.md
  * Section 5 — "exactly one pathway in this prototype"), computed from real Enrollment rows the
@@ -55,8 +87,6 @@ function formatFollowUp(followUp: WioaCaseSummary['lastFollowUp']): string {
   return `${date}${snippet}`;
 }
 
-const WEEK_MS = 7 * 86_400_000;
-
 function toCsv(rows: PartnerRosterRow[]): string {
   const header = [
     'Trainee',
@@ -81,7 +111,19 @@ function toCsv(rows: PartnerRosterRow[]): string {
     .join('\n');
 }
 
-export function PartnerRosterView({ rows }: { rows: PartnerRosterRow[] }) {
+export function PartnerRosterView({
+  rows,
+  followUpQueue,
+  phaseCounts,
+  documentReadiness,
+}: {
+  rows: PartnerRosterRow[];
+  /** Already sorted by urgency (`src/lib/data/wioa.ts`'s `getWioaReportingSummary`) — don't
+   * re-sort here. */
+  followUpQueue: WioaFollowUpItem[];
+  phaseCounts: Record<WioaUiPhase, number>;
+  documentReadiness: WioaDocumentReadiness;
+}) {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [docFilter, setDocFilter] = useState<DocumentFilter>('all');
@@ -124,17 +166,16 @@ export function PartnerRosterView({ rows }: { rows: PartnerRosterRow[] }) {
       .finally(() => setSendingReminderId(null));
   }
 
-  const [now] = useState(() => Date.now());
   const kpis = useMemo(() => {
     return {
       assigned: rows.length,
       missingDocuments: rows.reduce((sum, r) => sum + r.missingDocumentCount, 0),
       onTrack: rows.filter((r) => r.missingDocumentCount === 0).length,
-      followUpsThisWeek: rows.filter(
-        (r) => r.lastFollowUp && now - new Date(r.lastFollowUp.sentAt).getTime() < WEEK_MS,
-      ).length,
     };
-  }, [rows, now]);
+  }, [rows]);
+  // D-7: the most urgent item (if any) drives the "needs attention now" flag — followUpQueue is
+  // already sorted by urgency, so index 0 is it.
+  const mostUrgent = followUpQueue[0] ?? null;
 
   if (rows.length === 0) {
     return (
@@ -174,13 +215,97 @@ export function PartnerRosterView({ rows }: { rows: PartnerRosterRow[] }) {
           <span className="n">{kpis.onTrack}</span>
         </div>
         <div className="mcard">
-          <div className="ic">
+          <div
+            className="ic"
+            style={
+              mostUrgent
+                ? { background: 'var(--status-problem-bg)', color: 'var(--status-problem)' }
+                : undefined
+            }
+          >
             <Icon name="clock" className="h-4 w-4" />
           </div>
-          <span className="l">Follow-ups this week</span>
-          <span className="n">{kpis.followUpsThisWeek}</span>
+          <span className="l">Needs follow-up now</span>
+          <span className="n">{followUpQueue.length}</span>
         </div>
       </div>
+
+      {(followUpQueue.length > 0 || documentReadiness.total > 0) && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div className="panel" style={{ padding: '14px 18px' }}>
+            <div className="ov-h">Follow-up queue — most urgent first</div>
+            {followUpQueue.length === 0 ? (
+              <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 6 }}>
+                Nobody needs follow-up right now.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                {followUpQueue.slice(0, 5).map((item) => (
+                  <Link
+                    key={item.caseId}
+                    href={`/partner/${item.caseId}`}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      fontSize: 12.5,
+                      color: 'inherit',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <span style={{ fontWeight: 500 }}>{item.learnerName}</span>
+                    <span style={{ color: 'var(--ink-muted)', textAlign: 'right' }}>
+                      {PARTNER_FOLLOWUP_REASON_LABEL[item.reasonCode]}
+                    </span>
+                  </Link>
+                ))}
+                {followUpQueue.length > 5 && (
+                  <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                    +{followUpQueue.length - 5} more
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="panel" style={{ padding: '14px 18px' }}>
+            <div className="ov-h">Document readiness</div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, 1fr)',
+                gap: 8,
+                marginTop: 8,
+                fontSize: 12.5,
+              }}
+            >
+              <span>Accepted: {documentReadiness.accepted}</span>
+              <span>Missing: {documentReadiness.missing}</span>
+              <span>Under review: {documentReadiness.underReview}</span>
+              <span>Rejected: {documentReadiness.rejected}</span>
+            </div>
+            <div className="ov-h" style={{ marginTop: 14 }}>
+              Pipeline
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 6,
+                marginTop: 8,
+              }}
+            >
+              {Object.entries(phaseCounts)
+                .filter(([, count]) => count > 0)
+                .map(([phase, count]) => (
+                  <Badge key={phase} tone="neutral">
+                    {PARTNER_PHASE_LABEL[phase as WioaUiPhase]}: {count}
+                  </Badge>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <DataTableCard>
         <DataTableCardHeader
