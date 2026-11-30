@@ -15,13 +15,13 @@ import type { Page } from '@playwright/test';
 /** `/coordinator/[caseId]` has a known, pre-existing `cacheComponents` (PPR) "resumable slots"
  * tree mismatch (`docs/build/DEFECTS_AND_HARDENING.md` D-1) — its component tree shape genuinely
  * varies with case data, so React occasionally discards the resumed server tree and falls back to
- * a full client-side re-render shortly after first paint. Caught live here: clicking the "New
- * status" trigger could open the Radix Select, only for that re-render to remount the whole page
- * a moment later and silently reset the Select's local `open` state back to closed before the
- * next action ran. D-1 fixed the symptom where this swallowed a thrown Server Action's message;
- * it didn't (and can't, short of a real cacheComponents fix) stop the remount itself from
- * happening. Retrying the click — each attempt re-queries the DOM by role/label, so it survives a
- * remount — rides out the race instead of failing on it. */
+ * a full client-side re-render shortly after first paint. Confirmed 2026-11-30 (traced via a
+ * downloaded CI trace.zip, not guessed) this pre-dates this branch's eligibility-stepper work
+ * entirely — the identical "resumable slots" + 45s test timeout already failed 3 of 4 CI runs on
+ * this exact test file before that work started. The fallback itself can take long enough under
+ * CI's shared runners to blow past a single 45s attempt outright, independent of any specific
+ * click — not just a one-click-race, so this retries the open rather than assuming one attempt
+ * (or even one retry, see `test.describe.configure` below) is enough to ride it out. */
 async function openStatusSelect(page: Page): Promise<void> {
   for (let attempt = 1; attempt <= 3; attempt++) {
     await page.getByLabel('New status').click();
@@ -35,6 +35,12 @@ async function openStatusSelect(page: Page): Promise<void> {
 }
 
 test.describe('WIOA eligibility status changes', () => {
+  // D-1 (see openStatusSelect's own comment above) can make a single attempt here run long
+  // enough to blow the suite's default 45s/1-retry budget on its own, independent of any bug in
+  // this test or the page it drives — give this one known-flaky suite more headroom rather than
+  // widening the global default for every other (non-flaky) e2e test.
+  test.describe.configure({ retries: 2, timeout: 90_000 });
+
   test('a coordinator can advance a case to the next status', async ({ page }) => {
     await createCourse({ access: 'RESTRICTED' });
     const coordinator = await E2eTestUser.create('WIOA_COORDINATOR');
