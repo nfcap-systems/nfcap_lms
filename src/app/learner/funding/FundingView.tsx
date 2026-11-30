@@ -66,18 +66,7 @@ export function FundingView({
   }
 
   if (!match) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col items-start gap-3 py-8">
-          <Badge tone="info">No office matched yet</Badge>
-          <p className="text-sm text-[var(--ink-muted)]">
-            We couldn&apos;t automatically match ZIP code <strong>{profile.zip}</strong> to a
-            workforce board. NFCAP staff will review your address and assign your office by hand —
-            check back here soon, or reach out to NFCAP directly.
-          </p>
-        </CardContent>
-      </Card>
-    );
+    return <NoMatchCard profile={profile} />;
   }
 
   return (
@@ -227,6 +216,35 @@ function FundingRequestsCard({
             <p className="text-sm text-[var(--ink-muted)]">No restricted courses available.</p>
           )
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Gap 2 fix (project_wioa_stage_deploy_verified_2026-11-30 — "no way to edit a learner's ZIP
+ * after signup"): a learner whose ZIP didn't match any workforce board had no path back to the
+ * address form. Reopens the existing AddressCapture form in place rather than a new write path —
+ * updateWioaProfile already upserts, so submitting a corrected ZIP that now matches re-renders
+ * MatchedOfficeView on refresh. */
+function NoMatchCard({ profile }: { profile: LearnerProfile }) {
+  const [editing, setEditing] = useState(false);
+
+  if (editing) {
+    return <AddressCapture profile={profile} />;
+  }
+
+  return (
+    <Card>
+      <CardContent className="flex flex-col items-start gap-3 py-8">
+        <Badge tone="info">No office matched yet</Badge>
+        <p className="text-sm text-[var(--ink-muted)]">
+          We couldn&apos;t automatically match ZIP code <strong>{profile.zip}</strong> to a
+          workforce board. NFCAP staff will review your address and assign your office by hand —
+          check back here soon, or reach out to NFCAP directly.
+        </p>
+        <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+          Edit address
+        </Button>
       </CardContent>
     </Card>
   );
@@ -513,6 +531,28 @@ function MatchedOfficeView({
               <Icon name="clipboard" className="size-4" />
               View Requirements
             </Button>
+            {match.board.orientationUrl && (
+              <a
+                href={match.board.orientationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[var(--nfcap-border)] bg-transparent px-4 text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)]"
+              >
+                <Icon name="clock" className="size-4" />
+                Orientation
+              </a>
+            )}
+            {match.board.applicationUrl && (
+              <a
+                href={match.board.applicationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[var(--nfcap-border)] bg-transparent px-4 text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)]"
+              >
+                <Icon name="arrow-right" className="size-4" />
+                Apply with {match.board.name}
+              </a>
+            )}
           </div>
         </CardContent>
       </Card>
