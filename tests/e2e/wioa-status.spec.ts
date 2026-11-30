@@ -75,12 +75,13 @@ test.describe('WIOA eligibility status changes', () => {
       await page
         .getByLabel('New status')
         .selectOption({ label: WIOA_ELIGIBILITY_STATUS_LABEL.WIOA_ELIGIBLE });
-      await page.getByRole('button', { name: 'Save status' }).click();
 
-      // Don't assert the exact server error text — Next.js may redact a thrown Server Action
-      // error's message in a production build, so the UI text isn't a reliable signal here. The
-      // invariant that actually matters is the DB write being blocked.
-      await expect(page.locator('p.field-error')).toBeVisible();
+      // ce5745b added a client-side preemptive block (getEligibilityBlockReason, StatusCard)
+      // that disables "Save status" entirely once a document-blocked status is selected, rather
+      // than letting the save round-trip to the server and fail there — so this now asserts the
+      // preemptive block instead of a post-click server error. The invariant that actually
+      // matters is still the DB write being blocked.
+      await expect(page.getByRole('button', { name: 'Save status' })).toBeDisabled();
 
       await expect
         .poll(
