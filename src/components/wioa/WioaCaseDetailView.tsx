@@ -16,6 +16,8 @@ import {
   allowAnotherWioaDocumentUpload,
   assignWioaCasePartnerStaff,
   updateWioaFunding,
+  markWioaEtplInterestDeclared,
+  addAdHocWioaDocumentRequirement,
   type WioaFundingFields,
   type WioaDocumentVersionRecord,
 } from '@/lib/actions/wioa';
@@ -452,6 +454,90 @@ function DocumentsView({
             ))
           )}
         </div>
+        <AddAdHocDocumentRequirement wioaCase={wioaCase} startTransition={startTransition} />
+      </div>
+    </div>
+  );
+}
+
+/** Q9e (docs/plans/wioa-spec-alignment-kickoff.md #9) — lets staff add a one-off document ask to
+ * this case only, separate from the board's standard checklist above. */
+function AddAdHocDocumentRequirement({
+  wioaCase,
+  startTransition,
+}: {
+  wioaCase: WioaCaseDetail;
+  startTransition: ReturnType<typeof useTransition>[1];
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [error, setError] = useState('');
+
+  if (!open) {
+    return (
+      <div style={{ marginTop: 10 }}>
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          Add a document requirement
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ marginTop: 10 }} className="flex flex-col gap-3">
+      <Field label="Requirement name" htmlFor="adhoc-name" error={error}>
+        <Input
+          id="adhoc-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Proof of enrollment letter"
+        />
+      </Field>
+      <Field label="Description" htmlFor="adhoc-description">
+        <Textarea
+          id="adhoc-description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="What the case manager asked for, and why."
+        />
+      </Field>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          onClick={() => {
+            setError('');
+            startTransition(async () => {
+              const result = await addAdHocWioaDocumentRequirement(
+                wioaCase.id,
+                name,
+                description,
+              );
+              if (!result.ok) {
+                setError(result.error);
+                return;
+              }
+              toast.success('Document requirement added');
+              setName('');
+              setDescription('');
+              setOpen(false);
+              router.refresh();
+            });
+          }}
+        >
+          Add
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setOpen(false);
+            setError('');
+          }}
+        >
+          Cancel
+        </Button>
       </div>
     </div>
   );
@@ -1872,6 +1958,7 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
 function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [etplPending, startEtplTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const options = nextStatusOptions(wioaCase.status);
   const [nextStatus, setNextStatus] = useState<WioaEligibilityStatus | ''>('');
@@ -1881,8 +1968,6 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
 
   const appointmentType = nextStatus ? APPOINTMENT_STATUS_TYPE[nextStatus] : undefined;
   const blockReason = nextStatus ? getEligibilityBlockReason(wioaCase.documents, nextStatus) : null;
-
-  if (options.length === 0) return null;
 
   // Without this, a status that advanced since this panel was last cancelled leaves the dropdown
   // holding a now-unreachable value and a stale error (docs/plans/coordinator-status-gating-kickoff.md).
@@ -1915,9 +2000,45 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
     });
   }
 
+  /** Q9c (docs/plans/wioa-spec-alignment-kickoff.md #9) — folded into this same card rather than
+   * a standalone control, so it only ever appears while the case is actively progressing toward
+   * an eligibility determination (the same window this whole card is shown in) — once the case
+   * reaches WIOA_ELIGIBLE/CLOSED_INELIGIBLE the real-world declaration has either already happened
+   * (implied by reaching eligibility) or the case closed without it, so a floating button with no
+   * stage awareness stayed visible and meaningless past that point. */
+  const etplBlock = wioaCase.etplInterestDeclaredAt ? (
+    <p className="path-current" style={{ marginTop: 8, marginBottom: 8 }}>
+      ETPL interest declared {formatDate(wioaCase.etplInterestDeclaredAt)}.
+    </p>
+  ) : (
+    <div style={{ marginTop: 8, marginBottom: 8 }}>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={etplPending}
+        onClick={() =>
+          startEtplTransition(async () => {
+            const result = await markWioaEtplInterestDeclared(wioaCase.id);
+            if (!result.ok) {
+              showActionError(result.error);
+              return;
+            }
+            toast.success('ETPL interest declared');
+            router.refresh();
+          })
+        }
+      >
+        Mark ETPL interest declared
+      </Button>
+    </div>
+  );
+
+  if (options.length === 0) return <div>{etplBlock}</div>;
+
   if (!open) {
     return (
-      <div style={{ marginTop: 8 }}>
+      <div>
+        {etplBlock}
         <Button
           size="sm"
           onClick={() => {
@@ -1933,6 +2054,7 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
 
   return (
     <div style={{ marginTop: 10 }} className="flex flex-col gap-3">
+      {etplBlock}
       <Field
         label="New status"
         htmlFor="nextStatus"
