@@ -145,7 +145,9 @@ async function createCaseDocumentChecklist(
   unemploymentInsuranceStatus: string | null,
 ): Promise<void> {
   const requirements = await tx.wioaDocumentRequirement.findMany({
-    where: { workforceBoardId },
+    // Excludes Q9e ad-hoc requirements from a prior case on this board
+    // (docs/plans/wioa-spec-alignment-kickoff.md #9) — a one-off ask doesn't carry forward.
+    where: { workforceBoardId, adHoc: false },
   });
   const applicable = filterApplicableRequirements(requirements, unemploymentInsuranceStatus);
   if (applicable.length === 0) return;
@@ -742,6 +744,90 @@ export async function advanceWioaEligibilityStatus(
   revalidatePath('/partner');
   revalidatePath(`/partner/${masterCaseId}`);
   revalidatePath('/learner/funding');
+  return { ok: true };
+}
+
+/** Q9c (docs/plans/wioa-spec-alignment-kickoff.md #9) — marks the scripted "I am interested in
+ * ETPL training" moment, which only ever happens verbally between the learner and their case
+ * manager. A one-way, idempotent milestone timestamp, not a pipeline status — staff set it once
+ * when they learn it happened; there's no "unmark." */
+export async function markWioaEtplInterestDeclared(masterCaseId: string): Promise<WioaActionResult> {
+  const staff = await requireMasterCaseAccess(masterCaseId);
+
+  await withRlsContext({ userId: staff.id, role: getRole(staff) ?? '' }, (tx) =>
+    tx.wioaCase.update({
+      where: { id: masterCaseId },
+      data: { etplInterestDeclaredAt: new Date() },
+    }),
+  );
+
+  await logAuditEvent({
+    actor: staff,
+    action: 'MARK_WIOA_ETPL_INTEREST_DECLARED',
+    targetType: 'WioaCase',
+    targetId: masterCaseId,
+  });
+
+  revalidatePath('/coordinator');
+  revalidatePath(`/coordinator/${masterCaseId}`);
+  revalidatePath('/partner');
+  revalidatePath(`/partner/${masterCaseId}`);
+  return { ok: true };
+}
+
+/** Q9e (docs/plans/wioa-spec-alignment-kickoff.md #9) — lets staff add a one-off document
+ * requirement to an already-open case (a case manager's ad-hoc ask, e.g. "also send me X"), not
+ * covered by the board's standard checklist. Creates a board-scoped `WioaDocumentRequirement`
+ * flagged `adHoc: true` (so it never leaks onto a future case on the same board — see the
+ * `adHoc: false` filters in `createCaseDocumentChecklist`/`getApplicableDocumentRequirements`/
+ * `getAllWioaDocumentRequirements`) plus the one `WioaDocument` row for this case. Participates in
+ * the existing `WIOA_ELIGIBLE` gate above like any other document — an unresolved ad-hoc ask
+ * blocks eligibility the same way a missed standard one does, matching the real-world intent that
+ * a case manager's extra ask still has to be satisfied. */
+export async function addAdHocWioaDocumentRequirement(
+  masterCaseId: string,
+  name: string,
+  description: string,
+): Promise<WioaActionResult> {
+  const staff = await requireMasterCaseAccess(masterCaseId);
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    return { ok: false, error: 'Enter a name for this document requirement.' };
+  }
+
+  const masterCase = await prisma.wioaCase.findUniqueOrThrow({ where: { id: masterCaseId } });
+  if (!masterCase.workforceBoardId) {
+    return { ok: false, error: "This case isn't matched to a workforce board yet." };
+  }
+
+  await withRlsContext({ userId: staff.id, role: getRole(staff) ?? '' }, async (tx) => {
+    const requirement = await tx.wioaDocumentRequirement.create({
+      data: {
+        workforceBoardId: masterCase.workforceBoardId!,
+        name: trimmedName,
+        description: description.trim(),
+        conditional: false,
+        applicableRule: null,
+        adHoc: true,
+      },
+    });
+    await tx.wioaDocument.create({
+      data: { masterCaseId, requirementId: requirement.id, status: 'MISSING' },
+    });
+  });
+
+  await logAuditEvent({
+    actor: staff,
+    action: 'ADD_ADHOC_WIOA_DOCUMENT_REQUIREMENT',
+    targetType: 'WioaCase',
+    targetId: masterCaseId,
+    metadata: { name: trimmedName },
+  });
+
+  revalidatePath('/coordinator');
+  revalidatePath(`/coordinator/${masterCaseId}`);
+  revalidatePath('/partner');
+  revalidatePath(`/partner/${masterCaseId}`);
   return { ok: true };
 }
 

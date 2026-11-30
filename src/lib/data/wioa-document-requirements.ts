@@ -17,6 +17,9 @@ export async function getAllWioaDocumentRequirements(): Promise<
   WioaDocumentRequirementAdminRecord[]
 > {
   const requirements = await prisma.wioaDocumentRequirement.findMany({
+    // Excludes Q9e ad-hoc, per-case requirements (docs/plans/wioa-spec-alignment-kickoff.md #9) —
+    // this list is board-wide template authoring, not a log of every one-off ask.
+    where: { adHoc: false },
     orderBy: [{ workforceBoard: { name: 'asc' } }, { name: 'asc' }],
     include: { workforceBoard: { select: { name: true } } },
   });

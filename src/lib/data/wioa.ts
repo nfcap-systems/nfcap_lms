@@ -53,7 +53,7 @@ export async function getApplicableDocumentRequirements(
   unemploymentInsuranceStatus: string | null,
 ): Promise<WioaBoardDocumentRequirement[]> {
   const requirements = await prisma.wioaDocumentRequirement.findMany({
-    where: { workforceBoardId },
+    where: { workforceBoardId, adHoc: false },
     select: { id: true, name: true, description: true, conditional: true },
   });
   return filterApplicableRequirements(requirements, unemploymentInsuranceStatus);
@@ -141,6 +141,8 @@ export type WioaEligibilityCaseRecord = {
   appointments: WioaAppointmentRecord[];
   /** Oldest to most recent — feeds the learner-facing phase timeline (LRN10-FundingStatus). */
   statusHistory: { status: WioaEligibilityStatus; changedAt: Date }[];
+  /** Q9c (docs/plans/wioa-spec-alignment-kickoff.md #9) — staff-set milestone, null until marked. */
+  etplInterestDeclaredAt: Date | null;
 };
 
 /** The learner's one master WIOA case — eligibility pipeline, document checklist, orientation/
@@ -190,6 +192,7 @@ export async function getWioaEligibilityCaseForLearner(
     })),
     appointments: c.appointments,
     statusHistory: c.statusHistory.map((h) => ({ status: h.status, changedAt: h.changedAt })),
+    etplInterestDeclaredAt: c.etplInterestDeclaredAt,
   };
 }
 
@@ -638,6 +641,7 @@ export async function getWioaCaseDetail(
         d._count.versions + (d.uploadedAt ? 1 : 0) >= effectiveUploadLimit(d.uploadLimitOverride),
     })),
     appointments: c.appointments,
+    etplInterestDeclaredAt: c.etplInterestDeclaredAt,
     statusHistory: c.statusHistory.map((h) => ({
       ...h,
       changedByName: changedByNames.get(h.changedBy) ?? 'Unknown',
