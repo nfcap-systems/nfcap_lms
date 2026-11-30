@@ -8,6 +8,13 @@ import { lessonTypeIcon, lessonTypeLabel } from '@/components/learner/lesson-typ
 import { cn } from '@/lib/cn';
 import { Badge, Button, Card, CardContent, Dialog, Input, Textarea } from '@/components/ui';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
+import {
   addContentBlock,
   addCriterion,
   addLesson,
@@ -788,16 +795,18 @@ function CriterionForm({
       <label className="field-label" htmlFor="criterion-evidence-type">
         Evidence type
       </label>
-      <select
-        id="criterion-evidence-type"
-        className="field-select"
-        style={{ marginBottom: 12 }}
+      <Select
         value={photoRequired ? 'photo' : 'description'}
-        onChange={(e) => setPhotoRequired(e.target.value === 'photo')}
+        onValueChange={(v) => setPhotoRequired(v === 'photo')}
       >
-        <option value="photo">Photo</option>
-        <option value="description">Description only</option>
-      </select>
+        <SelectTrigger id="criterion-evidence-type" className="w-full" style={{ marginBottom: 12 }}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="photo">Photo</SelectItem>
+          <SelectItem value="description">Description only</SelectItem>
+        </SelectContent>
+      </Select>
       <label
         className="flex items-center gap-2 text-sm"
         style={{ color: 'var(--ink-muted)', marginBottom: 16 }}
@@ -1089,18 +1098,18 @@ function LessonEditorDialog({
         </LabeledField>
         <div className="grid grid-cols-2 gap-3">
           <LabeledField label="Type" htmlFor="lesson-type">
-            <select
-              id="lesson-type"
-              className="field-select"
-              value={type}
-              onChange={(e) => setType(e.target.value as LessonType)}
-            >
-              {lessonTypes.map((t) => (
-                <option key={t} value={t}>
-                  {lessonTypeLabel[t]}
-                </option>
-              ))}
-            </select>
+            <Select value={type} onValueChange={(v) => setType(v as LessonType)}>
+              <SelectTrigger id="lesson-type" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {lessonTypes.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {lessonTypeLabel[t]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </LabeledField>
           <LabeledField label="Duration (min)" htmlFor="lesson-duration">
             <Input

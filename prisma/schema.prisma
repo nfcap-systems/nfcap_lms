@@ -594,6 +594,11 @@ model WioaCase {
   contact                WorkforceContact?     @relation(fields: [contactId], references: [id])
   assignedPartnerStaffId String?
   status                 WioaEligibilityStatus @default(REGISTERED)
+  /// Q9c (docs/plans/wioa-spec-alignment-kickoff.md #9): the scripted "I am interested in ETPL
+  /// training" sentence is the real-world routing trigger, said verbally to the case manager —
+  /// not observable by the app, so this is a staff-set milestone timestamp, not a derived field.
+  /// Null means not yet declared.
+  etplInterestDeclaredAt DateTime?
   closedAt               DateTime?
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
@@ -723,6 +728,13 @@ model WioaDocumentRequirement {
   /// one conditional rule this prototype needs (EDD Award Letter) directly against this field's
   /// well-known requirement name, rather than building a rule-evaluation engine for one case.
   applicableRule   String?
+  /// Q9e (docs/plans/wioa-spec-alignment-kickoff.md #9): true for a one-off requirement a
+  /// Coordinator/Partner Staff adds mid-case (a case manager's ad-hoc document ask), as opposed
+  /// to this board's standard checklist template. Excluded from `createCaseDocumentChecklist`
+  /// (new cases shouldn't inherit a prior case's one-off ask), `getApplicableDocumentRequirements`
+  /// (pre-case preview), and the admin authoring list — it's scoped to the one case it was created
+  /// for, not reusable board-wide template data.
+  adHoc            Boolean        @default(false)
 
   documents WioaDocument[]
 
@@ -946,12 +958,22 @@ model CohortMembership {
   @@index([learnerId])
 }
 
+/// Distinguishes the one orientation deadline (its own highlighted action card on the learner's
+/// Home) from every other cohort deadline (grouped into "Upcoming Deadlines"). Defaults to
+/// GENERAL so existing rows (and any deadline an admin doesn't explicitly mark otherwise) behave
+/// exactly as before.
+enum CohortDeadlineKind {
+  ORIENTATION
+  GENERAL
+}
+
 model CohortDeadline {
-  id       String   @id @default(cuid())
+  id       String             @id @default(cuid())
   cohortId String
-  cohort   Cohort   @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  cohort   Cohort             @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   label    String
   dueDate  DateTime
+  kind     CohortDeadlineKind @default(GENERAL)
 
   @@index([cohortId, dueDate])
 }
@@ -1048,6 +1070,7 @@ model Message {
 enum ReadReceiptSubjectType {
   ANNOUNCEMENT
   MESSAGE_THREAD
+  COHORT_DEADLINE
 }
 
 /// Shared read-state pattern for the two broadcast/shared models above (design doc decision #1).

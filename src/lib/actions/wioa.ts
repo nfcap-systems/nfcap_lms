@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import type { User } from '@supabase/supabase-js';
 import { prisma } from '@/lib/prisma';
 import type {
@@ -145,7 +145,9 @@ async function createCaseDocumentChecklist(
   unemploymentInsuranceStatus: string | null,
 ): Promise<void> {
   const requirements = await tx.wioaDocumentRequirement.findMany({
-    where: { workforceBoardId },
+    // Excludes Q9e ad-hoc requirements from a prior case on this board
+    // (docs/plans/wioa-spec-alignment-kickoff.md #9) — a one-off ask doesn't carry forward.
+    where: { workforceBoardId, adHoc: false },
   });
   const applicable = filterApplicableRequirements(requirements, unemploymentInsuranceStatus);
   if (applicable.length === 0) return;
@@ -175,10 +177,12 @@ export async function sendWioaOutreach(
   const user = await requireUser();
   const role = getRole(user) ?? 'LEARNER';
 
+  let createdMasterCase = false;
   const masterCaseId = await withRlsContext({ userId: user.id, role }, async (tx) => {
     let masterCase = await tx.wioaCase.findUnique({ where: { learnerId: user.id } });
 
     if (!masterCase) {
+      createdMasterCase = true;
       const profile = await tx.learnerProfile.findUnique({ where: { learnerId: user.id } });
       const match = profile?.zip ? await matchWorkforceOffice(profile.zip, profile.city) : null;
 
@@ -240,6 +244,12 @@ export async function sendWioaOutreach(
     }),
   );
 
+  // A new master case moves this learner from 'self_pay' into the Admin Dashboard/Learners
+  // roster's 'pending' bucket — src/lib/data/wioa.ts's getFundingStatusForLearners() (cacheTag
+  // 'wioa-funding-status'). Only invalidate when a case was actually created; a repeat outreach
+  // on an existing case changes no bucket.
+  if (createdMasterCase) updateTag('wioa-funding-status');
+
   revalidatePath('/learner/funding');
 
   if (failureReason) {
@@ -294,6 +304,11 @@ export async function requestCourseFunding(courseSlug: string): Promise<WioaActi
   });
   if (error) return { ok: false, error };
 
+  // Creates a WioaCourseCase row — scanned by getFundingStatusForLearners() (cacheTag
+  // 'wioa-funding-status') even though its initial ETPL_TRAINING_REQUESTED status doesn't move
+  // the learner into the 'funded' bucket yet; invalidate for consistency with every other mutator
+  // of this table.
+  updateTag('wioa-funding-status');
   revalidatePath('/learner/funding');
   return { ok: true };
 }
@@ -428,6 +443,70 @@ export async function uploadWioaDocument(
   await logAuditEvent({
     actor: user,
     action: 'UPLOAD_WIOA_DOCUMENT',
+    targetType: 'WioaDocument',
+    targetId: documentId,
+  });
+
+  revalidatePath('/learner/funding');
+  return { ok: true };
+}
+
+/** Lets a learner clear a mistaken upload back to MISSING without immediately picking a
+ * replacement — the delete half of "remove that and add another" (the upload itself already
+ * covered the "add another" half). Archives the file being cleared as a `WioaDocumentVersion`
+ * first, same as `uploadWioaDocument`'s replace path, so nothing is actually lost — this is a
+ * status reset, not a deletion of the audit trail (CLAUDE.local.md #8). ACCEPTED is refused: once
+ * staff has accepted a document, clearing it is a staff decision (the existing resubmission flow),
+ * not a learner self-service one. */
+export async function deleteWioaDocumentFile(documentId: string): Promise<WioaActionResult> {
+  const user = await requireUser();
+  const doc = await prisma.wioaDocument.findUniqueOrThrow({
+    where: { id: documentId },
+    include: { masterCase: true },
+  });
+  // SAFE-THROW: genuine access control (ownership check), same reasoning as uploadWioaDocument.
+  if (doc.masterCase.learnerId !== user.id) {
+    throw new Error('Not your document.');
+  }
+  // Expected validation, returned not thrown — same page/convention as the rest of this file.
+  if (doc.status === 'ACCEPTED' || doc.status === 'NOT_APPLICABLE') {
+    return { ok: false, error: 'This document has already been reviewed and can’t be removed.' };
+  }
+  if (!doc.storagePath || !doc.fileName || !doc.uploadedAt) {
+    return { ok: false, error: 'No file to remove.' };
+  }
+
+  const role = getRole(user) ?? 'LEARNER';
+  await withRlsContext({ userId: user.id, role }, async (tx) => {
+    await tx.wioaDocumentVersion.create({
+      data: {
+        documentId: doc.id,
+        fileName: doc.fileName!,
+        storagePath: doc.storagePath!,
+        uploadedAt: doc.uploadedAt!,
+        status: doc.status,
+        reviewedBy: doc.reviewedBy,
+        reviewedAt: doc.reviewedAt,
+        rejectionReason: doc.rejectionReason,
+      },
+    });
+    await tx.wioaDocument.update({
+      where: { id: documentId },
+      data: {
+        fileName: null,
+        storagePath: null,
+        status: 'MISSING',
+        uploadedAt: null,
+        rejectionReason: null,
+        reviewedAt: null,
+        reviewedBy: null,
+      },
+    });
+  });
+
+  await logAuditEvent({
+    actor: user,
+    action: 'DELETE_WIOA_DOCUMENT_FILE',
     targetType: 'WioaDocument',
     targetId: documentId,
   });
@@ -584,6 +663,28 @@ export async function getWioaDocumentVersionsForLearner(
   }));
 }
 
+/** Short-lived signed URL for the learner's own currently-live file — the "View" counterpart to
+ * `getWioaDocumentVersionUrlForLearner` below, which only covers past versions. Ownership-gated
+ * the same way as that function, not staff access (`getWioaDocumentUrl` above is staff-only). */
+export async function getWioaDocumentUrlForLearner(documentId: string): Promise<string> {
+  const user = await requireUser();
+  const doc = await prisma.wioaDocument.findUniqueOrThrow({
+    where: { id: documentId },
+    include: { masterCase: true },
+  });
+  // SAFE-THROW: genuine access control (ownership check), same reasoning as above.
+  if (doc.masterCase.learnerId !== user.id) {
+    throw new Error('Not your document.');
+  }
+  const rlsDoc = await withRlsContext({ userId: user.id, role: getRole(user) ?? 'LEARNER' }, (tx) =>
+    tx.wioaDocument.findUniqueOrThrow({ where: { id: documentId } }),
+  );
+  // SAFE-THROW: one-off data fetch from a click handler with its own try/catch, not rendered
+  // conditionally into the page itself — same reasoning as `getWioaDocumentUrl` above.
+  if (!rlsDoc.storagePath) throw new Error('No file uploaded for this document.');
+  return getWioaDocumentSignedUrl(rlsDoc.storagePath);
+}
+
 /** CAP-6 — short-lived signed URL for one of the learner's own past versions, gated the same way
  * as the current file (`getWioaDocumentUrl`'s ownership check, not staff access). */
 export async function getWioaDocumentVersionUrlForLearner(versionId: string): Promise<string> {
@@ -737,11 +838,103 @@ export async function advanceWioaEligibilityStatus(
     metadata: { from: fromStatus, to: nextStatus },
   });
 
+  // Status change on the master case read by getFundingStatusForLearners() (cacheTag
+  // 'wioa-funding-status'); an appointment, when provided, is read by
+  // getUpcomingWioaAppointments() (cacheTag 'wioa-upcoming-appointments').
+  updateTag('wioa-funding-status');
+  if (appointment) updateTag('wioa-upcoming-appointments');
+
   revalidatePath('/coordinator');
   revalidatePath(`/coordinator/${masterCaseId}`);
   revalidatePath('/partner');
   revalidatePath(`/partner/${masterCaseId}`);
   revalidatePath('/learner/funding');
+  return { ok: true };
+}
+
+/** Q9c (docs/plans/wioa-spec-alignment-kickoff.md #9) — marks the scripted "I am interested in
+ * ETPL training" moment, which only ever happens verbally between the learner and their case
+ * manager. A one-way, idempotent milestone timestamp, not a pipeline status — staff set it once
+ * when they learn it happened; there's no "unmark." */
+export async function markWioaEtplInterestDeclared(
+  masterCaseId: string,
+): Promise<WioaActionResult> {
+  const staff = await requireMasterCaseAccess(masterCaseId);
+
+  await withRlsContext({ userId: staff.id, role: getRole(staff) ?? '' }, (tx) =>
+    tx.wioaCase.update({
+      where: { id: masterCaseId },
+      data: { etplInterestDeclaredAt: new Date() },
+    }),
+  );
+
+  await logAuditEvent({
+    actor: staff,
+    action: 'MARK_WIOA_ETPL_INTEREST_DECLARED',
+    targetType: 'WioaCase',
+    targetId: masterCaseId,
+  });
+
+  revalidatePath('/coordinator');
+  revalidatePath(`/coordinator/${masterCaseId}`);
+  revalidatePath('/partner');
+  revalidatePath(`/partner/${masterCaseId}`);
+  return { ok: true };
+}
+
+/** Q9e (docs/plans/wioa-spec-alignment-kickoff.md #9) — lets staff add a one-off document
+ * requirement to an already-open case (a case manager's ad-hoc ask, e.g. "also send me X"), not
+ * covered by the board's standard checklist. Creates a board-scoped `WioaDocumentRequirement`
+ * flagged `adHoc: true` (so it never leaks onto a future case on the same board — see the
+ * `adHoc: false` filters in `createCaseDocumentChecklist`/`getApplicableDocumentRequirements`/
+ * `getAllWioaDocumentRequirements`) plus the one `WioaDocument` row for this case. Participates in
+ * the existing `WIOA_ELIGIBLE` gate above like any other document — an unresolved ad-hoc ask
+ * blocks eligibility the same way a missed standard one does, matching the real-world intent that
+ * a case manager's extra ask still has to be satisfied. */
+export async function addAdHocWioaDocumentRequirement(
+  masterCaseId: string,
+  name: string,
+  description: string,
+): Promise<WioaActionResult> {
+  const staff = await requireMasterCaseAccess(masterCaseId);
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    return { ok: false, error: 'Enter a name for this document requirement.' };
+  }
+
+  const masterCase = await prisma.wioaCase.findUniqueOrThrow({ where: { id: masterCaseId } });
+  if (!masterCase.workforceBoardId) {
+    return { ok: false, error: "This case isn't matched to a workforce board yet." };
+  }
+
+  await withRlsContext({ userId: staff.id, role: getRole(staff) ?? '' }, async (tx) => {
+    const requirement = await tx.wioaDocumentRequirement.create({
+      data: {
+        workforceBoardId: masterCase.workforceBoardId!,
+        name: trimmedName,
+        description: description.trim(),
+        conditional: false,
+        applicableRule: null,
+        adHoc: true,
+      },
+    });
+    await tx.wioaDocument.create({
+      data: { masterCaseId, requirementId: requirement.id, status: 'MISSING' },
+    });
+  });
+
+  await logAuditEvent({
+    actor: staff,
+    action: 'ADD_ADHOC_WIOA_DOCUMENT_REQUIREMENT',
+    targetType: 'WioaCase',
+    targetId: masterCaseId,
+    metadata: { name: trimmedName },
+  });
+
+  revalidatePath('/coordinator');
+  revalidatePath(`/coordinator/${masterCaseId}`);
+  revalidatePath('/partner');
+  revalidatePath(`/partner/${masterCaseId}`);
   return { ok: true };
 }
 
@@ -860,6 +1053,14 @@ export async function advanceWioaFundingStatus(
     targetId: courseCaseId,
     metadata: { from: fromStatus, to: nextStatus },
   });
+
+  // Status change read by getFundingStatusForLearners() (cacheTag 'wioa-funding-status') and,
+  // since this is the only mutator that can move a course-case into/out of FUNDED_COURSE_STATUSES,
+  // getFundedCaseCount() (cacheTag 'wioa-funded-case-count'). An appointment, when provided, is
+  // read by getUpcomingWioaAppointments() (cacheTag 'wioa-upcoming-appointments').
+  updateTag('wioa-funding-status');
+  updateTag('wioa-funded-case-count');
+  if (appointment) updateTag('wioa-upcoming-appointments');
 
   revalidatePath('/coordinator');
   revalidatePath(`/coordinator/${masterCaseId}`);

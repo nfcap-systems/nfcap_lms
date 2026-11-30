@@ -15,12 +15,15 @@ import {
   Textarea,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import { Icon } from '@/components/icons';
-import type {
-  WioaCaseSummary,
-  WioaDocumentReadiness,
-  WioaFollowUpItem,
-} from '@/lib/data/wioa';
+import type { WioaCaseSummary, WioaDocumentReadiness, WioaFollowUpItem } from '@/lib/data/wioa';
 import type { WioaUiPhase } from '@/lib/wioa/status';
 import type { WioaFollowUpReasonCode } from '@/lib/wioa/follow-up';
 import { addWioaCaseNote, sendWioaCaseReminder } from '@/lib/actions/wioa';
@@ -35,6 +38,7 @@ const PARTNER_PHASE_LABEL: Record<WioaUiPhase, string> = {
   Matching: 'Matching in progress',
   Contact: 'Reached out, waiting to hear back',
   'Eligibility Process': 'Confirming eligibility',
+  'Eligibility Review': 'Documents under review',
   Closed: 'Case closed',
 };
 
@@ -337,17 +341,22 @@ export function PartnerRosterView({
           <div className="dt-filter-group">
             <div className="dt-filter">
               <span className="lbl">Documents:</span>
-              <select
+              <Select
                 value={docFilter}
-                onChange={(e) => {
-                  setDocFilter(e.target.value as DocumentFilter);
+                onValueChange={(v) => {
+                  setDocFilter(v as DocumentFilter);
                   setPage(1);
                 }}
               >
-                <option value="all">All</option>
-                <option value="missing">Missing</option>
-                <option value="on_track">On track</option>
-              </select>
+                <SelectTrigger aria-label="Filter by documents">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="missing">Missing</SelectItem>
+                  <SelectItem value="on_track">On track</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </DataTableFilters>

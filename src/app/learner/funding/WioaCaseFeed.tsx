@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, useTransition } from 'react';
+import type { DragEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -12,12 +13,15 @@ import {
   CardHeader,
   CardTitle,
   ProgressBar,
+  Spinner,
 } from '@/components/ui';
 import { Icon, type IconName } from '@/components/icons';
 import {
   uploadWioaDocument,
+  deleteWioaDocumentFile,
   getWioaDocumentVersionsForLearner,
   getWioaDocumentVersionUrlForLearner,
+  getWioaDocumentUrlForLearner,
   type WioaDocumentVersionRecord,
 } from '@/lib/actions/wioa';
 import type { WioaCaseRecord, WioaDocumentRecord } from '@/lib/data/wioa';
@@ -49,8 +53,32 @@ const docStatusLabel: Record<WioaDocumentRecord['status'], string> = {
   NOT_APPLICABLE: 'Not applicable',
 };
 
+/** Text-color counterpart to `docStatusTone`'s badge classes, for the status line inside the
+ * file-row (temp_ss/mockups reference pattern: filename + colored status, not a second badge). */
+const docStatusTextColor: Record<WioaDocumentRecord['status'], string> = {
+  MISSING: 'var(--ink-muted)',
+  UPLOADED: 'var(--nfcap-accent)',
+  UNDER_REVIEW: 'var(--status-pending)',
+  ACCEPTED: 'var(--status-complete)',
+  REJECTED: 'var(--status-problem)',
+  NOT_APPLICABLE: 'var(--ink-muted)',
+};
+
+/** Short badge text for a file's type, derived from its extension — matches the reference
+ * design's "PDF"/"PNG" file-type chip. Falls back to "FILE" for anything unrecognized. */
+function fileTypeBadge(fileName: string): string {
+  const ext = fileName.split('.').pop()?.toUpperCase() ?? '';
+  return ext.length > 0 && ext.length <= 4 ? ext : 'FILE';
+}
+
 function formatDate(d: Date) {
-  return new Date(d).toLocaleDateString(undefined, {
+  // Fixed locale, not `undefined` — a server/client locale mismatch here produces a hydration
+  // error (confirmed 2026-11-30: server rendered "30 Nov 2026, 20:36", browser rendered
+  // "Nov 30, 2026, 8:36 PM"), which can in turn swallow a real Server Action error into a generic
+  // one on this page (CLAUDE.local.md #11 — this page's tree shape varies with case data under
+  // cacheComponents/PPR). Matches the 'en-US' convention already used elsewhere (e.g.
+  // HomeView.tsx, LearnerProfileView.tsx).
+  return new Date(d).toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
@@ -99,14 +127,28 @@ function phaseProgress(wioaCase: WioaCaseRecord) {
   return { phaseIndex, phaseDate };
 }
 
-/** Leads the funding page (locked mockup: temp_ss/mockups/lrn10-funding-option2-full-page.html,
+/** All nodes of the unified tracker: the real eligibility phases (WIOA_UI_PHASES — 5 of them as
+ * of the 2026-11-30 Eligibility Process/Review split) plus one synthetic trailing "Request
+ * Funding" node representing stage 2. That node isn't part of WIOA_UI_PHASES itself — funding has
+ * its own separate per-course status set (WIOA_FUNDING_STATUS_ORDER) — this is purely a stage
+ * marker on the eligibility screen, same role the old step2 "Request Funding" node played. */
+const UNIFIED_TRACKER_NODES = [...WIOA_UI_PHASES, 'Request Funding'] as const;
+
+/** Leads the funding page (locked mockup: temp_ss/mockups/lrn10-funding-optionA-full-page-final.html,
  * recorded in docs/MOCKUP-INDEX.md's `LRN10-FundingStatus` row) — a plain-language "what to do
- * next" card ahead of any status detail, then ONE merged status card: the 2-step overview tracker
- * ("Confirm Your Eligibility" / "Request Funding") as its header, the real 4-phase eligibility
- * timeline (`WIOA_UI_PHASES`) as its body. "Request Funding" is a real anchor link to the
- * `#funding-section` card FundingView.tsx renders below. */
+ * next" card ahead of any status detail, then ONE merged status card: a "Stage 1 / Stage 2" label
+ * strip above a single tracker (the real `WIOA_UI_PHASES` timeline — 5 phases as of the
+ * 2026-11-30 Eligibility Process/Review split — plus a synthetic trailing "Request Funding"
+ * node), rather than two separately-styled rows stacked on top of each other.
+ * "Request Funding" is a real anchor link to the `#funding-section` card FundingView.tsx renders
+ * below, in both its locked and active states. */
 export function WioaStatusSummary({ wioaCase }: { wioaCase: WioaCaseRecord }) {
   const { phaseIndex, phaseDate } = phaseProgress(wioaCase);
+  const isEligible = wioaCase.status === 'WIOA_ELIGIBLE';
+  // Once eligible, all 4 eligibility phases read as done and the synthetic 5th node becomes
+  // current — same `i < idx / i === idx / else future` formula covers every node, real or
+  // synthetic, so there's no special-cased branch for the funding node below.
+  const currentIndex = isEligible ? WIOA_UI_PHASES.length : phaseIndex;
 
   return (
     <div className="flex flex-col gap-6">
@@ -148,49 +190,61 @@ export function WioaStatusSummary({ wioaCase }: { wioaCase: WioaCaseRecord }) {
 
       <Card>
         <CardContent className="flex flex-col gap-0 pt-5">
-          <div className="flex items-center pb-5">
-            <span className="step2node on">
-              <span className="step2circ">1</span>
-              <span className="step2lbl">Confirm Your Eligibility</span>
-            </span>
-            <span className="step2connector" />
-            <a href="#funding-section" className="step2node">
-              <span className="step2circ">2</span>
-              <span className="step2lbl">Request Funding</span>
-            </a>
+          <div className="utrack-stagesplit">
+            <span className={!isEligible ? 'on' : undefined}>Stage 1 — Confirm Eligibility</span>
+            <span className={isEligible ? 'on' : undefined}>Stage 2 — Request Funding</span>
           </div>
 
-          <div className="border-t border-[var(--nfcap-border)] pt-5">
-            {wioaCase.status === 'CLOSED_INELIGIBLE' && (
-              <Badge tone="danger" className="mb-4">
-                Closed — ineligible
-              </Badge>
-            )}
-            <div className="htl">
-              {WIOA_UI_PHASES.map((phase, i) => {
-                const state = i < phaseIndex ? 'done' : i === phaseIndex ? 'current' : 'future';
-                const date = state === 'done' ? phaseDate(phase) : null;
-                return (
-                  <div key={phase} className="htl-step">
-                    <div className={`htl-line ${state === 'done' ? 'done' : ''}`} />
-                    <div className={`htl-dot ${state}`}>
-                      {state === 'done' ? '✓' : state === 'current' ? '•' : '○'}
-                    </div>
-                    <div
-                      className="htl-nm"
-                      style={state === 'future' ? { color: 'var(--ink-faint)' } : undefined}
-                    >
-                      {phase}
-                    </div>
-                    {state === 'current' ? (
-                      <div className="htl-sub">{WIOA_STATUS_LABEL[wioaCase.status]}</div>
-                    ) : (
-                      date && <div className="htl-sub">{formatDate(date)}</div>
-                    )}
+          {wioaCase.status === 'CLOSED_INELIGIBLE' && (
+            <Badge tone="danger" className="mb-4">
+              Closed — ineligible
+            </Badge>
+          )}
+
+          <div className="utrack">
+            {UNIFIED_TRACKER_NODES.map((phase, i) => {
+              const isFundingNode = i === WIOA_UI_PHASES.length;
+              const state = i < currentIndex ? 'done' : i === currentIndex ? 'current' : 'future';
+              const date =
+                state === 'done' && !isFundingNode
+                  ? phaseDate(phase as (typeof WIOA_UI_PHASES)[number])
+                  : null;
+
+              const sub =
+                state === 'current'
+                  ? isFundingNode
+                    ? 'Ready'
+                    : WIOA_STATUS_LABEL[wioaCase.status]
+                  : state === 'done'
+                    ? date
+                      ? formatDate(date)
+                      : 'Complete'
+                    : isFundingNode
+                      ? 'Not yet'
+                      : null;
+
+              const inner = (
+                <>
+                  <span className={`utrack-line-left ${state !== 'future' ? 'done' : ''}`} />
+                  <span className={`utrack-line-right ${state === 'done' ? 'done' : ''}`} />
+                  <div className={`utrack-dot ${state}`}>
+                    {state === 'done' ? '✓' : state === 'current' ? '●' : i + 1}
                   </div>
-                );
-              })}
-            </div>
+                  <div className="utrack-lbl">{phase}</div>
+                  {sub && <div className="utrack-sub">{sub}</div>}
+                </>
+              );
+
+              return isFundingNode ? (
+                <a key={phase} href="#funding-section" className={`utrack-node ${state}`}>
+                  {inner}
+                </a>
+              ) : (
+                <div key={phase} className={`utrack-node ${state}`}>
+                  {inner}
+                </div>
+              );
+            })}
           </div>
         </CardContent>
       </Card>
@@ -202,6 +256,11 @@ export function WioaStatusSummary({ wioaCase }: { wioaCase: WioaCaseRecord }) {
  * anchored at `#funding-documents` so the "what to do next" card's CTA and the browser back/
  * forward state both land here directly. */
 export function WioaCaseDocuments({ wioaCase }: { wioaCase: WioaCaseRecord }) {
+  // Accordion, not independent per-row state: only one document's drag-and-drop dropzone is
+  // open at a time. Lifted here (was a local useState inside DocumentCard, so every row could
+  // expand independently) because a learner with several rows open at once made the list
+  // unreadably tall and it wasn't clear which dropzone a dropped file would land in.
+  const [expandedDocId, setExpandedDocId] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-6">
       {wioaCase.documents.length > 0 && (
@@ -221,7 +280,13 @@ export function WioaCaseDocuments({ wioaCase }: { wioaCase: WioaCaseRecord }) {
               showPercentage
             />
             {wioaCase.documents.map((doc) => (
-              <DocumentCard key={doc.id} doc={doc} />
+              <DocumentCard
+                key={doc.id}
+                doc={doc}
+                isExpanded={expandedDocId === doc.id}
+                onExpand={() => setExpandedDocId(doc.id)}
+                onCollapse={() => setExpandedDocId((cur) => (cur === doc.id ? null : cur))}
+              />
             ))}
           </CardContent>
         </Card>
@@ -249,7 +314,7 @@ export function WioaCaseDocuments({ wioaCase }: { wioaCase: WioaCaseRecord }) {
                       : 'Follow-up'}
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">
-                  {new Date(a.scheduledAt).toLocaleString(undefined, {
+                  {new Date(a.scheduledAt).toLocaleString('en-US', {
                     month: 'short',
                     day: 'numeric',
                     year: 'numeric',
@@ -267,17 +332,37 @@ export function WioaCaseDocuments({ wioaCase }: { wioaCase: WioaCaseRecord }) {
   );
 }
 
-function DocumentCard({ doc }: { doc: WioaDocumentRecord }) {
+function DocumentCard({
+  doc,
+  isExpanded,
+  onExpand,
+  onCollapse,
+}: {
+  doc: WioaDocumentRecord;
+  isExpanded: boolean;
+  onExpand: () => void;
+  onCollapse: () => void;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [history, setHistory] = useState<WioaDocumentVersionRecord[] | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   async function viewVersion(versionId: string) {
     try {
       const url = await getWioaDocumentVersionUrlForLearner(versionId);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not open the document.');
+    }
+  }
+
+  async function viewCurrent() {
+    try {
+      const url = await getWioaDocumentUrlForLearner(doc.id);
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not open the document.');
@@ -309,6 +394,7 @@ function DocumentCard({ doc }: { doc: WioaDocumentRecord }) {
           setError(result.error);
         } else {
           toast.success(`${doc.requirementName} uploaded`);
+          onCollapse();
           router.refresh();
         }
       } catch (err) {
@@ -321,10 +407,44 @@ function DocumentCard({ doc }: { doc: WioaDocumentRecord }) {
     });
   }
 
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (pending) return;
+    handleFile(e.dataTransfer.files?.[0]);
+  }
+
+  function handleDelete() {
+    setError(null);
+    startTransition(async () => {
+      const result = await deleteWioaDocumentFile(doc.id);
+      if (!result.ok) {
+        setError(result.error);
+        toast.error(result.error);
+      } else {
+        toast.success(`${doc.requirementName} removed`);
+        router.refresh();
+      }
+    });
+  }
+
   // Capped is checked server-side too (uploadWioaDocument returns the friendly cap error either
   // way) — hiding the button here is purely so a learner who's hit the limit sees the "message
   // your case manager" copy instead of a button that would just fail.
-  const canUpload = (doc.status === 'MISSING' || doc.status === 'REJECTED') && !doc.isCapped;
+  //
+  // UPLOADED/UNDER_REVIEW is included here, not just MISSING/REJECTED — before now, a learner who
+  // noticed they'd attached the wrong file had no way to fix it themselves until staff rejected
+  // it. `uploadWioaDocument` already archives whatever file this replaces as a version and resets
+  // status to UPLOADED regardless of what it was, so this is a pure UI gate, not a new server
+  // capability. ACCEPTED stays out on purpose — spec Section 9's resubmission flow is for a
+  // rejection, not for a learner second-guessing a document staff already reviewed.
+  const canUpload =
+    (doc.status === 'MISSING' ||
+      doc.status === 'REJECTED' ||
+      doc.status === 'UPLOADED' ||
+      doc.status === 'UNDER_REVIEW') &&
+    !doc.isCapped;
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-[var(--nfcap-border)] p-3">
@@ -336,9 +456,44 @@ function DocumentCard({ doc }: { doc: WioaDocumentRecord }) {
         <Badge tone={docStatusTone[doc.status]}>{docStatusLabel[doc.status]}</Badge>
       </div>
       {doc.fileName && (
-        <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
-          <Icon name="paperclip" className="size-3.5 text-[var(--nfcap-accent)]" />
-          {doc.fileName}
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--nfcap-border)] p-2.5">
+          <button
+            type="button"
+            onClick={viewCurrent}
+            title="Open this file"
+            className="group flex min-w-0 flex-1 items-center gap-3 text-left"
+          >
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-[var(--surface-muted)] text-[10px] font-bold text-[var(--ink-muted)]">
+              {fileTypeBadge(doc.fileName)}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-[var(--ink)] group-hover:text-[var(--nfcap-accent)] group-hover:underline">
+                {doc.fileName}
+              </p>
+              <p className="text-xs" style={{ color: docStatusTextColor[doc.status] }}>
+                {docStatusLabel[doc.status]}
+                {doc.uploadedAt && ` · ${formatDate(doc.uploadedAt)}`}
+              </p>
+            </div>
+          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {doc.status === 'ACCEPTED' && (
+              <Icon name="check" className="size-5 text-[var(--status-complete)]" />
+            )}
+            {canUpload && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={pending}
+                onClick={handleDelete}
+                aria-label="Remove this file"
+                title="Remove this file"
+              >
+                <Icon name="trash" className="size-4" />
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {doc.status === 'REJECTED' && doc.rejectionReason && (
@@ -351,18 +506,76 @@ function DocumentCard({ doc }: { doc: WioaDocumentRecord }) {
         </p>
       )}
       {error && <p className="text-xs text-[var(--status-problem)]">{error}</p>}
-      {canUpload && (
+      {canUpload && !isExpanded && (
         <div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={pending}
-            onClick={() => fileInputRef.current?.click()}
-          >
+          <Button type="button" size="sm" variant="outline" onClick={onExpand}>
             <Icon name="upload" className="size-4" />
-            {pending ? 'Uploading…' : doc.status === 'REJECTED' ? 'Re-upload' : 'Upload'}
+            {doc.status === 'REJECTED' || doc.status === 'UPLOADED' || doc.status === 'UNDER_REVIEW'
+              ? 'Replace file'
+              : 'Upload'}
           </Button>
+        </div>
+      )}
+      {canUpload && isExpanded && (
+        <div
+          onClick={() => !pending && fileInputRef.current?.click()}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!pending) setIsDragging(true);
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragging(false);
+          }}
+          onDrop={handleDrop}
+          className={`flex flex-col items-center gap-1.5 rounded-lg border-2 border-dashed p-4 text-center transition-colors ${
+            pending
+              ? 'cursor-default border-[var(--nfcap-border)]'
+              : isDragging
+                ? 'cursor-pointer border-[var(--nfcap-accent)] bg-[var(--nfcap-accent)]/10'
+                : 'cursor-pointer border-[var(--nfcap-border)] hover:border-[var(--nfcap-accent)]'
+          }`}
+        >
+          {pending ? (
+            <>
+              <Spinner className="h-5 w-5" />
+              <p className="text-xs text-[var(--ink-muted)]">Uploading…</p>
+            </>
+          ) : (
+            <>
+              <Icon name="upload" className="size-5 text-[var(--ink-muted)]" />
+              <p className="text-xs text-[var(--ink-muted)]">
+                Drag & drop {doc.status === 'MISSING' ? 'a file' : 'a replacement'} here, or
+              </p>
+              <div className="flex items-center gap-2">
+                <Button type="button" size="sm" variant="outline">
+                  {doc.status === 'REJECTED' ||
+                  doc.status === 'UPLOADED' ||
+                  doc.status === 'UNDER_REVIEW'
+                    ? 'Replace file'
+                    : 'Browse file'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCollapse();
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+              <p className="text-[11px] text-[var(--ink-muted)]">PDF, JPG, or PNG</p>
+            </>
+          )}
           <input
             ref={fileInputRef}
             type="file"

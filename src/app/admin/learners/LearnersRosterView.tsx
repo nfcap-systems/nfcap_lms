@@ -19,6 +19,13 @@ import {
   StateCard,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import { Icon } from '@/components/icons';
 
 type RowStatus = 'pending' | 'complete' | 'active' | 'funding';
@@ -331,74 +338,90 @@ export function LearnersRosterView({
           <div className="dt-filter-group">
             <div className="dt-filter">
               <span className="lbl">Pathway:</span>
-              <select
+              <Select
                 value={pathwayFilter}
-                onChange={(e) => {
-                  setPathwayFilter(e.target.value);
+                onValueChange={(v) => {
+                  setPathwayFilter(v);
                   setPage(1);
                 }}
-                aria-label="Filter by pathway"
               >
-                <option value="all">All</option>
-                {pathwayOptions.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Filter by pathway">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  {pathwayOptions.map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {p}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="dt-filter">
               <span className="lbl">Cohort:</span>
-              <select
+              <Select
                 value={cohortFilter}
-                onChange={(e) => {
-                  setCohortFilter(e.target.value);
+                onValueChange={(v) => {
+                  setCohortFilter(v);
                   setPage(1);
                 }}
-                aria-label="Filter by cohort"
               >
-                <option value="all">All</option>
-                {cohortOptions.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Filter by cohort">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  {cohortOptions.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="dt-filter">
               <span className="lbl">Status:</span>
-              <select
+              <Select
                 value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value as 'all' | RowStatus);
+                onValueChange={(v) => {
+                  setStatusFilter(v as 'all' | RowStatus);
                   setPage(1);
                 }}
-                aria-label="Filter by status"
               >
-                <option value="all">All</option>
-                <option value="pending">Pending review</option>
-                <option value="complete">Complete</option>
-                <option value="active">Active</option>
-                <option value="funding">Self-pay / not started</option>
-              </select>
+                <SelectTrigger aria-label="Filter by status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="pending">Pending review</SelectItem>
+                  <SelectItem value="complete">Complete</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="funding">Self-pay / not started</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <div className="dt-filter">
             <span className="lbl">Funding:</span>
-            <select
+            <Select
               value={fundingFilter}
-              onChange={(e) => {
-                setFundingFilter(e.target.value as 'all' | LearnerFundingStatus);
+              onValueChange={(v) => {
+                setFundingFilter(v as 'all' | LearnerFundingStatus);
                 setPage(1);
               }}
-              aria-label="Filter by funding"
             >
-              <option value="all">All</option>
-              <option value="funded">Funded</option>
-              <option value="pending">Pending review</option>
-              <option value="wioa_interest">WIOA interest — awaiting outreach</option>
-              <option value="self_pay">Self-pay</option>
-            </select>
+              <SelectTrigger aria-label="Filter by funding">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="funded">Funded</SelectItem>
+                <SelectItem value="pending">Pending review</SelectItem>
+                <SelectItem value="wioa_interest">WIOA interest — awaiting outreach</SelectItem>
+                <SelectItem value="self_pay">Self-pay</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 

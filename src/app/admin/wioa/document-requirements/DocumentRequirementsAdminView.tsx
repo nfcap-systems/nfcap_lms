@@ -12,6 +12,13 @@ import type { WioaDocumentRequirementAdminRecord } from '@/lib/data/wioa-documen
 import type { WorkforceBoardSummary } from '@/lib/data/wioa-boards';
 import { Icon } from '@/components/icons';
 import { Badge, Dialog, StateCard } from '@/components/ui';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 
 type FormTarget = 'add' | WioaDocumentRequirementAdminRecord;
 
@@ -116,7 +123,11 @@ export function DocumentRequirementsAdminView({
                 <Badge tone={r.conditional ? 'neutral' : 'success'}>
                   {r.conditional ? 'Conditional' : 'Required'}
                 </Badge>
-                <button type="button" className="btn-secondary btn-sm" onClick={() => setFormTarget(r)}>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => setFormTarget(r)}
+                >
                   Edit
                 </button>
               </div>
@@ -169,96 +180,99 @@ function RequirementForm({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', gap: 12 }}>
-          <div style={{ flex: 1 }}>
-            <label className="field-label" htmlFor="req-name">
-              Document name
-            </label>
-            <input
-              id="req-name"
-              className="field-input"
-              placeholder="e.g. Birth certificate"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          <div style={{ flex: 1 }}>
-            <label className="field-label" htmlFor="req-condition">
-              Condition
-            </label>
-            <select
-              id="req-condition"
-              className="field-select"
-              value={conditional ? 'conditional' : 'required'}
-              onChange={(e) => setConditional(e.target.value === 'conditional')}
-            >
-              <option value="required">Required</option>
-              <option value="conditional">Conditional</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label className="field-label" htmlFor="req-description">
-            Description
+      <div style={{ display: 'flex', gap: 12 }}>
+        <div style={{ flex: 1 }}>
+          <label className="field-label" htmlFor="req-name">
+            Document name
           </label>
-          <textarea
-            id="req-description"
-            className="field-textarea"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
+          <input
+            id="req-name"
+            className="field-input"
+            placeholder="e.g. Birth certificate"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
           />
         </div>
-        {conditional && (
-          <div>
-            <label className="field-label" htmlFor="req-rule">
-              Rule (human-readable, not evaluated)
-            </label>
-            <input
-              id="req-rule"
-              className="field-input"
-              placeholder="e.g. unemploymentInsuranceStatus is not 'Not applicable'"
-              value={applicableRule}
-              onChange={(e) => setApplicableRule(e.target.value)}
-            />
-          </div>
-        )}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          {existing && (
-            <button type="button" className="btn-secondary btn-sm" onClick={onCancelEdit}>
-              Cancel
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn-primary btn-sm"
-            disabled={!valid || submitting}
-            onClick={async () => {
-              setSubmitting(true);
-              const fields = {
-                workforceBoardId: boardId,
-                name: name.trim(),
-                description: description.trim(),
-                conditional,
-                applicableRule: conditional ? applicableRule.trim() || null : null,
-              };
-              try {
-                if (existing) {
-                  await updateWioaDocumentRequirement(existing.id, fields);
-                } else {
-                  await createWioaDocumentRequirement(fields);
-                }
-                toast.success(existing ? 'Requirement updated' : 'Requirement added');
-                onSaved();
-              } catch (e) {
-                toast.error(e instanceof Error ? e.message : 'Could not save the requirement.');
-              } finally {
-                setSubmitting(false);
-              }
-            }}
+        <div style={{ flex: 1 }}>
+          <label className="field-label" htmlFor="req-condition">
+            Condition
+          </label>
+          <Select
+            value={conditional ? 'conditional' : 'required'}
+            onValueChange={(v) => setConditional(v === 'conditional')}
           >
-            {existing ? 'Save changes' : 'Add requirement'}
-          </button>
+            <SelectTrigger id="req-condition" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="required">Required</SelectItem>
+              <SelectItem value="conditional">Conditional</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
+      </div>
+      <div>
+        <label className="field-label" htmlFor="req-description">
+          Description
+        </label>
+        <textarea
+          id="req-description"
+          className="field-textarea"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </div>
+      {conditional && (
+        <div>
+          <label className="field-label" htmlFor="req-rule">
+            Rule (human-readable, not evaluated)
+          </label>
+          <input
+            id="req-rule"
+            className="field-input"
+            placeholder="e.g. unemploymentInsuranceStatus is not 'Not applicable'"
+            value={applicableRule}
+            onChange={(e) => setApplicableRule(e.target.value)}
+          />
+        </div>
+      )}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+        {existing && (
+          <button type="button" className="btn-secondary btn-sm" onClick={onCancelEdit}>
+            Cancel
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn-primary btn-sm"
+          disabled={!valid || submitting}
+          onClick={async () => {
+            setSubmitting(true);
+            const fields = {
+              workforceBoardId: boardId,
+              name: name.trim(),
+              description: description.trim(),
+              conditional,
+              applicableRule: conditional ? applicableRule.trim() || null : null,
+            };
+            try {
+              if (existing) {
+                await updateWioaDocumentRequirement(existing.id, fields);
+              } else {
+                await createWioaDocumentRequirement(fields);
+              }
+              toast.success(existing ? 'Requirement updated' : 'Requirement added');
+              onSaved();
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : 'Could not save the requirement.');
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        >
+          {existing ? 'Save changes' : 'Add requirement'}
+        </button>
+      </div>
     </div>
   );
 }

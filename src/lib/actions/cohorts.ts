@@ -2,13 +2,13 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
-import { requireAdmin } from './guard';
+import { requireAdmin, requireUser } from './guard';
 import { logAuditEvent } from './audit';
 
-/** Cohorts & Deadlines (docs/build/LAYER1_DATA_MODEL_DESIGN.md) — Admin-only, same shape as
- * curriculum.ts's authoring actions. No UI wired to these yet (ADM13-Cohorts is not built,
- * Layer 3B); these exist so the data layer and the board can land in separate, independently
- * verifiable steps. */
+/** Cohorts & Deadlines (docs/build/LAYER1_DATA_MODEL_DESIGN.md) — admin-authoring actions here are
+ * admin-only, same shape as curriculum.ts's authoring actions. UI: `src/app/admin/cohorts/CohortsView.tsx`
+ * (admin side) and `acknowledgeCohortDeadline` below, called from the learner's Home (any
+ * signed-in user, scoped to their own receipt). */
 
 export async function createCohort(params: {
   name: string;
@@ -68,15 +68,16 @@ export async function addCohortDeadline(
   cohortId: string,
   label: string,
   dueDate: Date,
+  kind: 'ORIENTATION' | 'GENERAL' = 'GENERAL',
 ): Promise<void> {
   const admin = await requireAdmin();
-  await prisma.cohortDeadline.create({ data: { cohortId, label, dueDate } });
+  await prisma.cohortDeadline.create({ data: { cohortId, label, dueDate, kind } });
   await logAuditEvent({
     actor: admin,
     action: 'ADD_COHORT_DEADLINE',
     targetType: 'Cohort',
     targetId: cohortId,
-    metadata: { label, dueDate: dueDate.toISOString() },
+    metadata: { label, dueDate: dueDate.toISOString(), kind },
   });
   revalidatePath('/admin');
 }
@@ -115,6 +116,26 @@ export async function removeLearnerFromCohort(cohortId: string, learnerId: strin
   });
   revalidatePath('/admin');
   revalidatePath(`/admin/learners/${learnerId}`);
+}
+
+/** Learner acknowledges one of their own cohort's deadlines — the previously-missing other half
+ * of ADM13-Cohorts. Any signed-in user may call this (not admin-gated, unlike every other action
+ * in this file); scoped to the caller's own receipt only, same shape as markAnnouncementRead.
+ * Idempotent, same upsert pattern as every other ReadReceipt writer. */
+export async function acknowledgeCohortDeadline(deadlineId: string): Promise<void> {
+  const user = await requireUser();
+  await prisma.readReceipt.upsert({
+    where: {
+      userId_subjectType_subjectId: {
+        userId: user.id,
+        subjectType: 'COHORT_DEADLINE',
+        subjectId: deadlineId,
+      },
+    },
+    update: {},
+    create: { userId: user.id, subjectType: 'COHORT_DEADLINE', subjectId: deadlineId },
+  });
+  revalidatePath('/learner');
 }
 
 /** Every UI surface (the Enrollment tab's assignment select, the Cohorts page's add-learner

@@ -83,7 +83,7 @@ export async function getCertificatePdfBase64(
     learnerName: learner?.name || 'NFCAP Learner',
     courseTitle: certificate.enrollment.course.title,
     courseCategory: certificate.enrollment.course.category,
-    issuedDate: certificate.issuedAt.toLocaleDateString(undefined, {
+    issuedDate: certificate.issuedAt.toLocaleDateString('en-US', {
       month: 'long',
       day: 'numeric',
       year: 'numeric',

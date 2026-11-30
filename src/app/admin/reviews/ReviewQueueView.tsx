@@ -12,6 +12,13 @@ import {
   StateCard,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import { Icon } from '@/components/icons';
 import { bulkApproveEvidence } from '@/lib/actions/progress';
 import { timeAgo } from '@/lib/time-ago';
@@ -266,27 +273,37 @@ export function ReviewQueueView({
           <div className="dt-filter-group">
             <div className="dt-filter">
               <span className="lbl">Course:</span>
-              <select
+              <Select
                 value={courseFilter}
-                onChange={(e) => {
-                  setCourseFilter(e.target.value);
+                onValueChange={(v) => {
+                  setCourseFilter(v);
                   setPage(1);
                 }}
               >
-                <option value="all">All</option>
-                {courseOptions.map((c) => (
-                  <option key={c.courseId} value={c.courseId}>
-                    {c.courseTitle}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Filter by course">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  {courseOptions.map((c) => (
+                    <SelectItem key={c.courseId} value={c.courseId}>
+                      {c.courseTitle}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="dt-filter">
               <span className="lbl">Sort:</span>
-              <select value={sort} onChange={(e) => setSort(e.target.value as SortOrder)}>
-                <option value="oldest">Oldest first</option>
-                <option value="newest">Newest first</option>
-              </select>
+              <Select value={sort} onValueChange={(v) => setSort(v as SortOrder)}>
+                <SelectTrigger aria-label="Sort order">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="oldest">Oldest first</SelectItem>
+                  <SelectItem value="newest">Newest first</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </DataTableFilters>

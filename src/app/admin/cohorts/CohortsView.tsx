@@ -5,10 +5,17 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import type { Cohort, CohortMember } from '@/lib/data/cohorts';
 import type { LearnerRecord } from '@/lib/data/learners';
-import { setLearnerCohort } from '@/lib/actions/cohorts';
+import { setLearnerCohort, addCohortDeadline } from '@/lib/actions/cohorts';
 import { Badge, DataTableCard, ProgressBar, StateCard } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { Button } from '@/components/admin-ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import { NewCohortDialog } from '@/components/admin-shell/quick-create/NewCohortDialog';
 
 function formatDate(iso: string): string {
@@ -123,6 +130,60 @@ export function CohortsView({
           </div>
 
           {selected && (
+            <DataTableCard style={{ padding: 0, marginBottom: 16 }}>
+              <div
+                style={{
+                  padding: '16px 20px',
+                  borderBottom: '1px solid var(--nfcap-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span style={{ fontWeight: 600, fontSize: 14.5 }}>{selected.name} — deadlines</span>
+                <AddDeadlineControl cohortId={selected.id} />
+              </div>
+              {selected.deadlines.length === 0 ? (
+                <div style={{ padding: '24px 20px', fontSize: 13, color: 'var(--ink-muted)' }}>
+                  No deadlines set for this cohort yet.
+                </div>
+              ) : (
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Deadline</th>
+                      <th>Type</th>
+                      <th>Due date</th>
+                      <th>Acknowledged</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selected.deadlines.map((deadline) => (
+                      <tr key={deadline.id}>
+                        <td>{deadline.label}</td>
+                        <td>
+                          {deadline.kind === 'ORIENTATION' ? (
+                            <Badge tone="info">Orientation</Badge>
+                          ) : (
+                            <Badge tone="neutral">General</Badge>
+                          )}
+                        </td>
+                        <td>{formatDate(deadline.dueDate)}</td>
+                        <td>
+                          {deadline.ackCount} / {selected.memberCount} learner
+                          {selected.memberCount === 1 ? '' : 's'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </DataTableCard>
+          )}
+
+          {selected && (
             <DataTableCard style={{ padding: 0 }}>
               <div
                 style={{
@@ -139,9 +200,7 @@ export function CohortsView({
                 <AddLearnerControl
                   cohortId={selected.id}
                   cohortName={selected.name}
-                  candidates={learners.filter(
-                    (l) => !members.some((m) => m.id === l.id),
-                  )}
+                  candidates={learners.filter((l) => !members.some((m) => m.id === l.id))}
                 />
               </div>
               {members.length === 0 ? (
@@ -187,6 +246,72 @@ export function CohortsView({
   );
 }
 
+/** The Deadlines half of ADM13-Cohorts — addCohortDeadline already existed in
+ * src/lib/actions/cohorts.ts but had no UI anywhere (docs/build/PHASE_6_PROGRESS.md). Same
+ * inline-control shape as AddLearnerControl below. */
+function AddDeadlineControl({ cohortId }: { cohortId: string }) {
+  const router = useRouter();
+  const [label, setLabel] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [kind, setKind] = useState<'ORIENTATION' | 'GENERAL'>('GENERAL');
+  const [pending, startTransition] = useTransition();
+
+  function handleAdd() {
+    if (!label.trim() || !dueDate) return;
+    startTransition(async () => {
+      try {
+        await addCohortDeadline(cohortId, label.trim(), new Date(dueDate), kind);
+        toast.success('Deadline added');
+        setLabel('');
+        setDueDate('');
+        setKind('GENERAL');
+        router.refresh();
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : 'Could not add deadline.');
+      }
+    });
+  }
+
+  return (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <input
+        className="ov-select"
+        type="text"
+        placeholder="Deadline label…"
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+        disabled={pending}
+        aria-label="Deadline label"
+        style={{ minWidth: 180 }}
+      />
+      <input
+        className="ov-select"
+        type="date"
+        value={dueDate}
+        onChange={(e) => setDueDate(e.target.value)}
+        disabled={pending}
+        aria-label="Deadline due date"
+      />
+      <Select
+        value={kind}
+        onValueChange={(v) => setKind(v as 'ORIENTATION' | 'GENERAL')}
+        disabled={pending}
+      >
+        <SelectTrigger aria-label="Deadline type">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="GENERAL">General</SelectItem>
+          <SelectItem value="ORIENTATION">Orientation</SelectItem>
+        </SelectContent>
+      </Select>
+      <Button size="sm" onClick={handleAdd} disabled={!label.trim() || !dueDate || pending}>
+        {pending ? 'Adding…' : '+ Add deadline'}
+      </Button>
+    </div>
+  );
+}
+
 /** ADM13-Cohorts' missing half — the empty state used to tell the admin to "add learners from
  * their profile's Enrollment tab," but nothing there could do it either (see
  * docs/plans — cohort-assignment fix). Calls the same addLearnerToCohort action as that tab. */
@@ -220,22 +345,26 @@ function AddLearnerControl({
 
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-      <select
-        className="ov-select"
+      <Select
         value={learnerId}
-        onChange={(e) => setLearnerId(e.target.value)}
+        onValueChange={(v) => setLearnerId(v)}
         disabled={pending || candidates.length === 0}
-        aria-label={`Add a learner to ${cohortName}`}
       >
-        <option value="">
-          {candidates.length === 0 ? 'No learners to add' : 'Search learners by name…'}
-        </option>
-        {candidates.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.name}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger aria-label={`Add a learner to ${cohortName}`}>
+          <SelectValue
+            placeholder={
+              candidates.length === 0 ? 'No learners to add' : 'Search learners by name…'
+            }
+          />
+        </SelectTrigger>
+        <SelectContent>
+          {candidates.map((l) => (
+            <SelectItem key={l.id} value={l.id}>
+              {l.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <Button size="sm" onClick={handleAdd} disabled={!learnerId || pending}>
         {pending ? 'Adding…' : '+ Add learner'}
       </Button>

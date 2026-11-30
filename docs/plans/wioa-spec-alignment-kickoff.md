@@ -27,7 +27,7 @@ Learner/Coordinator/Partner Staff before that merge.
   - RLS redesigned around the split (`app_can_access_case` retargeted through `WioaCourseCase` ->
     `WioaCase`; new `app_can_access_master_case`); every policy swap ordered before its column
     drop (a first-attempt migration failed exactly here — `cannot drop column ... policy ...
-    depends on it` — and was cleanly rolled back and fixed before reapplying).
+depends on it` — and was cleanly rolled back and fixed before reapplying).
   - Every consumer rewritten: `src/lib/actions/wioa.ts`, `src/lib/data/wioa.ts`,
     `src/lib/wioa/status.ts` (split into `WIOA_ELIGIBILITY_STATUS_*`/`WIOA_FUNDING_STATUS_*`, with
     back-compat aliases for UI call sites not yet redesigned), `wioa-boards.ts`, `stalledCases.ts`,
@@ -85,7 +85,7 @@ not cite this PDF as its source for the call.
 - `EtplFundingRequest`/`FundingAuthorization` (the 8 funding milestones, `requestedAmount`
   included) are `@unique` on `wioaCaseId` — 1:1 with a case, so 1:1 with a course today.
 - `CourseUnlock` — the actual mechanism that unlocks a restricted course for a learner — fires off
-  *that course's case* reaching `TUITION_APPROVED` (`advanceWioaCaseStatus`,
+  _that course's case_ reaching `TUITION_APPROVED` (`advanceWioaCaseStatus`,
   `src/lib/actions/wioa.ts`). A single master case needs a different answer to "which course does
   this funding unlock" — most likely a training-program/course selection living inside the funding
   request itself, not on the case.
@@ -93,7 +93,7 @@ not cite this PDF as its source for the call.
   `wioaCaseId` — per-course today.
 - The learner's own Funding page already depends on per-course cases: "which course are you
   seeking funding for?" shows that course's independent timeline. Verified directly this session —
-  the demo learner had a fully-approved case for Tile Installation and *no case at all* for Trim
+  the demo learner had a fully-approved case for Tile Installation and _no case at all_ for Trim
   Freshing, tracked completely independently.
 - Phase 5's own reporting work (`WioaBoardPerformance`/`WioaFundingImpact`,
   `getWioaReportingSummary`) aggregates per-case, so per-course, numbers.
@@ -103,11 +103,12 @@ not cite this PDF as its source for the call.
   `scripts/seed-demo-learners.ts` and friends).
 
 **What "fix it" actually requires** (not yet planned in detail — do this first, next session):
+
 1. Decide the replacement shape: most likely `WioaCase` becomes genuinely per-student (drop the
    required `courseId`), with a `training_program`/course selection and its own funding request
    living as a child concept the case can have one-or-more of — closer to the spec's
    `funding_requests` (plural) sitting alongside a singular case.
-2. Redesign `CourseUnlock`'s trigger: it needs to know *which* course a given funding
+2. Redesign `CourseUnlock`'s trigger: it needs to know _which_ course a given funding
    approval covers, now that the case itself doesn't carry a single `courseId`.
 3. Migration plan for live data: every existing per-course `WioaCase` needs collapsing into one
    case per student, with their course-specific funding/document/communication history
@@ -231,14 +232,71 @@ own `UserRole` enum in `schema.prisma` only has `LEARNER`/`ADMIN` — the other 
 Supabase Auth metadata, not that enum. Not drift, just a different source of truth — noted so it
 isn't mistaken for one later.)
 
+## #9 — Real-world fidelity gaps (found 2026-11-29/30, NOT spec gaps — product questions, nothing built)
+
+Found by the "NFCAP update docs" session comparing two real NFCAP outreach emails and a county
+intake PDF against the built module — not a re-check against the developer spec PDF (that's #1-8
+above). These are places where the real-world process is richer than what the app models, surfaced
+as concrete questions for Sadin rather than engineering decisions. Nothing below is scoped or
+built; this section exists so the questions live somewhere other than chat.
+
+**Q9a — Board-specific intake mechanism.** Some boards (e.g. Contra Costa, `wdbccc.com`) require a
+web-form submission instead of email; `sendWioaOutreach` only supports email today.
+
+- Option A: leave as-is — staff handle web-form boards manually outside the app, no code change.
+- Option B: add a per-board intake-method field (email vs. external web-form link) so outreach
+  tells the applicant/staff which channel to use for that board.
+
+**Q9b — No "case manager not yet assigned" state.** Real cases start from one of two conditions —
+a case manager is already assigned, or isn't yet — but the app models one continuous path.
+
+- Option A: leave implicit (current `contactId`/status fields are enough).
+- Option B: add an explicit "case manager not yet assigned" flag/status distinct from the existing
+  pipeline.
+
+**Q9c — ETPL-interest declaration isn't a tracked event.** Both real emails treat a scripted
+sentence the applicant says to their case manager ("I am interested in ETPL training...") as the
+pivotal routing moment. Nothing in `WioaCase`/`WioaStatusHistory`/`WioaCommunication` records it.
+
+- Option A: out of scope — it's a verbal/conversational moment the app can't observe directly.
+- Option B: add a tracked step (status-history entry or communication-log entry) the learner or
+  staff can mark when it happens.
+
+**Q9d — Generic board contact vs. a named case manager (confirmed NOT a spec miss).**
+`WioaCase.contactId` correctly points to a shared, board-level `WorkforceContact` per spec
+Section 13/17 — every learner routed to a board sees the same contact. In practice each learner
+also gets a specific named case manager once NFCAP is "connected" to their case. This is real-world
+fidelity, not a bug.
+
+- Option A: leave as-is — board-level contact is spec-correct and sufficient.
+- Option B: add an optional "actual assigned case manager" name/contact field staff can fill in
+  once known, purely for real-world accuracy, not spec-required.
+
+**Q9e — No way to add an ad-hoc document requirement mid-case.** The checklist is fixed per board
+at case creation (`createCaseDocumentChecklist`); both real emails end with "anything else your
+case manager asks for."
+
+- Option A: leave as-is — ad-hoc asks get handled outside the app (email/phone), not tracked.
+- Option B: let staff (Partner Staff/Coordinator) add a one-off document requirement to an
+  already-open case.
+
+**Related half-gap, not a numbered question — flagging for awareness.** The `applicationUrl`/
+`orientationUrl` buttons on the learner Funding page (just shipped, PR #43) are plain outbound
+`<a>` links — not tracked. No `WioaCommunication`/notification fires when a learner clicks
+"Apply," so staff only learn an application was submitted out of band. Worth asking Sadin the same
+yes/no once Q9a-e are answered: should a click on either link log a communication/notification
+event, or is that acceptable to leave untracked for now?
+
 ## What's actually left
 
 1. **#6** — needs a product decision (dashboard-only-with-fixes vs. real notifications/emails)
    before any code.
-2. **#6 aside, nothing else from this doc is blocking.** See `docs/build/PHASE_5_PROGRESS.md` for
+2. **#9 (added 2026-11-30)** — five real-world fidelity questions (Q9a-e) plus one related
+   half-gap, all awaiting Sadin's answers. Nothing scoped or built yet.
+3. **#6/#9 aside, nothing else from this doc is blocking.** See `docs/build/PHASE_5_PROGRESS.md` for
    Phase 5's own remaining item (Document Upload Limits — the 10-upload cap logic exists and is
    unchanged by today's rewrite, but was never exercised with 10 real uploads).
-3. **Corrected 2026-11-27:** everything in this doc (the #1 architecture split and gaps #2-5/#7)
+4. **Corrected 2026-11-27:** everything in this doc (the #1 architecture split and gaps #2-5/#7)
    merged to `stage` 2026-11-25 via PR #29 — see the Status section above. This doc previously said
    it was still uncommitted; that line was written in the same commit that merged it and was never
    updated afterward.

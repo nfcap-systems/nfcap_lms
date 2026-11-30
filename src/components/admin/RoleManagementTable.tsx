@@ -16,6 +16,13 @@ import {
   RowActionsMenu,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 
 type ActionMessage = { type: 'error' | 'success'; text: string } | null;
 type RoleFilter = 'all' | Role | 'unassigned';
@@ -98,23 +105,27 @@ function RoleRow({ user, isSelf }: { user: UserRecord; isSelf: boolean }) {
             <span style={{ fontSize: 13 }}>{ROLE_DISPLAY_LABEL.LEARNER}</span>
           ) : (
             <>
-              <select
-                className="field-select"
-                style={{ height: 34, width: 150 }}
+              <Select
                 value={role || '__unassigned__'}
-                onChange={(e) => {
-                  const v = e.target.value;
+                onValueChange={(v) => {
                   handleRoleChange(v === '__unassigned__' ? ('' as Role) : (v as Role));
                 }}
-                aria-label={`Role for ${user.name}`}
               >
-                {!user.role && <option value="__unassigned__">Unassigned</option>}
-                {ALL_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_DISPLAY_LABEL[r]}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  style={{ height: 34, width: 150 }}
+                  aria-label={`Role for ${user.name}`}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {!user.role && <SelectItem value="__unassigned__">Unassigned</SelectItem>}
+                  {ALL_ROLES.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {ROLE_DISPLAY_LABEL[r]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               {roleDirty && (
                 <button
                   type="button"
@@ -236,37 +247,45 @@ export function RoleManagementTable({
           <div className="dt-filter-group">
             <div className="dt-filter">
               <span className="lbl">Role:</span>
-              <select
+              <Select
                 value={roleFilter}
-                onChange={(e) => {
-                  setRoleFilter(e.target.value as RoleFilter);
+                onValueChange={(v) => {
+                  setRoleFilter(v as RoleFilter);
                   setPage(1);
                 }}
-                aria-label="Filter by role"
               >
-                <option value="all">All</option>
-                <option value="unassigned">Unassigned</option>
-                {ALL_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_DISPLAY_LABEL[r]}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Filter by role">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="unassigned">Unassigned</SelectItem>
+                  {ALL_ROLES.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {ROLE_DISPLAY_LABEL[r]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="dt-filter">
               <span className="lbl">Status:</span>
-              <select
+              <Select
                 value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value as StatusFilter);
+                onValueChange={(v) => {
+                  setStatusFilter(v as StatusFilter);
                   setPage(1);
                 }}
-                aria-label="Filter by status"
               >
-                <option value="all">All</option>
-                <option value="active">Active</option>
-                <option value="deactivated">Deactivated</option>
-              </select>
+                <SelectTrigger aria-label="Filter by status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="deactivated">Deactivated</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </DataTableFilters>

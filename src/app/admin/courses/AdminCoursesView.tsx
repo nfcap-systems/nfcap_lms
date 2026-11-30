@@ -19,6 +19,13 @@ import {
   RowActionsMenu,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 
 const PAGE_SIZE = 10;
 
@@ -158,33 +165,41 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
           <div className="dt-filter-group">
             <div className="dt-filter">
               <span className="lbl">Status:</span>
-              <select
+              <Select
                 value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value as StatusFilter);
+                onValueChange={(v) => {
+                  setStatusFilter(v as StatusFilter);
                   setPage(1);
                 }}
-                aria-label="Filter by status"
               >
-                <option value="all">All</option>
-                <option value="published">Published</option>
-                <option value="unpublished">Unpublished</option>
-              </select>
+                <SelectTrigger aria-label="Filter by status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="published">Published</SelectItem>
+                  <SelectItem value="unpublished">Unpublished</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="dt-filter">
               <span className="lbl">Access:</span>
-              <select
+              <Select
                 value={accessFilter}
-                onChange={(e) => {
-                  setAccessFilter(e.target.value as AccessFilter);
+                onValueChange={(v) => {
+                  setAccessFilter(v as AccessFilter);
                   setPage(1);
                 }}
-                aria-label="Filter by access"
               >
-                <option value="all">All</option>
-                <option value="open">Open</option>
-                <option value="restricted">Restricted</option>
-              </select>
+                <SelectTrigger aria-label="Filter by access">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="open">Open</SelectItem>
+                  <SelectItem value="restricted">Restricted</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <div className="viewtoggle">

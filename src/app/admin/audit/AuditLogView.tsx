@@ -5,6 +5,13 @@ import { Fragment, useMemo, useState } from 'react';
 import type { AuditLogEntry } from '@/lib/actions/audit';
 import { Badge, Pagination, StateCard } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 
 function toCsv(entries: AuditLogEntry[]): string {
   const header = [
@@ -129,37 +136,41 @@ export function AuditLogView({ entries }: { entries: AuditLogEntry[] }) {
             aria-label="Search audit log"
           />
         </div>
-        <select
-          className="field-select"
-          style={{ width: 200, height: 36 }}
+        <Select
           value={actionFilter}
-          onChange={(e) => {
-            setActionFilter(e.target.value);
+          onValueChange={(v) => {
+            setActionFilter(v);
             setPage(1);
           }}
-          aria-label="Filter by action type"
         >
-          <option value="all">Any action type</option>
-          {actionTypes.map((action) => (
-            <option key={action} value={action}>
-              {action}
-            </option>
-          ))}
-        </select>
-        <select
-          className="field-select"
-          style={{ width: 160, height: 36 }}
+          <SelectTrigger style={{ width: 200, height: 36 }} aria-label="Filter by action type">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Any action type</SelectItem>
+            {actionTypes.map((action) => (
+              <SelectItem key={action} value={action}>
+                {action}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
           value={dateRange}
-          onChange={(e) => {
-            setDateRange(e.target.value as '7d' | '30d' | 'all');
+          onValueChange={(v) => {
+            setDateRange(v as '7d' | '30d' | 'all');
             setPage(1);
           }}
-          aria-label="Filter by date range"
         >
-          <option value="7d">Last 7 days</option>
-          <option value="30d">Last 30 days</option>
-          <option value="all">All time</option>
-        </select>
+          <SelectTrigger style={{ width: 160, height: 36 }} aria-label="Filter by date range">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="7d">Last 7 days</SelectItem>
+            <SelectItem value="30d">Last 30 days</SelectItem>
+            <SelectItem value="all">All time</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="panel" style={{ padding: 0, overflowX: 'auto', overflowY: 'hidden' }}>
@@ -193,7 +204,7 @@ export function AuditLogView({ entries }: { entries: AuditLogEntry[] }) {
                     }
                   >
                     <td style={{ whiteSpace: 'nowrap', color: 'var(--ink-muted)' }}>
-                      {entry.createdAt.toLocaleString()}
+                      {entry.createdAt.toLocaleString('en-US')}
                     </td>
                     <td>
                       <Badge tone="neutral">{entry.actorRole}</Badge>{' '}

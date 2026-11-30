@@ -2,12 +2,21 @@ import type { WioaEligibilityStatus, WioaFundingStatus } from '@/generated/prism
 import type { WioaDocumentRecord } from '@/lib/data/wioa';
 
 /** The eligibility pipeline's UI phases (spec Section 7, steps 1-13) — one-time per student, on
- * the master case. Funding/enrollment are their own, separate phase set below (per course). */
+ * the master case. Funding/enrollment are their own, separate phase set below (per course).
+ *
+ * 'Eligibility Process' was one phase covering all 8 of ORIENTATION_SCHEDULED..
+ * ELIGIBILITY_UNDER_REVIEW until 2026-11-30, when its own step row (one `.elig-step` per status)
+ * rendered 8-wide and overflowed its card on a real (non-mockup-width) window — found via a
+ * screenshot, not caught by any automated check since this is a pure layout issue. Split into two
+ * 4-step phases instead of just tightening the CSS, so every phase's step row stays the same
+ * shape as Registration/Matching/Contact's already do (`WioaCaseDetailView.tsx`'s
+ * `EligibilityPhasePanel`, `.elig-step`'s `max-width:170px` cap). */
 export const WIOA_UI_PHASES = [
   'Registration',
   'Matching',
   'Contact',
   'Eligibility Process',
+  'Eligibility Review',
 ] as const;
 
 export type WioaUiPhase = (typeof WIOA_UI_PHASES)[number] | 'Closed';
@@ -55,11 +64,11 @@ export const WIOA_ELIGIBILITY_STATUS_PHASE: Record<WioaEligibilityStatus, WioaUi
   ORIENTATION_COMPLETED: 'Eligibility Process',
   CALJOBS_COMPLETED: 'Eligibility Process',
   WIOA_APPLICATION_SUBMITTED: 'Eligibility Process',
-  DOCUMENTS_PENDING: 'Eligibility Process',
-  DOCUMENTS_SUBMITTED: 'Eligibility Process',
-  INTAKE_APPOINTMENT_SCHEDULED: 'Eligibility Process',
-  ELIGIBILITY_UNDER_REVIEW: 'Eligibility Process',
-  WIOA_ELIGIBLE: 'Eligibility Process',
+  DOCUMENTS_PENDING: 'Eligibility Review',
+  DOCUMENTS_SUBMITTED: 'Eligibility Review',
+  INTAKE_APPOINTMENT_SCHEDULED: 'Eligibility Review',
+  ELIGIBILITY_UNDER_REVIEW: 'Eligibility Review',
+  WIOA_ELIGIBLE: 'Eligibility Review',
   CLOSED_INELIGIBLE: 'Closed',
 };
 
@@ -105,7 +114,7 @@ export function nextEligibilityStatusOptions(
 
 /** Proactive mirror of the one data-dependent prerequisite gate in
  * `advanceWioaEligibilityStatus` (`src/lib/actions/wioa.ts`'s `WIOA_ELIGIBLE` document-acceptance
- * check) — read from data `StatusCard` already has, so it can disable/annotate the option before
+ * check) — read from data `CurrentStatusCard` already has, so it can disable/annotate the option before
  * Save instead of only rejecting after (docs/plans/coordinator-status-gating-kickoff.md, Finding
  * 1). Returns `null` for every status with no such gate today; a future status that grows its own
  * prerequisite gets a new case here, not a dropdown-rendering rewrite. Keep in sync with the

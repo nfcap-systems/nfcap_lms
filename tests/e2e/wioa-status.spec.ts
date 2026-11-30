@@ -23,11 +23,10 @@ test.describe('WIOA eligibility status changes', () => {
     try {
       await loginAs(page, coordinator);
       await page.goto(`/coordinator/${masterCase.id}`);
-      // The status-change control (StatusCard, WioaCaseDetailView.tsx) now sits directly under
-      // the eligibility step path on the default view, collapsed behind an "Advance" button
-      // (DEMO-1/Ticket B) rather than living under a "Status history" tab.
-      await page.getByRole('button', { name: 'Advance' }).click();
-
+      // The status-change control (CurrentStatusCard, WioaCaseDetailView.tsx) now sits always
+      // expanded under the current phase's step row (the "You are here" card, matching
+      // temp_ss/mockups/WIOA-PIPELINE-I-unified-step-component.html) rather than collapsed behind
+      // an "Advance" button or living under a "Status history" tab.
       await page
         .getByLabel('New status')
         .selectOption({ label: WIOA_ELIGIBILITY_STATUS_LABEL.WORKFORCE_BOARD_MATCHED });
@@ -35,7 +34,8 @@ test.describe('WIOA eligibility status changes', () => {
 
       await expect
         .poll(
-          async () => (await prisma.wioaCase.findUniqueOrThrow({ where: { id: masterCase.id } })).status,
+          async () =>
+            (await prisma.wioaCase.findUniqueOrThrow({ where: { id: masterCase.id } })).status,
         )
         .toBe('WORKFORCE_BOARD_MATCHED');
 
@@ -65,7 +65,6 @@ test.describe('WIOA eligibility status changes', () => {
     try {
       await loginAs(page, coordinator);
       await page.goto(`/coordinator/${masterCase.id}`);
-      await page.getByRole('button', { name: 'Advance' }).click();
 
       // ce5745b added a client-side preemptive block (getEligibilityBlockReason, StatusCard):
       // the WIOA Eligible <option> itself is rendered `disabled` with the block reason appended
@@ -83,7 +82,8 @@ test.describe('WIOA eligibility status changes', () => {
 
       await expect
         .poll(
-          async () => (await prisma.wioaCase.findUniqueOrThrow({ where: { id: masterCase.id } })).status,
+          async () =>
+            (await prisma.wioaCase.findUniqueOrThrow({ where: { id: masterCase.id } })).status,
         )
         .toBe('ELIGIBILITY_UNDER_REVIEW');
     } finally {

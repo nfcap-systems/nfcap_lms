@@ -7,6 +7,7 @@ import { resetDatabase } from './db-reset';
 vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),
   revalidateTag: vi.fn(),
+  updateTag: vi.fn(),
 }));
 
 // Server actions gate on getAuthUser()/getRole() (src/lib/actions/guard.ts) which otherwise read

@@ -14,7 +14,10 @@ export default async function LearnerProfilePage() {
   const email = user?.email ?? 'you@example.com';
   // proxy.ts guarantees a session on this route, so `created_at` is always present in practice —
   // the fallback only covers the type-level possibility of a missing user.
-  const memberSince = new Date(user?.created_at ?? 0).toLocaleDateString(undefined, {
+  // Fixed locale, not `undefined` — a server/client locale mismatch here is a hydration-mismatch
+  // bug (confirmed 2026-11-30 on /learner/funding, CLAUDE.local.md #11/#10). Matches the 'en-US'
+  // convention used elsewhere (HomeView.tsx, LearnerProfileView.tsx).
+  const memberSince = new Date(user?.created_at ?? 0).toLocaleDateString('en-US', {
     month: 'long',
     year: 'numeric',
   });
