@@ -26,10 +26,13 @@ test.describe('WIOA eligibility status changes', () => {
       // The status-change control (CurrentStatusCard, WioaCaseDetailView.tsx) now sits always
       // expanded under the current phase's step row (the "You are here" card, matching
       // temp_ss/mockups/WIOA-PIPELINE-I-unified-step-component.html) rather than collapsed behind
-      // an "Advance" button or living under a "Status history" tab.
+      // an "Advance" button or living under a "Status history" tab. The dropdown itself is the
+      // Radix-based admin-ui Select (a <button role="combobox">, not a native <select>), so it's
+      // opened and its option clicked rather than driven with Playwright's selectOption().
+      await page.getByLabel('New status').click();
       await page
-        .getByLabel('New status')
-        .selectOption({ label: WIOA_ELIGIBILITY_STATUS_LABEL.WORKFORCE_BOARD_MATCHED });
+        .getByRole('option', { name: WIOA_ELIGIBILITY_STATUS_LABEL.WORKFORCE_BOARD_MATCHED })
+        .click();
       await page.getByRole('button', { name: 'Save status' }).click();
 
       await expect
@@ -67,15 +70,16 @@ test.describe('WIOA eligibility status changes', () => {
       await page.goto(`/coordinator/${masterCase.id}`);
 
       // ce5745b added a client-side preemptive block (getEligibilityBlockReason, StatusCard):
-      // the WIOA Eligible <option> itself is rendered `disabled` with the block reason appended
-      // to its label, so a real user (and Playwright's selectOption, which waits for the target
-      // option to become actionable/non-disabled and would hang here until the test timeout)
-      // can never select it in the first place — there's no save round-trip to the server to
-      // fail anymore. Assert the option is disabled and carries the reason instead of trying to
-      // select it.
-      const eligibleOption = page
-        .getByLabel('New status')
-        .locator('option', { hasText: WIOA_ELIGIBILITY_STATUS_LABEL.WIOA_ELIGIBLE });
+      // the WIOA Eligible option itself is rendered `disabled` with the block reason appended to
+      // its label, so a real user can never select it in the first place — there's no save
+      // round-trip to the server to fail anymore. Assert the option is disabled and carries the
+      // reason instead of trying to select it. The dropdown is the Radix-based admin-ui Select
+      // (a <button role="combobox">, options rendered as role="option" in a portal, not a native
+      // <select>/<option>), so it has to be opened first.
+      await page.getByLabel('New status').click();
+      const eligibleOption = page.getByRole('option', {
+        name: WIOA_ELIGIBILITY_STATUS_LABEL.WIOA_ELIGIBLE,
+      });
       await expect(eligibleOption).toHaveCount(1);
       await expect(eligibleOption).toBeDisabled();
       await expect(eligibleOption).toHaveText(/still needs to be accepted/i);
