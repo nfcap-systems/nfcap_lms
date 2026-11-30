@@ -9,6 +9,8 @@ export type MatchedOffice = {
     email: string;
     website: string | null;
     address: string;
+    orientationUrl: string | null;
+    applicationUrl: string | null;
   };
   ajcc: {
     id: string;
@@ -90,6 +92,8 @@ export async function matchWorkforceOffice(
       email: jurisdiction.workforceBoard.email,
       website: jurisdiction.workforceBoard.website,
       address: jurisdiction.workforceBoard.address,
+      orientationUrl: jurisdiction.workforceBoard.orientationUrl,
+      applicationUrl: jurisdiction.workforceBoard.applicationUrl,
     },
     ajcc: jurisdiction.ajccCenter
       ? {

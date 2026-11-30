@@ -67,20 +67,19 @@ test.describe('WIOA eligibility status changes', () => {
       await page.goto(`/coordinator/${masterCase.id}`);
       await page.getByRole('button', { name: 'Advance' }).click();
 
-      await expect(
-        page
-          .getByLabel('New status')
-          .locator('option', { hasText: WIOA_ELIGIBILITY_STATUS_LABEL.WIOA_ELIGIBLE }),
-      ).toHaveCount(1);
-      await page
+      // ce5745b added a client-side preemptive block (getEligibilityBlockReason, StatusCard):
+      // the WIOA Eligible <option> itself is rendered `disabled` with the block reason appended
+      // to its label, so a real user (and Playwright's selectOption, which waits for the target
+      // option to become actionable/non-disabled and would hang here until the test timeout)
+      // can never select it in the first place — there's no save round-trip to the server to
+      // fail anymore. Assert the option is disabled and carries the reason instead of trying to
+      // select it.
+      const eligibleOption = page
         .getByLabel('New status')
-        .selectOption({ label: WIOA_ELIGIBILITY_STATUS_LABEL.WIOA_ELIGIBLE });
-      await page.getByRole('button', { name: 'Save status' }).click();
-
-      // Don't assert the exact server error text — Next.js may redact a thrown Server Action
-      // error's message in a production build, so the UI text isn't a reliable signal here. The
-      // invariant that actually matters is the DB write being blocked.
-      await expect(page.locator('p.field-error')).toBeVisible();
+        .locator('option', { hasText: WIOA_ELIGIBILITY_STATUS_LABEL.WIOA_ELIGIBLE });
+      await expect(eligibleOption).toHaveCount(1);
+      await expect(eligibleOption).toBeDisabled();
+      await expect(eligibleOption).toHaveText(/still needs to be accepted/i);
 
       await expect
         .poll(

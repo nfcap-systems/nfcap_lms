@@ -156,6 +156,26 @@ describe('advanceWioaFundingStatus', () => {
       masterCaseId: masterCase.id,
       status: 'TRAINING_AUTHORIZATION_PENDING',
     });
+    // getFundingStatusBlockReason (src/lib/wioa/status.ts) hard-gates TUITION_APPROVED on these
+    // 5 fields as of ce5745b — without them advanceWioaFundingStatus refuses the transition.
+    await prisma.etplFundingRequest.create({
+      data: {
+        wioaCaseId: courseCase.id,
+        trainingProgram: 'Flooring Installation',
+        etplProviderConfirmed: true,
+        submittedAt: new Date(),
+        caseManagerNotifiedAt: new Date(),
+        fundingReviewStatus: 'Approved',
+        requestedAmount: 5000,
+        authorization: {
+          create: {
+            itaIssuedAt: new Date(),
+            approvedAmount: 5000,
+            approvalDate: new Date(),
+          },
+        },
+      },
+    });
     return { course, board, learnerId, masterCase, courseCase };
   }
 
