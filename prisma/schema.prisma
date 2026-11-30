@@ -946,12 +946,22 @@ model CohortMembership {
   @@index([learnerId])
 }
 
+/// Distinguishes the one orientation deadline (its own highlighted action card on the learner's
+/// Home) from every other cohort deadline (grouped into "Upcoming Deadlines"). Defaults to
+/// GENERAL so existing rows (and any deadline an admin doesn't explicitly mark otherwise) behave
+/// exactly as before.
+enum CohortDeadlineKind {
+  ORIENTATION
+  GENERAL
+}
+
 model CohortDeadline {
-  id       String   @id @default(cuid())
+  id       String             @id @default(cuid())
   cohortId String
-  cohort   Cohort   @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  cohort   Cohort             @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   label    String
   dueDate  DateTime
+  kind     CohortDeadlineKind @default(GENERAL)
 
   @@index([cohortId, dueDate])
 }
@@ -1048,6 +1058,7 @@ model Message {
 enum ReadReceiptSubjectType {
   ANNOUNCEMENT
   MESSAGE_THREAD
+  COHORT_DEADLINE
 }
 
 /// Shared read-state pattern for the two broadcast/shared models above (design doc decision #1).

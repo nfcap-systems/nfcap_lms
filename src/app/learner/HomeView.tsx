@@ -18,6 +18,8 @@ import type { CourseProgress } from '@/lib/data/progress';
 import type { Credential } from '@/lib/data/credentials';
 import type { WioaCaseRecord } from '@/lib/data/wioa';
 import type { Announcement } from '@/lib/data/announcements';
+import type { CohortDeadlineForLearner } from '@/lib/data/cohorts';
+import { acknowledgeCohortDeadline } from '@/lib/actions/cohorts';
 import { WIOA_STATUS_LABEL } from '@/lib/wioa/status';
 
 // Only 3 real trade photos exist for this retrofit (pulled from the design canvas); cycle
@@ -35,6 +37,16 @@ function timeOfDayGreeting(): string {
   return 'Good evening';
 }
 
+// Pinned to 'en-US' — see admin/cohorts/CohortsView.tsx's formatDate: the environment's default
+// locale can differ between server and browser, causing a real SSR/hydration mismatch.
+function formatCohortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
 export function HomeView({
   allCourses,
   pathway,
@@ -43,6 +55,7 @@ export function HomeView({
   credentials,
   wioaCases,
   announcements,
+  cohortDeadlines,
   firstName,
   pursuingWioaNotStarted,
   pursuingWioaEligibleFundingAvailable,
@@ -54,6 +67,7 @@ export function HomeView({
   credentials: Credential[];
   wioaCases: WioaCaseRecord[];
   announcements: Announcement[];
+  cohortDeadlines: CohortDeadlineForLearner[];
   firstName: string;
   /** Learner opted into WIOA at signup (`fundingSource: 'WIOA_PENDING'`) but `sendWioaOutreach`
    * has never run for them — the hero banner below exists because that state was previously only
@@ -69,6 +83,22 @@ export function HomeView({
   const [lockedCourse, setLockedCourse] = useState<AdminCourse | null>(null);
   const [downloadingCertId, setDownloadingCertId] = useState<string | null>(null);
   const [, startDownload] = useTransition();
+  const [ackPendingId, setAckPendingId] = useState<string | null>(null);
+  const [, startAck] = useTransition();
+
+  function acknowledgeDeadline(deadlineId: string) {
+    setAckPendingId(deadlineId);
+    startAck(async () => {
+      try {
+        await acknowledgeCohortDeadline(deadlineId);
+        router.refresh();
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : 'Could not acknowledge this deadline.');
+      } finally {
+        setAckPendingId(null);
+      }
+    });
+  }
 
   function downloadCertificatePdf(rawId: string) {
     setDownloadingCertId(rawId);
@@ -649,6 +679,215 @@ export function HomeView({
               </div>
             </div>
           )}
+
+          {cohortDeadlines.length > 0 &&
+            (() => {
+              const cohortName = cohortDeadlines[0].cohortName;
+              const cohortStartDate = cohortDeadlines[0].cohortStartDate;
+              const cohortEndDate = cohortDeadlines[0].cohortEndDate;
+              // The one still-pending orientation deadline gets its own action card; everything
+              // else (including an already-acknowledged orientation) falls into the plain list
+              // below — there's nothing left to act on for it.
+              const pendingOrientation = cohortDeadlines.find(
+                (d) => d.kind === 'ORIENTATION' && !d.acknowledged,
+              );
+              const otherDeadlines = cohortDeadlines.filter((d) => d.id !== pendingOrientation?.id);
+
+              return (
+                <div className="lrn-side-panel">
+                  <div className="lrn-side-title">
+                    <h3>Your Cohort</h3>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        background: 'var(--status-complete-bg)',
+                        color: 'var(--status-complete)',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: '50%',
+                          background: 'var(--status-complete)',
+                        }}
+                      />
+                      Assigned
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      background: 'var(--surface-muted, #f9fafb)',
+                      borderRadius: 10,
+                      padding: '12px 14px',
+                    }}
+                  >
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--ink)' }}>
+                      {cohortName}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 6 }}>
+                      Starts {formatCohortDate(cohortStartDate)}
+                      {cohortEndDate ? ` · Ends ${formatCohortDate(cohortEndDate)}` : ''}
+                    </div>
+                    {pendingOrientation && (
+                      <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 4 }}>
+                        Orientation deadline: {formatCohortDate(pendingOrientation.dueDate)}
+                      </div>
+                    )}
+                  </div>
+
+                  {pendingOrientation && (
+                    <div
+                      style={{
+                        background: '#fffbeb',
+                        border: '1px solid #fde68a',
+                        borderRadius: 10,
+                        padding: '12px 14px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                        <div
+                          style={{
+                            width: 24,
+                            height: 24,
+                            borderRadius: '50%',
+                            background: '#b45309',
+                            color: '#fff',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Icon name="alert-circle" className="h-3.5 w-3.5" />
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>
+                            Complete your orientation
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12.5,
+                              color: 'var(--ink-muted)',
+                              marginTop: 3,
+                              lineHeight: 1.45,
+                            }}
+                          >
+                            Review and acknowledge the cohort orientation information.
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontSize: 12,
+                          color: 'var(--ink-muted)',
+                          margin: '10px 0 10px',
+                        }}
+                      >
+                        <Icon name="clock" className="h-3.5 w-3.5" />
+                        Due {formatCohortDate(pendingOrientation.dueDate)}
+                      </div>
+                      <button
+                        type="button"
+                        className="continue-btn"
+                        style={{ width: '100%', justifyContent: 'center' }}
+                        disabled={ackPendingId === pendingOrientation.id}
+                        onClick={() => acknowledgeDeadline(pendingOrientation.id)}
+                      >
+                        {ackPendingId === pendingOrientation.id ? 'Acknowledging…' : 'Acknowledge'}
+                      </button>
+                    </div>
+                  )}
+
+                  {otherDeadlines.length > 0 && (
+                    <div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          marginBottom: 8,
+                        }}
+                      >
+                        <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>
+                          Upcoming Deadlines
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {otherDeadlines.map((deadline) => (
+                          <div
+                            key={deadline.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              paddingTop: 8,
+                              borderTop: '1px solid var(--border, #e5e7eb)',
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                                color: 'var(--ink)',
+                                minWidth: 0,
+                              }}
+                            >
+                              {deadline.label}
+                            </span>
+                            {deadline.acknowledged ? (
+                              <span
+                                style={{
+                                  fontSize: 12,
+                                  color: 'var(--status-complete)',
+                                  fontWeight: 600,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                Acknowledged
+                              </span>
+                            ) : (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                                  {formatCohortDate(deadline.dueDate)}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="continue-btn"
+                                  style={{ padding: '4px 10px', fontSize: 12 }}
+                                  disabled={ackPendingId === deadline.id}
+                                  onClick={() => acknowledgeDeadline(deadline.id)}
+                                >
+                                  {ackPendingId === deadline.id ? '…' : 'Acknowledge'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
           {/* "Your mentor" stays "Not yet assigned" with no action — there is no mentor-assignment
               model anywhere in prisma/schema.prisma yet (docs/build/LRN01_HOME_DRIFT.md point 1).
