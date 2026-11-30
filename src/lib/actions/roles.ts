@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import { createAdminClient, listAllUsers } from '@/lib/supabase/admin';
 import { isRole, type Role } from '@/lib/roles';
 import { requireAdmin } from './guard';
@@ -69,6 +69,10 @@ export async function updateUserRole(userId: string, role: string): Promise<Upda
     metadata: { previousRole, newRole: role, unassignedCaseCount },
   });
 
+  // src/lib/data/learners.ts's listAllAuthUsers() caches the full user list for up to 30s
+  // (cacheTag('auth-users')) — a role change is exactly the kind of read-your-own-writes edit an
+  // admin expects to see immediately on this same screen, not after a TTL-bound wait.
+  updateTag('auth-users');
   revalidatePath('/admin/roles');
   return { success: true };
 }

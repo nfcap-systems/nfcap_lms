@@ -48,7 +48,8 @@ export type IconName =
   | 'sparkles'
   | 'message-circle'
   | 'more-horizontal'
-  | 'more-vertical';
+  | 'more-vertical'
+  | 'external-link';
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -143,6 +144,13 @@ const paths: Record<IconName, React.ReactNode> = {
   'chevron-right': (
     <>
       <path d="m9 5 7 7-7 7" />
+    </>
+  ),
+  'external-link': (
+    <>
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
     </>
   ),
   check: (

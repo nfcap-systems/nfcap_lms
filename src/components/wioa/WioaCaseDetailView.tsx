@@ -5,8 +5,18 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { showActionError } from '@/lib/toast';
-import { Badge, Button, Field, Input, Select, Textarea } from '@/components/ui';
+import { Badge, Button, Field, Input, Textarea } from '@/components/ui';
 import { Icon } from '@/components/icons';
+// All of this file's dropdowns are migrated off the bare-native @/components/ui Select (no
+// styling beyond a CSS class — the browser's own oversized native listbox) onto the Radix-based
+// component already used by the rest of the app (@/components/admin-ui, e.g. CohortsView.tsx).
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import {
   setWioaDocumentStatus,
   advanceWioaEligibilityStatus,
@@ -31,7 +41,9 @@ import type {
 } from '@/generated/prisma/enums';
 import {
   WIOA_STATUS_LABEL,
+  WIOA_STATUS_NEXT_STEP,
   WIOA_UI_PHASES,
+  WIOA_ELIGIBILITY_STATUS_ORDER,
   WIOA_ELIGIBILITY_STATUS_PHASE,
   nextStatusOptions,
   WIOA_FUNDING_STATUS_ORDER,
@@ -157,7 +169,11 @@ export function WioaCaseDetailView({
               {!wioaCase.fundingRequests || wioaCase.fundingRequests.length === 0 ? (
                 <>
                   <EmptyFundingCard wioaCase={wioaCase} />
-                  <DocumentsInlineCard wioaCase={wioaCase} startTransition={startTransition} />
+                  <DocumentsInlineCard
+                    wioaCase={wioaCase}
+                    startTransition={startTransition}
+                    onOpenDocuments={() => setView('documents')}
+                  />
                 </>
               ) : (
                 wioaCase.fundingRequests.map((fr) => <FundingSection key={fr.id} courseCase={fr} />)
@@ -244,46 +260,159 @@ function CaseHeader({ wioaCase }: { wioaCase: WioaCaseDetail }) {
   );
 }
 
-/** Eligibility as a step path across its 4 phases (DEMO-1 item 1) — a sibling of each funding
- * path below it (DEMO-2), using the existing WIOA_UI_PHASES/WIOA_ELIGIBILITY_STATUS_PHASE map
- * rather than a new one. A terminal state replaces the path rather than rendering as a step in it
- * (same rule as the funding paths, QC finding Q-2). */
+/** Eligibility as a click-through tab strip across its 5 phases (DEMO-1 item 1) — a sibling of
+ * each funding path below it (DEMO-2), using the existing WIOA_UI_PHASES/
+ * WIOA_ELIGIBILITY_STATUS_PHASE map rather than a new one. Matches
+ * temp_ss/mockups/WIOA-PIPELINE-I-unified-step-component.html: a done phase is clickable and opens
+ * a read-only "readback" panel of its own step(s), the current phase's tab opens the live
+ * step row + advance control (EligibilityPhasePanel/CurrentStatusCard below). A terminal case
+ * status replaces the whole strip rather than rendering as a step in it (same rule as the funding
+ * paths, QC finding Q-2). Entirely driven by WIOA_UI_PHASES's length — "Eligibility Process" split
+ * into it plus "Eligibility Review" (2026-11-30, its 8-step row was overflowing its card on a real
+ * window width) without touching any of the logic here. */
 function EligibilitySection({ wioaCase }: { wioaCase: WioaCaseDetail }) {
   const isClosed = wioaCase.status === 'CLOSED_INELIGIBLE';
-  const isEligible = wioaCase.status === 'WIOA_ELIGIBLE';
-  const phase = WIOA_ELIGIBILITY_STATUS_PHASE[wioaCase.status];
-  const phaseIndex = WIOA_UI_PHASES.indexOf(phase as (typeof WIOA_UI_PHASES)[number]);
+  const currentPhase = WIOA_ELIGIBILITY_STATUS_PHASE[wioaCase.status];
+  const currentPhaseIndex = WIOA_UI_PHASES.indexOf(currentPhase as (typeof WIOA_UI_PHASES)[number]);
+  const [selectedPhase, setSelectedPhase] = useState<(typeof WIOA_UI_PHASES)[number]>(
+    currentPhaseIndex >= 0 ? (currentPhase as (typeof WIOA_UI_PHASES)[number]) : WIOA_UI_PHASES[0],
+  );
+  // Snap back to wherever the case actually stands once its phase changes (e.g. right after
+  // advancing across a phase boundary) — otherwise a stale readback selection from before the
+  // advance would keep showing a past phase as if the user were still reviewing it on purpose.
+  // Adjusting state during render (React's own pattern for this, not an effect) rather than
+  // setState-in-an-effect, which would cascade an extra render.
+  const [trackedPhase, setTrackedPhase] = useState(currentPhase);
+  if (currentPhase !== trackedPhase) {
+    setTrackedPhase(currentPhase);
+    if (currentPhaseIndex >= 0) setSelectedPhase(currentPhase as (typeof WIOA_UI_PHASES)[number]);
+  }
 
   return (
-    <div>
-      <div className="sect-h">Eligibility — one per learner</div>
+    // min-w-0: this is a flex item of the page's outer flex-col container, and flex items default
+    // to min-width:auto (content-based), not 0 — without this override, the step row's own
+    // unbreakable-until-ellipsis label text forced this whole section wider than the page instead
+    // of the labels actually truncating, which is what overflowed the card border in practice
+    // (found 2026-11-30, screenshot). The inner .elig-step/.elig-step-label min-width:0 rules only
+    // stop that overflow once this ancestor also stops insisting on its content's full width.
+    <div className="min-w-0">
+      <div className="sect-h">
+        Eligibility — one per learner{!isClosed && ', click a completed phase to review it'}
+      </div>
       {isClosed ? (
         <div className="path-terminal">
           <span>✕</span>
           <span>{WIOA_STATUS_LABEL.CLOSED_INELIGIBLE}</span>
         </div>
       ) : (
-        <div className="pathwrap">
-          <div className="path">
-            {WIOA_UI_PHASES.map((p, i) => (
-              <div
-                key={p}
-                className={`path-step${i < phaseIndex ? ' done' : i === phaseIndex ? ' now' : ''}`}
-              >
-                {p}
-              </div>
-            ))}
+        <>
+          <div className="elig-tabs">
+            {WIOA_UI_PHASES.map((p, i) => {
+              const reached = i <= currentPhaseIndex;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  disabled={!reached}
+                  className={[
+                    'elig-tab',
+                    i < currentPhaseIndex ? 'done' : i === currentPhaseIndex ? 'is-now' : '',
+                    p === selectedPhase ? 'selected' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  onClick={() => reached && setSelectedPhase(p)}
+                >
+                  <span className="elig-tab-label">{p}</span>
+                  {i === currentPhaseIndex && <span className="elig-cap">You are here</span>}
+                </button>
+              );
+            })}
           </div>
-        </div>
-      )}
 
-      {isEligible && (
-        <p className="path-current" style={{ marginTop: 8 }}>
-          <b>WIOA Eligible.</b> No advance control here anymore — everything below is per-course.
+          <EligibilityPhasePanel
+            wioaCase={wioaCase}
+            phase={selectedPhase}
+            isCurrentPhase={selectedPhase === currentPhase}
+            onReturnToCurrent={() =>
+              currentPhaseIndex >= 0 &&
+              setSelectedPhase(currentPhase as (typeof WIOA_UI_PHASES)[number])
+            }
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** One pane of the tab strip above — the same step component either way: a past phase's steps
+ * all render done (read-only, "doesn't move the case"), the current phase's steps split into
+ * done/now/not-reached and dock the live advance control (CurrentStatusCard) right under them.
+ * One shared `.elig-step` component for every phase instead of a different shape per tab
+ * (temp_ss/mockups/WIOA-PIPELINE-I-unified-step-component.html's whole point). */
+function EligibilityPhasePanel({
+  wioaCase,
+  phase,
+  isCurrentPhase,
+  onReturnToCurrent,
+}: {
+  wioaCase: WioaCaseDetail;
+  phase: (typeof WIOA_UI_PHASES)[number];
+  isCurrentPhase: boolean;
+  onReturnToCurrent: () => void;
+}) {
+  // WIOA_ELIGIBLE is terminal — it replaces the path rather than rendering as a step in it (same
+  // rule as CLOSED_INELIGIBLE and the funding paths, QC finding Q-2), so it's never one of
+  // "Eligibility Review"'s displayed steps (it's the last status WIOA_ELIGIBILITY_STATUS_PHASE
+  // maps to that phase — see status.ts).
+  const statuses = WIOA_ELIGIBILITY_STATUS_ORDER.filter(
+    (s) => WIOA_ELIGIBILITY_STATUS_PHASE[s] === phase && s !== 'WIOA_ELIGIBLE',
+  );
+  const liveIndex = statuses.indexOf(wioaCase.status);
+  const isEligible = wioaCase.status === 'WIOA_ELIGIBLE';
+  // Past this phase entirely (a readback tab), or this phase's own work is done because the case
+  // moved on to WIOA Eligible — either way every one of its steps renders done. Only
+  // "Eligibility Review" (the phase WIOA_ELIGIBLE itself maps to) needs the isEligible check;
+  // every earlier phase is already necessarily complete once the case reaches WIOA_ELIGIBLE.
+  const phaseComplete = !isCurrentPhase || (phase === 'Eligibility Review' && isEligible);
+
+  return (
+    <div className={isCurrentPhase ? 'elig-panel is-active' : 'elig-panel'}>
+      <div className="elig-steprow">
+        {statuses.map((s, i) => {
+          const history = wioaCase.statusHistory.find((h) => h.status === s);
+          const done = phaseComplete || i < liveIndex;
+          const now = !phaseComplete && i === liveIndex;
+          return (
+            <div key={s} className={`elig-step${done ? ' done' : ''}${now ? ' now' : ''}`}>
+              <div className="elig-step-circle">{done ? '✓' : i + 1}</div>
+              <div className="elig-step-text">
+                <div className="elig-step-label">{WIOA_STATUS_LABEL[s]}</div>
+                <div className="elig-step-sub">
+                  {history ? formatDate(history.changedAt) : now ? 'In progress' : 'Not reached'}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {isCurrentPhase ? (
+        isEligible ? (
+          <p className="path-current" style={{ marginTop: 8 }}>
+            <b>WIOA Eligible.</b> No advance control here anymore — everything below is per-course.
+          </p>
+        ) : (
+          <CurrentStatusCard wioaCase={wioaCase} />
+        )
+      ) : (
+        <p className="elig-readback-note">
+          Reviewing a past phase — this doesn&apos;t move the case.{' '}
+          <button type="button" className="elig-link" onClick={onReturnToCurrent}>
+            Return to where it actually stands →
+          </button>
         </p>
       )}
-
-      {!isClosed && !isEligible && <StatusCard wioaCase={wioaCase} />}
     </div>
   );
 }
@@ -509,11 +638,7 @@ function AddAdHocDocumentRequirement({
           onClick={() => {
             setError('');
             startTransition(async () => {
-              const result = await addAdHocWioaDocumentRequirement(
-                wioaCase.id,
-                name,
-                description,
-              );
+              const result = await addAdHocWioaDocumentRequirement(wioaCase.id, name, description);
               if (!result.ok) {
                 setError(result.error);
                 return;
@@ -824,9 +949,12 @@ function AssignmentControl({
 
   function assign(partnerStaffId: string) {
     startTransition(async () => {
-      const result = await assignWioaCasePartnerStaff(wioaCase.id, partnerStaffId || null);
+      const result = await assignWioaCasePartnerStaff(
+        wioaCase.id,
+        partnerStaffId === 'unassigned' ? null : partnerStaffId,
+      );
       if (result.ok) {
-        toast.success(partnerStaffId ? 'Case assigned' : 'Case unassigned');
+        toast.success(partnerStaffId === 'unassigned' ? 'Case unassigned' : 'Case assigned');
         router.refresh();
       } else {
         showActionError(result.error);
@@ -836,17 +964,21 @@ function AssignmentControl({
 
   return (
     <Select
-      id="assignedPartnerStaff"
-      value={wioaCase.assignedPartnerStaffId ?? ''}
+      value={wioaCase.assignedPartnerStaffId ?? 'unassigned'}
       disabled={pending}
-      onChange={(e) => assign(e.target.value)}
+      onValueChange={(v) => assign(v)}
     >
-      <option value="">Unassigned</option>
-      {partnerStaffRoster.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-        </option>
-      ))}
+      <SelectTrigger id="assignedPartnerStaff" className="w-full">
+        <SelectValue placeholder="Unassigned" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="unassigned">Unassigned</SelectItem>
+        {partnerStaffRoster.map((p) => (
+          <SelectItem key={p.id} value={p.id}>
+            {p.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
     </Select>
   );
 }
@@ -869,7 +1001,9 @@ function toDateInput(value: Date | string | null | undefined): string {
  * `FundingPipelineCard` and the per-row editors on `FundingDetailsSection` rather than
  * re-implemented per field. */
 function handleEnterToSubmit(
-  e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
+  // HTMLButtonElement included for Radix's SelectTrigger, which renders a <button> under the
+  // hood now that this file's dropdowns are off the native <select>.
+  e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement>,
   submit: () => void,
   disabled: boolean,
 ) {
@@ -971,20 +1105,28 @@ function EmptyFundingCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
  * (non-dashed) .rpanel-style card, not inside the locked ghost card. Replaces the right rail's
  * "Documents" panel while there's no funding request yet (RightRail's `hideDocumentsPanel`) so
  * the same count/review action doesn't appear twice on one screen
- * (temp_ss/mockups/crd-course-funding-empty-state-options.html, Option A). */
+ * (temp_ss/mockups/crd-course-funding-empty-state-options.html, Option A).
+ *
+ * Found 2026-11-30: this used to be a read-only list with no way into the full `DocumentsView`,
+ * so `AddAdHocDocumentRequirement` (Q9e) was unreachable for any case still before its first
+ * funding request — which is most of a case's life, since that's everything through Eligibility
+ * Process. `onOpenDocuments` mirrors `RightRail`'s "Review documents" button so the same entry
+ * point exists regardless of funding-request state, and this card no longer bails out at zero
+ * documents — staff need to be able to add the first ad-hoc requirement too, not just review
+ * ones the board's standard checklist already created. */
 function DocumentsInlineCard({
   wioaCase,
   startTransition,
+  onOpenDocuments,
 }: {
   wioaCase: WioaCaseDetail;
   startTransition: ReturnType<typeof useTransition>[1];
+  onOpenDocuments: () => void;
 }) {
   const docsAccepted = wioaCase.documents.filter((d) => d.status === 'ACCEPTED').length;
   const docsAwaiting = wioaCase.documents.filter(
     (d) => d.status === 'UPLOADED' || d.status === 'UNDER_REVIEW',
   ).length;
-
-  if (wioaCase.documents.length === 0) return null;
 
   return (
     <div id="funding-documents" className="rpanel" style={{ marginTop: 14 }}>
@@ -994,13 +1136,22 @@ function DocumentsInlineCard({
         </span>
       </div>
       <div className="rpanel-b">
-        {docsAccepted} accepted{docsAwaiting > 0 ? `, ${docsAwaiting} awaiting review` : ''}.
-        <div className="doc-panel">
-          <div className="flex flex-col gap-2">
-            {wioaCase.documents.map((doc) => (
-              <DocumentReviewRow key={doc.id} doc={doc} startTransition={startTransition} />
-            ))}
+        {wioaCase.documents.length === 0
+          ? 'No documents required for this case.'
+          : `${docsAccepted} accepted${docsAwaiting > 0 ? `, ${docsAwaiting} awaiting review` : ''}.`}
+        {wioaCase.documents.length > 0 && (
+          <div className="doc-panel">
+            <div className="flex flex-col gap-2">
+              {wioaCase.documents.map((doc) => (
+                <DocumentReviewRow key={doc.id} doc={doc} startTransition={startTransition} />
+              ))}
+            </div>
           </div>
+        )}
+        <div style={{ marginTop: 9 }}>
+          <Button size="sm" variant="outline" onClick={onOpenDocuments}>
+            Review documents
+          </Button>
         </div>
       </div>
     </div>
@@ -1329,18 +1480,25 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
             display={(v) => v}
           >
             <Field label="Funding review status" htmlFor={`pcFundingReviewStatus-${courseCase.id}`}>
-              <Select
-                id={`pcFundingReviewStatus-${courseCase.id}`}
-                value={fundingReviewStatus}
-                onChange={(e) => setFundingReviewStatus(e.target.value)}
-                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
-              >
-                <option value="">Select status</option>
-                {approvalStatusSelectOptions(fundingReviewStatus).map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
+              {/* Radix intercepts Enter to pick the highlighted item while the listbox is open, so
+                  the shared Enter-to-submit behavior only applies once the trigger itself is
+                  focused and the popover is closed; no clean way to also submit mid-selection. */}
+              <Select value={fundingReviewStatus} onValueChange={setFundingReviewStatus}>
+                <SelectTrigger
+                  id={`pcFundingReviewStatus-${courseCase.id}`}
+                  className="w-full"
+                  disabled={!!blockReason || pending}
+                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+                >
+                  <SelectValue placeholder="Select status" />
+                </SelectTrigger>
+                <SelectContent>
+                  {approvalStatusSelectOptions(fundingReviewStatus).map((opt) => (
+                    <SelectItem key={opt} value={opt}>
+                      {opt}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </Field>
           </GatedField>
@@ -1414,18 +1572,23 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
             </Field>
           </GatedField>
           <Field label="Authorization status (optional)" htmlFor={`pcAuthStatus-${courseCase.id}`}>
-            <Select
-              id={`pcAuthStatus-${courseCase.id}`}
-              value={authorizationStatus}
-              onChange={(e) => setAuthorizationStatus(e.target.value)}
-              onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
-            >
-              <option value="">Select status</option>
-              {approvalStatusSelectOptions(authorizationStatus).map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
+            {/* See fundingReviewStatus above re: Enter-to-submit being on the trigger only. */}
+            <Select value={authorizationStatus} onValueChange={setAuthorizationStatus}>
+              <SelectTrigger
+                id={`pcAuthStatus-${courseCase.id}`}
+                className="w-full"
+                disabled={!!blockReason || pending}
+                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+              >
+                <SelectValue placeholder="Select status" />
+              </SelectTrigger>
+              <SelectContent>
+                {approvalStatusSelectOptions(authorizationStatus).map((opt) => (
+                  <SelectItem key={opt} value={opt}>
+                    {opt}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </Field>
         </>
@@ -1574,7 +1737,9 @@ function EditableSummaryField({
   renderInput: (
     value: string,
     onChange: (v: string) => void,
-    onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => void,
+    // HTMLButtonElement included for Radix's SelectTrigger (two of this field's renderInput
+    // callers wire a Select, not an <input>).
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>) => void,
   ) => ReactNode;
 }) {
   const router = useRouter();
@@ -1805,18 +1970,22 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
                 label="Funding review status"
                 htmlFor={`sumFundingReviewStatus-${courseCase.id}`}
               >
-                <Select
-                  id={`sumFundingReviewStatus-${courseCase.id}`}
-                  value={value}
-                  onChange={(e) => onChange(e.target.value)}
-                  onKeyDown={onKeyDown}
-                >
-                  <option value="">Select status</option>
-                  {approvalStatusSelectOptions(value).map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
+                {/* See fundingReviewStatus above re: Enter-to-submit being on the trigger only. */}
+                <Select value={value} onValueChange={onChange}>
+                  <SelectTrigger
+                    id={`sumFundingReviewStatus-${courseCase.id}`}
+                    className="w-full"
+                    onKeyDown={onKeyDown}
+                  >
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {approvalStatusSelectOptions(value).map((opt) => (
+                      <SelectItem key={opt} value={opt}>
+                        {opt}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </Field>
             )}
@@ -1931,18 +2100,22 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
                 label="Authorization status"
                 htmlFor={`sumAuthorizationStatus-${courseCase.id}`}
               >
-                <Select
-                  id={`sumAuthorizationStatus-${courseCase.id}`}
-                  value={value}
-                  onChange={(e) => onChange(e.target.value)}
-                  onKeyDown={onKeyDown}
-                >
-                  <option value="">Select status</option>
-                  {approvalStatusSelectOptions(value).map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
+                {/* See fundingReviewStatus above re: Enter-to-submit being on the trigger only. */}
+                <Select value={value} onValueChange={onChange}>
+                  <SelectTrigger
+                    id={`sumAuthorizationStatus-${courseCase.id}`}
+                    className="w-full"
+                    onKeyDown={onKeyDown}
+                  >
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {approvalStatusSelectOptions(value).map((opt) => (
+                      <SelectItem key={opt} value={opt}>
+                        {opt}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </Field>
             )}
@@ -1955,11 +2128,17 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
 
 /** DEMO-1 item 3 — the eligibility advance control, docked directly with the path it drives
  * instead of living in the old Status history tab. */
-function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
+/** The live "you are here" card docked under the current phase's step row
+ * (`EligibilityPhasePanel` above) — always expanded now, no more click-to-reveal "Advance" button
+ * (temp_ss/mockups/WIOA-PIPELINE-I-unified-step-component.html shows the advance form open by
+ * default under the "You are here" step). Only ever rendered for a non-terminal status —
+ * `EligibilityPhasePanel` shows its own message instead once the case reaches WIOA_ELIGIBLE, and
+ * `EligibilitySection` replaces the whole tab strip for CLOSED_INELIGIBLE — so `options.length`
+ * is never actually 0 here; kept as a no-form fallback anyway rather than assumed unreachable. */
+function CurrentStatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [etplPending, startEtplTransition] = useTransition();
-  const [open, setOpen] = useState(false);
   const options = nextStatusOptions(wioaCase.status);
   const [nextStatus, setNextStatus] = useState<WioaEligibilityStatus | ''>('');
   const [scheduledAt, setScheduledAt] = useState('');
@@ -1995,7 +2174,6 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
       }
       toast.success('Case status updated');
       resetForm();
-      setOpen(false);
       router.refresh();
     });
   }
@@ -2007,11 +2185,11 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
    * (implied by reaching eligibility) or the case closed without it, so a floating button with no
    * stage awareness stayed visible and meaningless past that point. */
   const etplBlock = wioaCase.etplInterestDeclaredAt ? (
-    <p className="path-current" style={{ marginTop: 8, marginBottom: 8 }}>
+    <p className="path-current" style={{ marginBottom: 10 }}>
       ETPL interest declared {formatDate(wioaCase.etplInterestDeclaredAt)}.
     </p>
   ) : (
-    <div style={{ marginTop: 8, marginBottom: 8 }}>
+    <div style={{ marginBottom: 10 }}>
       <Button
         size="sm"
         variant="outline"
@@ -2033,118 +2211,109 @@ function StatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
     </div>
   );
 
-  if (options.length === 0) return <div>{etplBlock}</div>;
-
-  if (!open) {
-    return (
-      <div>
-        {etplBlock}
-        <Button
-          size="sm"
-          onClick={() => {
-            resetForm();
-            setOpen(true);
-          }}
-        >
-          Advance
-        </Button>
-      </div>
-    );
-  }
-
   return (
-    <div style={{ marginTop: 10 }} className="flex flex-col gap-3">
+    <div className="elig-current">
+      <div className="elig-kicker">You are here</div>
+      <h3 className="elig-current-h">{WIOA_STATUS_LABEL[wioaCase.status]}</h3>
+      <p className="elig-current-sub">{WIOA_STATUS_NEXT_STEP[wioaCase.status]}</p>
+
       {etplBlock}
-      <Field
-        label="New status"
-        htmlFor="nextStatus"
-        error={
-          error ? (
-            <>
-              {error}
-              {/\bdocuments?\b/i.test(error) && (
+
+      {options.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <Field
+            label="New status"
+            htmlFor="nextStatus"
+            error={
+              error ? (
                 <>
-                  {' '}
-                  <a href="#funding-documents" className="field-error-link">
-                    Review documents →
-                  </a>
+                  {error}
+                  {/\bdocuments?\b/i.test(error) && (
+                    <>
+                      {' '}
+                      <a href="#funding-documents" className="field-error-link">
+                        Review documents →
+                      </a>
+                    </>
+                  )}
                 </>
-              )}
+              ) : undefined
+            }
+          >
+            <Select
+              value={nextStatus}
+              onValueChange={(v) => {
+                setError('');
+                setNextStatus(v as WioaEligibilityStatus);
+              }}
+            >
+              {/* A fixed width, not `w-full` + a cap — this file's other SelectTriggers all use
+                  `w-full` because they sit in narrower funding-card forms where that's the right
+                  width; `.elig-current` is the full left-column width, and `w-full max-w-xs`
+                  still rendered edge-to-edge in practice (2026-11-30 feedback) since the
+                  `Field` wrapper is a column flex container with default stretch — a concrete
+                  width sidesteps that instead of relying on max-width to win against it. */}
+              <SelectTrigger id="nextStatus" className="w-64">
+                <SelectValue placeholder="Select next status" />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((s) => {
+                  const reason = getEligibilityBlockReason(wioaCase.documents, s);
+                  return (
+                    <SelectItem key={s} value={s} disabled={!!reason}>
+                      {WIOA_STATUS_LABEL[s]}
+                      {reason ? ` — ${reason}` : ''}
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          </Field>
+          {blockReason && (
+            <p className="text-sm" style={{ color: 'var(--ink-error, #b91c1c)' }}>
+              {blockReason}{' '}
+              <a href="#funding-documents" className="field-error-link">
+                Review documents →
+              </a>
+            </p>
+          )}
+
+          {appointmentType && (
+            <>
+              <Field label="Appointment date/time" htmlFor="scheduledAt">
+                <Input
+                  id="scheduledAt"
+                  type="datetime-local"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                />
+              </Field>
+              <Field label="Notes (optional)" htmlFor="apptNotes">
+                <Textarea
+                  id="apptNotes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                />
+              </Field>
             </>
-          ) : undefined
-        }
-      >
-        <Select
-          id="nextStatus"
-          value={nextStatus}
-          onChange={(e) => {
-            setError('');
-            setNextStatus(e.target.value as WioaEligibilityStatus);
-          }}
-        >
-          <option value="">Select next status</option>
-          {options.map((s) => {
-            const reason = getEligibilityBlockReason(wioaCase.documents, s);
-            return (
-              <option key={s} value={s} disabled={!!reason}>
-                {WIOA_STATUS_LABEL[s]}
-                {reason ? ` — ${reason}` : ''}
-              </option>
-            );
-          })}
-        </Select>
-      </Field>
-      {blockReason && (
-        <p className="text-sm" style={{ color: 'var(--ink-error, #b91c1c)' }}>
-          {blockReason}{' '}
-          <a href="#funding-documents" className="field-error-link">
-            Review documents →
-          </a>
-        </p>
-      )}
+          )}
 
-      {appointmentType && (
-        <>
-          <Field label="Appointment date/time" htmlFor="scheduledAt">
-            <Input
-              id="scheduledAt"
-              type="datetime-local"
-              value={scheduledAt}
-              onChange={(e) => setScheduledAt(e.target.value)}
-            />
-          </Field>
-          <Field label="Notes (optional)" htmlFor="apptNotes">
-            <Textarea
-              id="apptNotes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={2}
-            />
-          </Field>
-        </>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              disabled={!nextStatus || !!blockReason || pending}
+              onClick={advance}
+              className="w-fit"
+            >
+              {pending ? 'Saving…' : 'Save status'}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={resetForm} className="w-fit">
+              Cancel
+            </Button>
+          </div>
+        </div>
       )}
-
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          disabled={!nextStatus || !!blockReason || pending}
-          onClick={advance}
-          className="w-fit"
-        >
-          {pending ? 'Saving…' : 'Save status'}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            resetForm();
-            setOpen(false);
-          }}
-          className="w-fit"
-        >
-          Cancel
-        </Button>
-      </div>
     </div>
   );
 }

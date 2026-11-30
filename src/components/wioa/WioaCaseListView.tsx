@@ -18,6 +18,13 @@ import {
   Textarea,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import type { StatusTone } from '@/components/ui/Badge';
 import { Icon } from '@/components/icons';
 import type { WioaCaseSummary } from '@/lib/data/wioa';
@@ -41,6 +48,7 @@ const PHASE_TONE: Record<WioaUiPhase, StatusTone> = {
   Matching: 'neutral',
   Contact: 'pending',
   'Eligibility Process': 'pending',
+  'Eligibility Review': 'pending',
   Closed: 'danger',
 };
 
@@ -303,29 +311,36 @@ export function WioaCaseListView({
           <div className="dt-filter-group">
             <div className="dt-filter">
               <span className="lbl">Phase:</span>
-              <select
-                value={phaseFilter}
-                onChange={(e) => setPhaseFilter(e.target.value as PhaseFilter)}
-              >
-                <option value="all">All</option>
-                {[...WIOA_UI_PHASES, 'Closed' as const].map((phase) => (
-                  <option key={phase} value={phase}>
-                    {phase}
-                  </option>
-                ))}
-              </select>
+              <Select value={phaseFilter} onValueChange={(v) => setPhaseFilter(v as PhaseFilter)}>
+                <SelectTrigger aria-label="Filter by phase">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  {[...WIOA_UI_PHASES, 'Closed' as const].map((phase) => (
+                    <SelectItem key={phase} value={phase}>
+                      {phase}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             {boards.length > 0 && (
               <div className="dt-filter">
                 <span className="lbl">Workforce board:</span>
-                <select value={boardFilter} onChange={(e) => setBoardFilter(e.target.value)}>
-                  <option value="all">All</option>
-                  {boards.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
-                    </option>
-                  ))}
-                </select>
+                <Select value={boardFilter} onValueChange={(v) => setBoardFilter(v)}>
+                  <SelectTrigger aria-label="Filter by workforce board">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    {boards.map((b) => (
+                      <SelectItem key={b} value={b}>
+                        {b}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
           </div>
@@ -513,8 +528,12 @@ function CaseRow({
   }
 
   return (
-    <tr>
-      <td className="tcol-check">
+    // Whole row navigates to the case now, not just the name cell — clicking anywhere that isn't
+    // one of the row's own interactive controls (checkbox, assignment dropdown, actions menu,
+    // each of which stops propagation below) opens the case, matching "View case" in the actions
+    // menu rather than requiring that menu for the common case (2026-11-30 feedback).
+    <tr className="clickable-row" onClick={() => router.push(`${basePath}/${c.id}`)}>
+      <td className="tcol-check" onClick={(e) => e.stopPropagation()}>
         <span
           className="tcheck"
           aria-label={`Select ${c.learnerName}`}
@@ -526,7 +545,7 @@ function CaseRow({
           style={selected ? { background: 'var(--nfcap-accent)' } : undefined}
         />
       </td>
-      <td>
+      <td onClick={(e) => e.stopPropagation()}>
         <Link href={`${basePath}/${c.id}`} className="rowname">
           <div className="av-wrap">
             <div className="av">{initials(c.learnerName)}</div>
@@ -547,28 +566,30 @@ function CaseRow({
         </div>
       </td>
       {partnerStaffRoster && (
-        <td>
-          <select
-            value={c.assignedPartnerStaffId ?? ''}
+        <td onClick={(e) => e.stopPropagation()}>
+          {/* Radix reserves "" for "no value" — "unassigned" is a real sentinel translated back
+              to '' at the call site, which assign() already treats as "unassign"
+              (`partnerStaffId || null`). */}
+          <Select
+            value={c.assignedPartnerStaffId ?? 'unassigned'}
             disabled={assigning}
-            onChange={(e) => assign(e.target.value)}
-            style={{
-              height: 30,
-              border: '1px solid var(--nfcap-border)',
-              borderRadius: 'var(--nfcap-radius-md)',
-              fontSize: 12.5,
-              padding: '0 6px',
-              color: 'var(--ink)',
-              background: 'var(--surface)',
-            }}
+            onValueChange={(v) => assign(v === 'unassigned' ? '' : v)}
           >
-            <option value="">Unassigned</option>
-            {partnerStaffRoster.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              aria-label={`Assigned partner staff for ${c.learnerName}`}
+              style={{ height: 30, fontSize: 12.5 }}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unassigned">Unassigned</SelectItem>
+              {partnerStaffRoster.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </td>
       )}
       <td>{formatAppointment(c.nextAppointment)}</td>
@@ -582,7 +603,7 @@ function CaseRow({
           `${daysInStatus(c.lastStatusChangeAt)} days`
         )}
       </td>
-      <td style={{ textAlign: 'right' }}>
+      <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
         <RowActionsMenu label={`Actions for ${c.learnerName}`}>
           <DropdownMenuItem onSelect={() => router.push(`${basePath}/${c.id}`)}>
             <Icon name="chevron-right" className="h-4 w-4" />

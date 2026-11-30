@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import { createAdminClient, listAllUsers } from '@/lib/supabase/admin';
 import { isUserActive } from '@/lib/data/users';
 import { requireAdmin } from './guard';
@@ -62,6 +62,9 @@ export async function setUserActive(userId: string, active: boolean): Promise<Se
     metadata: unassignedCaseCount > 0 ? { unassignedCaseCount } : undefined,
   });
 
+  // Same reasoning as updateUserRole (src/lib/actions/roles.ts): listAllAuthUsers() is cached
+  // under cacheTag('auth-users'), and a ban/unban is a read-your-own-writes edit for this screen.
+  updateTag('auth-users');
   revalidatePath('/admin/roles');
   return { success: true };
 }

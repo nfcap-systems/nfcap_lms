@@ -12,6 +12,13 @@ import {
   StateCard,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import type { StatusTone } from '@/components/ui/Badge';
 import type { StalledCase } from '@/lib/data/wioa';
 import { WIOA_STATUS_LABEL, WIOA_STATUS_PHASE, type WioaUiPhase } from '@/lib/wioa/status';
@@ -21,6 +28,7 @@ const PHASE_TONE: Record<WioaUiPhase, StatusTone> = {
   Matching: 'neutral',
   Contact: 'pending',
   'Eligibility Process': 'pending',
+  'Eligibility Review': 'pending',
   Closed: 'danger',
 };
 
@@ -155,20 +163,25 @@ export function StalledCasesView({
           <div className="dt-filter-group">
             <div className="dt-filter">
               <span className="lbl">Workforce board:</span>
-              <select
+              <Select
                 value={boardFilter}
-                onChange={(e) => {
-                  setBoardFilter(e.target.value);
+                onValueChange={(v) => {
+                  setBoardFilter(v);
                   setPage(1);
                 }}
               >
-                <option value="all">All</option>
-                {boards.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Filter by workforce board">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  {boards.map((b) => (
+                    <SelectItem key={b} value={b}>
+                      {b}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="dt-filter">
               <span className="lbl">Threshold:</span> 14+ days

@@ -13,6 +13,13 @@ import {
   StateCard,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import { NewWorkforceBoardDialog } from '@/components/admin-shell/quick-create/NewWorkforceBoardDialog';
 import type { WorkforceBoardSummary } from '@/lib/data/wioa-boards';
 
@@ -113,14 +120,19 @@ export function BoardsAdminView({ boards }: { boards: WorkforceBoardSummary[] })
             <div className="dt-filter-group">
               <div className="dt-filter">
                 <span className="lbl">Status:</span>
-                <select
+                <Select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                  onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}
                 >
-                  <option value="all">All</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
+                  <SelectTrigger aria-label="Filter by status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             <div className="viewtoggle">

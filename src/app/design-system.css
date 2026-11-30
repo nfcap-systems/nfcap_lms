@@ -619,6 +619,11 @@
 .data-table tbody tr:hover {
   background: color-mix(in srgb, var(--surface-muted) 50%, transparent);
 }
+/* WioaCaseListView's rows — the whole row navigates to the case, not just the name cell or the
+   "View case" item buried in the actions menu (2026-11-30 feedback). */
+.data-table tbody tr.clickable-row {
+  cursor: pointer;
+}
 .data-table tbody tr.selected {
   background: var(--surface-muted);
 }
@@ -1169,34 +1174,73 @@
   margin-top: 2px;
 }
 
-/* Horizontal phase stepper + 2-step overview tracker — LRN10-FundingStatus revamp, approved
-   mockup 2026-11-28 (temp_ss/mockups/lrn10-funding-option2-full-page.html, canvas board updated
-   same pass). Merged into one card with WioaStatusSummary's step2track above it. */
-.htl {
+/* Unified single-row funding tracker — LRN10-FundingStatus redesign, approved mockup 2026-11-30
+   (temp_ss/mockups/lrn10-funding-optionA-full-page-final.html). Replaces the previous two-row
+   layout (a separate 2-step "overview" row stacked on top of a 4-phase timeline), which read as
+   two unrelated components glued together. Now one row: the real eligibility phases
+   (WIOA_UI_PHASES — 5 of them as of the 2026-11-30 Eligibility Process/Review split) plus a
+   synthetic trailing "Request Funding" node, all one visual language.
+
+   Connector-line fix: the first cut of this tracker drew one line spanning a fixed left/right
+   offset across the whole row, which overshot past the first and last dot (reported 2026-11-30,
+   screenshot showed a stray line segment before Registration and after the last step). Each node
+   now draws its own left-half/right-half segment centered on its own dot; the first node has no
+   left half and the last node has no right half, so there is nothing left to draw past them. */
+.utrack-stagesplit {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 2px 20px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ink-faint);
+}
+.utrack-stagesplit span.on {
+  color: var(--nfcap-accent);
+}
+.utrack {
   display: flex;
   align-items: flex-start;
 }
-.htl-step {
+.utrack-node {
+  position: relative;
   flex: 1;
   min-width: 0;
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: inherit;
 }
-.htl-line {
-  height: 2px;
-  background: var(--nfcap-border);
+.utrack-line-left,
+.utrack-line-right {
   position: absolute;
   top: 14px;
-  left: 50%;
-  right: -50%;
+  height: 2px;
+  background: var(--nfcap-border);
   z-index: 0;
 }
-.htl-step:last-child .htl-line {
-  display: none;
+.utrack-line-left {
+  left: 0;
+  right: 50%;
 }
-.htl-line.done {
+.utrack-line-right {
+  left: 50%;
+  right: 0;
+}
+.utrack-line-left.done,
+.utrack-line-right.done {
   background: var(--status-complete);
 }
-.htl-dot {
+.utrack-node:first-child .utrack-line-left {
+  display: none;
+}
+.utrack-node:last-child .utrack-line-right {
+  display: none;
+}
+.utrack-dot {
   position: relative;
   z-index: 1;
   width: 28px;
@@ -1208,74 +1252,128 @@
   align-items: center;
   justify-content: center;
   font-size: 13px;
-  color: var(--ink-muted);
-  margin-bottom: 8px;
+  font-weight: 700;
+  color: var(--ink-faint);
 }
-.htl-dot.done {
+.utrack-dot.done {
   background: var(--status-complete);
   border-color: var(--status-complete);
   color: #fff;
 }
-.htl-dot.current {
+.utrack-dot.current {
   background: var(--nfcap-accent);
   border-color: var(--nfcap-accent);
   color: var(--nfcap-accent-contrast);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--nfcap-accent) 18%, transparent);
 }
-.htl-nm {
+.utrack-lbl {
   font-size: 12.5px;
   font-weight: 600;
+  text-align: center;
+  line-height: 1.3;
+  color: var(--ink);
 }
-.htl-sub {
+.utrack-node.future .utrack-lbl {
+  color: var(--ink-faint);
+  font-weight: 500;
+}
+.utrack-sub {
   font-size: 11px;
   color: var(--ink-muted);
-  margin-top: 1px;
+  text-align: center;
 }
-.step2node {
+.utrack-node.current .utrack-sub {
+  color: var(--nfcap-accent);
+  font-weight: 600;
+}
+
+/* "Helpful links" resource list — matched-office card, LRN10-FundingStatus. Demotes the
+   reference/no-commitment actions (View Requirements, Orientation, Apply) from equal-weight
+   buttons sitting next to the two real contact actions (Email/Call) to a described link list,
+   each row carrying a one-line explanation. Fixes the reported gap (2026-11-30): "Orientation"
+   was a bare icon+label button with nothing nearby saying what it was for. The two rows that
+   leave the app (Orientation, Apply) also carry an "External" tag + external-link icon instead of
+   a plain chevron, so that's visible before the click, not just via target="_blank" after it. */
+.reslist {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--nfcap-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.resrow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--nfcap-border);
   text-decoration: none;
-  color: inherit;
-  border-radius: 8px;
-  padding: 2px 6px;
-  margin: -2px -6px;
+  background: var(--surface);
 }
-.step2node:hover {
+.resrow:last-child {
+  border-bottom: none;
+}
+.resrow:hover {
   background: var(--surface-muted);
 }
-.step2circ {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+button.resrow {
+  border: none;
+  width: 100%;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.resrow-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--surface-muted);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12.5px;
-  font-weight: 700;
-  background: var(--surface-muted);
   color: var(--ink-muted);
-  border: 2px solid var(--nfcap-border);
+  flex: none;
 }
-.step2node.on .step2circ {
-  background: var(--nfcap-accent);
-  border-color: var(--nfcap-accent);
-  color: var(--nfcap-accent-contrast);
+.resrow-mid {
+  flex: 1;
+  min-width: 0;
 }
-.step2lbl {
+.resrow-t {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13.5px;
-  font-weight: 700;
-  color: var(--ink-muted);
-}
-.step2node.on .step2lbl {
+  font-weight: 600;
   color: var(--ink);
 }
-.step2connector {
-  flex: 1;
-  height: 2px;
-  background: var(--nfcap-border);
-  margin: 0 10px;
-  min-width: 24px;
+.resrow-d {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 1px;
+}
+.resrow-ext {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  background: var(--surface-muted);
+  border: 1px solid var(--nfcap-border);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.resrow-chev {
+  color: var(--ink-faint);
+  flex: none;
+}
+.reslist-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin: 0 0 10px;
 }
 
 .recform {
@@ -3662,6 +3760,250 @@
   font-size: 12.5px;
   color: var(--status-problem);
   font-weight: 600;
+}
+
+/* Eligibility tab strip + unified step component — the case page's status bar, revamped to match
+   temp_ss/mockups/WIOA-PIPELINE-I-unified-step-component.html: one clickable chevron per
+   WIOA_UI_PHASES phase, a read-only "readback" panel for a past phase, and the current phase's
+   own panel showing the same .elig-step circle+label+underline component (not a different shape
+   per phase) plus the live advance card docked under it. Namespaced `elig-` — `.tab`/`.step` are
+   already generic class names used elsewhere (ADM08-Pathway's drag list, CLAUDE.local.md's
+   lesson about shared names colliding silently). Sized for 5 tabs (WIOA_UI_PHASES split
+   "Eligibility Process" into it plus "Eligibility Review", 2026-11-30) — each tab's `flex:1` share
+   of the row is already equal regardless of label length (that's structural, not sizing-dependent)
+   but the notch/padding/font below are tightened from the original 4-tab sizing so the longest
+   labels ("Eligibility Process"/"Eligibility Review") still read clearly at a fifth of the width,
+   with `.elig-tab-label`'s ellipsis as the hard floor on a genuinely narrow window. */
+.elig-tabs {
+  display: flex;
+}
+.elig-tab {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  margin-right: 2px;
+  padding: 4px 10px 4px 16px;
+  text-align: center;
+  gap: 1px;
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%, 8px 50%);
+}
+.elig-tab:first-child {
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%);
+  padding-left: 12px;
+}
+.elig-tab:last-child {
+  margin-right: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 8px 50%);
+}
+.elig-tab:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.elig-tab.done {
+  background: color-mix(in srgb, var(--ink) 12%, var(--surface-muted));
+  color: var(--ink-muted);
+}
+.elig-tab.done:hover {
+  background: color-mix(in srgb, var(--ink) 18%, var(--surface-muted));
+}
+.elig-tab.is-now {
+  background: color-mix(in srgb, var(--nfcap-accent) 55%, var(--surface-muted));
+  color: #fff;
+}
+.elig-tab.is-now .elig-cap {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.85;
+  letter-spacing: 0.02em;
+}
+.elig-tab.selected {
+  background: var(--nfcap-accent);
+  color: #fff;
+}
+.elig-tab.selected .elig-cap {
+  opacity: 0.75;
+}
+.elig-cap {
+  display: none;
+}
+/* The hard floor under the tightened sizing above — a tab button is flex-direction:column, so
+   without its own min-width:0 + ellipsis a long label (not the fixed-width .elig-tab, which
+   already shrinks via flex:1/min-width:0) would push the chevron wider than its equal share
+   instead of truncating. */
+.elig-tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Borderless, matching the tab bar above it — a bordered box here (the original cut) read as a
+   separate boxed widget bolted under the chevrons instead of one connected piece (2026-11-30
+   feedback). The grey fill plus the top gap (replacing what the border used to use to separate
+   this from the tabs) does that job instead. */
+.elig-panel {
+  border-radius: var(--nfcap-radius-md);
+  margin-top: 10px;
+  padding: 12px 18px 14px;
+  background: var(--surface-muted);
+}
+.elig-panel.is-active {
+  background: color-mix(in srgb, var(--nfcap-accent) 6%, var(--surface-muted));
+}
+.elig-readback-note {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  margin: 8px 2px 0;
+}
+.elig-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--nfcap-accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* The one step component shared by every phase, 1-4 items wide (Registration/Matching: 1,
+   Contact: 2, Eligibility Process/Eligibility Review: 4 each since the 2026-11-30 split) — a
+   done step shows a check and
+   its recorded date, the current phase's live step shows its ordinal and "In progress", anything
+   further out shows its ordinal and "Not reached". */
+.elig-steprow {
+  display: flex;
+  margin-bottom: 4px;
+}
+.elig-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  max-width: 170px;
+  padding-bottom: 9px;
+  margin-right: 10px;
+  text-align: left;
+  border-bottom: 2px solid var(--nfcap-border);
+}
+.elig-step:last-child {
+  margin-right: 0;
+}
+.elig-step.done {
+  border-bottom-color: color-mix(in srgb, var(--ink) 45%, var(--nfcap-border));
+}
+.elig-step.now {
+  border-bottom-color: var(--nfcap-accent);
+  border-bottom-width: 3px;
+}
+.elig-step-circle {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  flex: none;
+  margin-top: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1.5px solid var(--nfcap-border);
+  color: var(--ink-faint);
+  background: var(--surface);
+}
+.elig-step.done .elig-step-circle {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.elig-step.now .elig-step-circle {
+  border-color: var(--nfcap-accent);
+  color: var(--nfcap-accent);
+  background: var(--surface);
+}
+.elig-step-text {
+  min-width: 0;
+}
+.elig-step-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-faint);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.elig-step.done .elig-step-label {
+  color: var(--ink-muted);
+}
+.elig-step.now .elig-step-label {
+  color: var(--ink);
+  font-weight: 700;
+}
+.elig-step-sub {
+  font-size: 9.5px;
+  color: var(--ink-faint);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.elig-step.done .elig-step-sub,
+.elig-step.now .elig-step-sub {
+  color: var(--ink-muted);
+}
+
+.elig-current {
+  border: 1.5px solid var(--nfcap-accent);
+  border-radius: var(--nfcap-radius-md);
+  padding: 14px 16px;
+  background: var(--surface);
+  margin-top: 10px;
+}
+.elig-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 4px;
+}
+.elig-current-h {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.elig-current-sub {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+/* .field-input/.field-select/.field-textarea are global (width:100%, shared by every form field
+   in the app) — can't shrink that without touching every other form, so the cap is scoped to this
+   card instead (same issue the mockup's own CSS comments already flagged: "the real fix is the
+   same cap on .field-select wherever it sits in a wide container, not a one-off override"). The
+   "New status" SelectTrigger isn't included here — that one's a Tailwind-classed admin-ui
+   component, not `.field-input`, fixed directly on its own element instead
+   (`WioaCaseDetailView.tsx`'s `w-64`). */
+.elig-current .field-input {
+  max-width: 280px;
+}
+.elig-current .field-textarea {
+  max-width: 480px;
 }
 
 .bodygrid {

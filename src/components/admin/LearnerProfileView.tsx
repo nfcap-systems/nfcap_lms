@@ -13,6 +13,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin-ui/
 import { Progress } from '@/components/admin-ui/progress';
 import { Badge, CompletionRing, ProfileHeader, ProfileTabs, RowActionsMenu } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import { Icon } from '@/components/icons';
 import { getInitials } from '@/lib/utils';
 import type { AdminCourse } from '@/lib/data/courses';
@@ -555,19 +562,25 @@ function EnrollmentTab({
             </div>
             <div className="ov-field">
               <span className="ov-sub">Cohort</span>
-              <select
-                className="ov-select"
-                value={cohortId ?? ''}
-                onChange={(e) => changeCohort(e.target.value)}
-                aria-label="Assign learner to cohort"
+              {/* Radix reserves "" for "no value" — "none" is a real sentinel translated back to
+                  '' at the call site, which changeCohort already treats as "remove from cohort"
+                  (`newCohortId || null`). */}
+              <Select
+                value={cohortId || 'none'}
+                onValueChange={(v) => changeCohort(v === 'none' ? '' : v)}
               >
-                <option value="">No cohort</option>
-                {cohorts.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full" aria-label="Assign learner to cohort">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No cohort</SelectItem>
+                  {cohorts.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <div className="ov-detcol">

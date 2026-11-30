@@ -2,8 +2,7 @@ import { Suspense, type CSSProperties } from 'react';
 import { AppSidebar } from '@/components/admin-shell/AppSidebar';
 import { AdminHeader } from '@/components/admin-shell/AdminHeader';
 import { AccountMenuSkeleton } from '@/components/admin-shell/HeaderAccountMenu';
-import { ResolvedAccountMenu } from '@/components/admin-shell/ResolvedAccountMenu';
-import { ResolvedStaffNotifications } from '@/components/admin-shell/ResolvedStaffNotifications';
+import { ResolvedStaffHeaderMenus } from '@/components/admin-shell/ResolvedStaffHeaderMenus';
 import { SidebarInset, SidebarProvider } from '@/components/admin-ui/sidebar';
 import { TooltipProvider } from '@/components/admin-ui/tooltip';
 import { coordinatorNav } from '@/lib/nav';
@@ -28,14 +27,9 @@ export default function CoordinatorLayout({ children }: { children: React.ReactN
         <SidebarInset>
           <AdminHeader
             navItems={coordinatorNav}
-            notificationsMenu={
-              <Suspense fallback={null}>
-                <ResolvedStaffNotifications />
-              </Suspense>
-            }
-            accountMenu={
+            headerMenus={
               <Suspense fallback={<AccountMenuSkeleton />}>
-                <ResolvedAccountMenu accountHref="/coordinator/account" />
+                <ResolvedStaffHeaderMenus accountHref="/coordinator/account" />
               </Suspense>
             }
           />

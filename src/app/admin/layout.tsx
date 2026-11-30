@@ -1,9 +1,8 @@
 import { Suspense, type CSSProperties } from 'react';
 import { AppSidebar } from '@/components/admin-shell/AppSidebar';
 import { AdminHeader } from '@/components/admin-shell/AdminHeader';
-import { ResolvedAccountMenu } from '@/components/admin-shell/ResolvedAccountMenu';
 import { AccountMenuSkeleton } from '@/components/admin-shell/HeaderAccountMenu';
-import { ResolvedStaffNotifications } from '@/components/admin-shell/ResolvedStaffNotifications';
+import { ResolvedStaffHeaderMenus } from '@/components/admin-shell/ResolvedStaffHeaderMenus';
 import { SidebarInset, SidebarProvider } from '@/components/admin-ui/sidebar';
 import { TooltipProvider } from '@/components/admin-ui/tooltip';
 
@@ -12,8 +11,8 @@ import { TooltipProvider } from '@/components/admin-ui/tooltip';
 // dynamic unit tied to the per-user auth fetch — which could cache an incomplete first-request
 // render and serve it to everyone until the next revalidation, intermittently dropping the
 // sidebar border/Quick Create button on first load. getAuthUser() now only happens inside
-// ResolvedAccountMenu/ResolvedNavUser, each under its own <Suspense>, so only the account
-// name/avatar is dynamic — see the comment on AdminHeader's `accountMenu` prop.
+// ResolvedStaffHeaderMenus, under its own single <Suspense> — see the comment on AdminHeader's
+// `headerMenus` prop.
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <TooltipProvider>
@@ -28,14 +27,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <AppSidebar showPendingReview />
         <SidebarInset>
           <AdminHeader
-            notificationsMenu={
-              <Suspense fallback={null}>
-                <ResolvedStaffNotifications />
-              </Suspense>
-            }
-            accountMenu={
+            headerMenus={
               <Suspense fallback={<AccountMenuSkeleton />}>
-                <ResolvedAccountMenu accountHref="/admin/account" />
+                <ResolvedStaffHeaderMenus accountHref="/admin/account" />
               </Suspense>
             }
           />

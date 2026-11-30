@@ -23,7 +23,7 @@ export function LearnerAccountSidebar({
   memberSince: Date;
   latestWioaCase: WioaCaseRecord | null;
 }) {
-  const memberSinceLabel = memberSince.toLocaleDateString(undefined, {
+  const memberSinceLabel = memberSince.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

@@ -9,6 +9,13 @@ import { setLearnerCohort, addCohortDeadline } from '@/lib/actions/cohorts';
 import { Badge, DataTableCard, ProgressBar, StateCard } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { Button } from '@/components/admin-ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import { NewCohortDialog } from '@/components/admin-shell/quick-create/NewCohortDialog';
 
 function formatDate(iso: string): string {
@@ -193,9 +200,7 @@ export function CohortsView({
                 <AddLearnerControl
                   cohortId={selected.id}
                   cohortName={selected.name}
-                  candidates={learners.filter(
-                    (l) => !members.some((m) => m.id === l.id),
-                  )}
+                  candidates={learners.filter((l) => !members.some((m) => m.id === l.id))}
                 />
               </div>
               {members.length === 0 ? (
@@ -287,16 +292,19 @@ function AddDeadlineControl({ cohortId }: { cohortId: string }) {
         disabled={pending}
         aria-label="Deadline due date"
       />
-      <select
-        className="ov-select"
+      <Select
         value={kind}
-        onChange={(e) => setKind(e.target.value as 'ORIENTATION' | 'GENERAL')}
+        onValueChange={(v) => setKind(v as 'ORIENTATION' | 'GENERAL')}
         disabled={pending}
-        aria-label="Deadline type"
       >
-        <option value="GENERAL">General</option>
-        <option value="ORIENTATION">Orientation</option>
-      </select>
+        <SelectTrigger aria-label="Deadline type">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="GENERAL">General</SelectItem>
+          <SelectItem value="ORIENTATION">Orientation</SelectItem>
+        </SelectContent>
+      </Select>
       <Button size="sm" onClick={handleAdd} disabled={!label.trim() || !dueDate || pending}>
         {pending ? 'Adding…' : '+ Add deadline'}
       </Button>
@@ -337,22 +345,26 @@ function AddLearnerControl({
 
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-      <select
-        className="ov-select"
+      <Select
         value={learnerId}
-        onChange={(e) => setLearnerId(e.target.value)}
+        onValueChange={(v) => setLearnerId(v)}
         disabled={pending || candidates.length === 0}
-        aria-label={`Add a learner to ${cohortName}`}
       >
-        <option value="">
-          {candidates.length === 0 ? 'No learners to add' : 'Search learners by name…'}
-        </option>
-        {candidates.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.name}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger aria-label={`Add a learner to ${cohortName}`}>
+          <SelectValue
+            placeholder={
+              candidates.length === 0 ? 'No learners to add' : 'Search learners by name…'
+            }
+          />
+        </SelectTrigger>
+        <SelectContent>
+          {candidates.map((l) => (
+            <SelectItem key={l.id} value={l.id}>
+              {l.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <Button size="sm" onClick={handleAdd} disabled={!learnerId || pending}>
         {pending ? 'Adding…' : '+ Add learner'}
       </Button>

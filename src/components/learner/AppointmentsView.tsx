@@ -115,7 +115,7 @@ export function AppointmentsView({
                 </div>
                 {appt && (
                   <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 2 }}>
-                    {new Date(appt.scheduledAt).toLocaleString(undefined, {
+                    {new Date(appt.scheduledAt).toLocaleString('en-US', {
                       month: 'short',
                       day: 'numeric',
                       year: 'numeric',

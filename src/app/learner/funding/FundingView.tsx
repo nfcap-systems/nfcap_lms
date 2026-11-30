@@ -89,7 +89,8 @@ export function FundingView({
 }
 
 function fundingFormatDate(d: Date) {
-  return new Date(d).toLocaleDateString(undefined, {
+  // Fixed locale, not `undefined` — see the matching note on WioaCaseFeed.tsx's `formatDate`.
+  return new Date(d).toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
@@ -508,7 +509,8 @@ function MatchedOfficeView({
             </div>
           )}
 
-          <div className="flex flex-wrap items-start gap-3">
+          <p className="reslist-section-label">Contact your case manager</p>
+          <div className="mb-5 flex flex-wrap items-start gap-3">
             <div className="flex flex-col gap-1">
               <Button onClick={openEmailDialog}>
                 <Icon name="mail" className="size-4" />
@@ -527,19 +529,48 @@ function MatchedOfficeView({
               <Icon name="phone" className="size-4" />
               Call
             </a>
-            <Button variant="outline" onClick={() => setRequirementsOpen(true)}>
-              <Icon name="clipboard" className="size-4" />
-              View Requirements
-            </Button>
+          </div>
+
+          <p className="reslist-section-label">Helpful links</p>
+          <div className="reslist">
+            <button
+              type="button"
+              className="resrow w-full text-left"
+              onClick={() => setRequirementsOpen(true)}
+            >
+              <span className="resrow-ic">
+                <Icon name="clipboard" className="size-4" />
+              </span>
+              <span className="resrow-mid">
+                <span className="resrow-t">View eligibility document requirements</span>
+                <span className="resrow-d">
+                  See exactly which documents {match.board.name} needs before it will review your
+                  case.
+                </span>
+              </span>
+              <Icon name="chevron-right" className="resrow-chev size-4" />
+            </button>
             {match.board.orientationUrl && (
               <a
                 href={match.board.orientationUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[var(--nfcap-border)] bg-transparent px-4 text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)]"
+                className="resrow"
               >
-                <Icon name="clock" className="size-4" />
-                Orientation
+                <span className="resrow-ic">
+                  <Icon name="clock" className="size-4" />
+                </span>
+                <span className="resrow-mid">
+                  <span className="resrow-t">
+                    Attend an orientation session
+                    <span className="resrow-ext">External</span>
+                  </span>
+                  <span className="resrow-d">
+                    {match.board.name} holds a short info session that&apos;s often required before
+                    your case can move forward — opens the board&apos;s own scheduling page.
+                  </span>
+                </span>
+                <Icon name="external-link" className="resrow-chev size-4" />
               </a>
             )}
             {match.board.applicationUrl && (
@@ -547,10 +578,22 @@ function MatchedOfficeView({
                 href={match.board.applicationUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[var(--nfcap-border)] bg-transparent px-4 text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)]"
+                className="resrow"
               >
-                <Icon name="arrow-right" className="size-4" />
-                Apply with {match.board.name}
+                <span className="resrow-ic">
+                  <Icon name="arrow-right" className="size-4" />
+                </span>
+                <span className="resrow-mid">
+                  <span className="resrow-t">
+                    Apply directly with {match.board.name}
+                    <span className="resrow-ext">External</span>
+                  </span>
+                  <span className="resrow-d">
+                    Opens the board&apos;s own WIOA application portal, in case you&apos;d rather
+                    apply there than wait on outreach.
+                  </span>
+                </span>
+                <Icon name="external-link" className="resrow-chev size-4" />
               </a>
             )}
           </div>
@@ -603,7 +646,14 @@ function MatchedOfficeView({
                   </Badge>
                 </div>
                 <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                  {new Date(c.sentAt).toLocaleString(undefined, {
+                  {/* Fixed locale, not `undefined` — this exact call produced a real, reproducible
+                      hydration mismatch (confirmed 2026-11-30 in the dev server log: server
+                      rendered "30 Nov 2026, 20:36", browser rendered "Nov 30, 2026, 8:36 PM"),
+                      which broke this page's cacheComponents/PPR resumable tree right as the
+                      learner opened the email dialog — see CLAUDE.local.md #11 for why that can
+                      make a real Server Action error (e.g. from sendWioaOutreach) look like it
+                      silently failed or show a meaningless generic error instead. */}
+                  {new Date(c.sentAt).toLocaleString('en-US', {
                     month: 'short',
                     day: 'numeric',
                     year: 'numeric',

@@ -31,9 +31,7 @@ import { RowActionsMenu } from '@/components/ui';
 import { Badge } from '@/components/admin-ui/badge';
 import { Button } from '@/components/admin-ui/button';
 import { Card, CardContent } from '@/components/admin-ui/card';
-import {
-  DropdownMenuItem,
-} from '@/components/admin-ui/dropdown-menu';
+import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -269,7 +267,9 @@ function AjccTab({ board, onChanged }: { board: WorkforceBoardDetail; onChanged:
                           );
                           onChanged();
                         } catch (e) {
-                          toast.error(e instanceof Error ? e.message : 'Could not update the center.');
+                          toast.error(
+                            e instanceof Error ? e.message : 'Could not update the center.',
+                          );
                         }
                       }}
                     >
@@ -592,7 +592,7 @@ function ContactTab({ board, onChanged }: { board: WorkforceBoardDetail; onChang
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {c.lastVerifiedDate
-                      ? `Last verified ${new Date(c.lastVerifiedDate).toLocaleDateString()}`
+                      ? `Last verified ${new Date(c.lastVerifiedDate).toLocaleDateString('en-US')}`
                       : 'Never verified'}
                   </p>
                 </div>

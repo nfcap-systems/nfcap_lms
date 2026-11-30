@@ -44,7 +44,10 @@ export default async function LearnerHomePage() {
         getWioaCasesForLearner({ userId: user.id, role: getRole(user) ?? 'LEARNER' }, user.id),
         getActiveAnnouncementsForViewer(user.id, 'learner'),
         getLearnerProfile({ userId: user.id, role: getRole(user) ?? 'LEARNER' }, user.id),
-        getWioaCourseFundingForLearner({ userId: user.id, role: getRole(user) ?? 'LEARNER' }, user.id),
+        getWioaCourseFundingForLearner(
+          { userId: user.id, role: getRole(user) ?? 'LEARNER' },
+          user.id,
+        ),
         getCohortDeadlinesForLearner(user.id),
       ])
     : [{}, {}, [], [], [], null, [], []];

@@ -17,9 +17,9 @@ import { Skeleton } from '@/components/admin-ui/skeleton';
 import { logout } from '@/lib/actions/auth';
 import { getInitials } from '@/lib/utils';
 
-/** Fallback for the `<Suspense>` wrapping ResolvedAccountMenu — sized to roughly match the real
- * avatar+chevron trigger button so it doesn't shift the header layout once the real menu streams
- * in. */
+/** Fallback for the `<Suspense>` wrapping ResolvedStaffHeaderMenus — sized to roughly match the
+ * real avatar+chevron trigger button so it doesn't shift the header layout once the real menu
+ * streams in. */
 export function AccountMenuSkeleton() {
   return (
     <div className="flex items-center gap-1 p-1">
@@ -31,8 +31,8 @@ export function AccountMenuSkeleton() {
 
 /** The header's avatar+chevron account menu — a client component (DropdownMenu's onSelect
  * handlers can't cross a server/client boundary as props) fed resolved name/email from
- * ResolvedAccountMenu's own server-only `<Suspense>` boundary, so AdminHeader itself never has to
- * await the user. */
+ * ResolvedStaffHeaderMenus's own server-only `<Suspense>` boundary, so AdminHeader itself never
+ * has to await the user. */
 export function HeaderAccountMenu({
   name,
   email,
