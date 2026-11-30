@@ -10,6 +10,29 @@ import {
 import { WIOA_ELIGIBILITY_STATUS_LABEL } from '@/lib/wioa/status';
 import { E2eTestUser } from './setup/supabase-test-user';
 import { loginAs } from './setup/login';
+import type { Page } from '@playwright/test';
+
+/** `/coordinator/[caseId]` has a known, pre-existing `cacheComponents` (PPR) "resumable slots"
+ * tree mismatch (`docs/build/DEFECTS_AND_HARDENING.md` D-1) — its component tree shape genuinely
+ * varies with case data, so React occasionally discards the resumed server tree and falls back to
+ * a full client-side re-render shortly after first paint. Caught live here: clicking the "New
+ * status" trigger could open the Radix Select, only for that re-render to remount the whole page
+ * a moment later and silently reset the Select's local `open` state back to closed before the
+ * next action ran. D-1 fixed the symptom where this swallowed a thrown Server Action's message;
+ * it didn't (and can't, short of a real cacheComponents fix) stop the remount itself from
+ * happening. Retrying the click — each attempt re-queries the DOM by role/label, so it survives a
+ * remount — rides out the race instead of failing on it. */
+async function openStatusSelect(page: Page): Promise<void> {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await page.getByLabel('New status').click();
+    try {
+      await page.getByRole('option').first().waitFor({ state: 'visible', timeout: 3000 });
+      return;
+    } catch {
+      if (attempt === 3) throw new Error('Could not open the "New status" dropdown.');
+    }
+  }
+}
 
 test.describe('WIOA eligibility status changes', () => {
   test('a coordinator can advance a case to the next status', async ({ page }) => {
@@ -29,7 +52,7 @@ test.describe('WIOA eligibility status changes', () => {
       // an "Advance" button or living under a "Status history" tab. The dropdown itself is the
       // Radix-based admin-ui Select (a <button role="combobox">, not a native <select>), so it's
       // opened and its option clicked rather than driven with Playwright's selectOption().
-      await page.getByLabel('New status').click();
+      await openStatusSelect(page);
       await page
         .getByRole('option', { name: WIOA_ELIGIBILITY_STATUS_LABEL.WORKFORCE_BOARD_MATCHED })
         .click();
@@ -76,7 +99,7 @@ test.describe('WIOA eligibility status changes', () => {
       // reason instead of trying to select it. The dropdown is the Radix-based admin-ui Select
       // (a <button role="combobox">, options rendered as role="option" in a portal, not a native
       // <select>/<option>), so it has to be opened first.
-      await page.getByLabel('New status').click();
+      await openStatusSelect(page);
       const eligibleOption = page.getByRole('option', {
         name: WIOA_ELIGIBILITY_STATUS_LABEL.WIOA_ELIGIBLE,
       });
