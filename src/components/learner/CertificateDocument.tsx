@@ -10,7 +10,7 @@ export function CertificateDocument({
 }) {
   const { course, evidence, certificateId } = credential;
   const issuedDate = new Date(evidence.statusUpdatedAt ?? evidence.submittedAt).toLocaleDateString(
-    undefined,
+    'en-US',
     { month: 'long', day: 'numeric', year: 'numeric' },
   );
 
