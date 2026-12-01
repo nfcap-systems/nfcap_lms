@@ -52,7 +52,13 @@ describe('advanceWioaEligibilityStatus', () => {
 
     const result = await advanceWioaEligibilityStatus(masterCase.id, 'WIOA_ELIGIBLE');
 
-    expect(result).toEqual({ ok: false, error: expect.stringMatching(/cannot move/i) });
+    // Message changed 2026-12-01 (eligibility stepper redesign) from the raw-enum "Cannot move a
+    // case from X to Y" to a human-readable, refresh-hinting message — this assertion was never
+    // updated to match, which is what CI caught.
+    expect(result).toEqual({
+      ok: false,
+      error: expect.stringMatching(/already at .* refresh to see its current status/i),
+    });
   });
 
   it('allows the linear next-step transition and records status history', async () => {
@@ -103,6 +109,38 @@ describe('advanceWioaEligibilityStatus', () => {
 
     const updated = await prisma.wioaCase.findUniqueOrThrow({ where: { id: masterCase.id } });
     expect(updated.status).toBe('WIOA_ELIGIBLE');
+  });
+
+  it('blocks DOCUMENTS_SUBMITTED while a required document is still missing', async () => {
+    const { masterCase, board } = await setupMasterCase('DOCUMENTS_PENDING');
+    const requirement = await createDocumentRequirement(board.id, 'Proof of ID');
+    await prisma.wioaDocument.create({
+      data: { masterCaseId: masterCase.id, requirementId: requirement.id, status: 'MISSING' },
+    });
+
+    const result = await advanceWioaEligibilityStatus(masterCase.id, 'DOCUMENTS_SUBMITTED');
+
+    expect(result).toEqual({ ok: false, error: expect.stringMatching(/Proof of ID/) });
+
+    const unchanged = await prisma.wioaCase.findUniqueOrThrow({ where: { id: masterCase.id } });
+    expect(unchanged.status).toBe('DOCUMENTS_PENDING');
+  });
+
+  it('allows DOCUMENTS_SUBMITTED once every document has at least been uploaded', async () => {
+    const { masterCase, board } = await setupMasterCase('DOCUMENTS_PENDING');
+    const uploaded = await createDocumentRequirement(board.id, 'Proof of ID');
+    const rejected = await createDocumentRequirement(board.id, 'Social Security Card');
+    await prisma.wioaDocument.create({
+      data: { masterCaseId: masterCase.id, requirementId: uploaded.id, status: 'UPLOADED' },
+    });
+    await prisma.wioaDocument.create({
+      data: { masterCaseId: masterCase.id, requirementId: rejected.id, status: 'REJECTED' },
+    });
+
+    await advanceWioaEligibilityStatus(masterCase.id, 'DOCUMENTS_SUBMITTED');
+
+    const updated = await prisma.wioaCase.findUniqueOrThrow({ where: { id: masterCase.id } });
+    expect(updated.status).toBe('DOCUMENTS_SUBMITTED');
   });
 
   it('a partner staff member not assigned to the case cannot advance it', async () => {

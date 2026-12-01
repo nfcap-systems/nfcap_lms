@@ -34,7 +34,7 @@ export function AppointmentsView({
     <div style={{ maxWidth: 680, margin: '0 auto', display: 'flex', flexDirection: 'column' }}>
       <div>
         <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginBottom: 6 }}>
-          <Link href="/learner/funding" style={{ color: 'var(--ink-muted)' }}>
+          <Link prefetch={false} href="/learner/funding" style={{ color: 'var(--ink-muted)' }}>
             Your WIOA funding
           </Link>
           <span style={{ margin: '0 6px' }}>›</span>

@@ -62,12 +62,68 @@
 
 html {
   height: 100%;
+  /* Reserves the vertical scrollbar's width permanently, scrollbar present or not. Without this,
+     opening any Radix dropdown/menu (sidebar NavUser, header menus, the many admin-ui Selects)
+     triggers Radix's built-in body-scroll lock, which hides the real scrollbar and compensates
+     with right padding — same total page width in theory, but the swap itself is a visible,
+     jittery one-frame shrink of the body's content width on every single menu open/close. Found
+     2026-12-01 off the coordinator case list ("jittery in clicks ... body section width getting
+     shrink"). */
+  scrollbar-gutter: stable;
 }
 
 html,
 body {
   max-width: 100vw;
-  overflow-x: hidden;
+  /* `clip`, not `hidden`. Declaring overflow-x as anything other than `visible` while overflow-y
+     stays unset forces the browser to also compute overflow-y as `auto` (CSS Overflow Module —
+     the two longhands can't mix visible/non-visible), which silently turns html/body into their
+     own scroll containers and breaks `position: sticky` for every descendant app-wide (confirmed
+     2026-12-01: the learner funding page's right rail never stuck — its computed style showed
+     `position: sticky` correctly, but its on-screen position moved 1:1 with scroll, proving
+     html/body, not the viewport, had become its sticky containing block). `clip` forbids
+     horizontal scrolling the same way `hidden` did, without triggering that pairing. */
+  overflow-x: clip;
+}
+
+/* Found 2026-12-01, same day as the fix above: that fix only covers the page's own static CSS.
+   Every Radix popover (Select, DropdownMenu, Dialog, …) uses `react-remove-scroll`, which injects
+   its own `body[data-scroll-locked] { overflow: hidden !important }` into <head> at runtime the
+   moment one opens — the exact shorthand-pairing bug the rule above exists to prevent, reintroduced
+   dynamically and with `!important`, so simply declaring `overflow-x: clip` again at equal
+   specificity loses (whichever `!important` rule is later in the cascade wins at equal
+   specificity, and theirs is injected after this stylesheet has already loaded). Reproduced via the
+   /learner/funding page's "Request funding for" Select: opening it broke `position: sticky`
+   app-wide for as long as it stayed open, making the sticky header and the sticky right rail both
+   vanish from view. `html body[...]` outranks their bare `body[...]` on specificity, which wins
+   regardless of injection order — same `!important` tool, just a selector that beats theirs.
+
+   First attempt here used `overflow-y: auto`, still broken — confirmed live (agent-browser,
+   computed styles): `auto` is itself a non-`visible` value, so it alone still turns body into a
+   scroll container (the sticky-breaking "nearest scrolling box" per the CSS Overflow spec) with
+   no pairing with overflow-x required at all. `visible` is what the html/body rule above actually
+   relies on — overflow-x: clip + overflow-y: visible is the exact pairing `<html>` already carries
+   with no issue (`clip`'s whole point is that it doesn't force the other axis non-visible the way
+   `hidden`/`auto` do), confirmed by walking the live DOM: `<html>` sat at ox:clip/oy:visible/
+   position:static the entire time and was never the problem; `<body>` was the one incorrectly
+   becoming a scroll container, and only because this override itself set oy to `auto`. */
+html body[data-scroll-locked] {
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+  /* Also neutralizes react-remove-scroll-bar's own scrollbar-width compensation (its default
+     gapMode:'margin' injects `padding-right`/`padding-left`/`padding-top`/`margin-right: {gap}px`
+     on this same selector) — found 2026-12-01, same investigation as the overflow fix above, user-
+     reported as "body width moves"/jittery on every open. `scrollbar-gutter: stable` on `<html>`
+     (above) already reserves the scrollbar's width permanently, so `document.documentElement.
+     clientWidth` is already short by that amount at all times, scrollbar visible or not — their
+     own gap measurement (`window.innerWidth - clientWidth`) then sees that permanent reservation
+     and "compensates" for it a second time, shifting content by the scrollbar's width whenever the
+     lock toggles on/off. One reservation (ours, permanent) is correct; stacking theirs on top of
+     it is the jitter. */
+  padding-right: 0 !important;
+  padding-left: 0 !important;
+  padding-top: 0 !important;
+  margin-right: 0 !important;
 }
 
 body {

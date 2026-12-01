@@ -86,7 +86,7 @@ export function ProfileView({
               <p className="text-sm text-[var(--ink-muted)]">
                 You&apos;re not enrolled in any training yet.
               </p>
-              <Link
+              <Link prefetch={false}
                 href="/learner/explore"
                 className="text-sm font-medium text-[var(--nfcap-accent)] hover:underline"
               >
@@ -103,7 +103,7 @@ export function ProfileView({
                 const total = courseLessonCount(course);
                 const done = progress?.completedLessonIds.length ?? 0;
                 return (
-                  <Link
+                  <Link prefetch={false}
                     key={course.id}
                     href={`/learner/courses/${course.id}`}
                     className="flex items-center justify-between gap-4 p-5 transition-colors hover:bg-[var(--surface-muted)]"
@@ -127,7 +127,7 @@ export function ProfileView({
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Link
+        <Link prefetch={false}
           href="/learner/portfolio"
           className="flex items-center gap-3 rounded-2xl border border-[var(--nfcap-border)] bg-[var(--surface)] p-5 shadow-card transition-colors hover:bg-[var(--surface-muted)]"
         >
@@ -142,7 +142,7 @@ export function ProfileView({
           </div>
           <Icon name="chevron-right" className="size-4 shrink-0 text-[var(--ink-muted)]" />
         </Link>
-        <Link
+        <Link prefetch={false}
           href="/learner/certificates"
           className="flex items-center gap-3 rounded-2xl border border-[var(--nfcap-border)] bg-[var(--surface)] p-5 shadow-card transition-colors hover:bg-[var(--surface-muted)]"
         >

@@ -1,7 +1,7 @@
 import { Suspense, type CSSProperties } from 'react';
 import { AppSidebar } from '@/components/admin-shell/AppSidebar';
 import { AdminHeader } from '@/components/admin-shell/AdminHeader';
-import { AccountMenuSkeleton } from '@/components/admin-shell/HeaderAccountMenu';
+import { NotificationsBellSkeleton } from '@/components/admin-shell/StaffNotificationsBell';
 import { ResolvedStaffHeaderMenus } from '@/components/admin-shell/ResolvedStaffHeaderMenus';
 import { SidebarInset, SidebarProvider } from '@/components/admin-ui/sidebar';
 import { TooltipProvider } from '@/components/admin-ui/tooltip';
@@ -28,8 +28,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <SidebarInset>
           <AdminHeader
             headerMenus={
-              <Suspense fallback={<AccountMenuSkeleton />}>
-                <ResolvedStaffHeaderMenus accountHref="/admin/account" />
+              <Suspense fallback={<NotificationsBellSkeleton />}>
+                <ResolvedStaffHeaderMenus />
               </Suspense>
             }
           />

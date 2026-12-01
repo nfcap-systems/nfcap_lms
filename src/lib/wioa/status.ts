@@ -112,17 +112,65 @@ export function nextEligibilityStatusOptions(
   return options;
 }
 
-/** Proactive mirror of the one data-dependent prerequisite gate in
- * `advanceWioaEligibilityStatus` (`src/lib/actions/wioa.ts`'s `WIOA_ELIGIBLE` document-acceptance
- * check) — read from data `CurrentStatusCard` already has, so it can disable/annotate the option before
- * Save instead of only rejecting after (docs/plans/coordinator-status-gating-kickoff.md, Finding
- * 1). Returns `null` for every status with no such gate today; a future status that grows its own
- * prerequisite gets a new case here, not a dropdown-rendering rewrite. Keep in sync with the
- * server-side check it mirrors — this does not replace that check, only previews it. */
+/** Constrained dropdown options for `WioaCase.orientationOutcome` (coordinator eligibility
+ * stepper, 2026-12-01) — a free-text column with a UI-level enum, same pattern as
+ * `FundingPipelineCard`'s `APPROVAL_STATUS_OPTIONS`. Only the first two actually let the case
+ * continue past `ORIENTATION_COMPLETED`; `ORIENTATION_OUTCOME_OPTIONS` holds all four shown in
+ * the dropdown. */
+export const ORIENTATION_ATTENDED_OUTCOMES = ['Attended in person', 'Attended virtually'];
+export const ORIENTATION_OUTCOME_OPTIONS = [
+  ...ORIENTATION_ATTENDED_OUTCOMES,
+  'No-show',
+  'Rescheduled',
+];
+
+/** Proactive mirror of the data-dependent prerequisite gates in `advanceWioaEligibilityStatus`
+ * (`src/lib/actions/wioa.ts`'s `WIOA_ELIGIBLE` document-acceptance check and `DOCUMENTS_SUBMITTED`
+ * document-upload check) — read from data `CurrentStatusCard` already has, so it can
+ * disable/annotate the option before Save instead of only rejecting after
+ * (docs/plans/coordinator-status-gating-kickoff.md, Finding 1). Returns `null` for every status
+ * with no such gate today; a future status that grows its own prerequisite gets a new case here,
+ * not a dropdown-rendering rewrite. Keep in sync with the server-side checks this mirrors — this
+ * does not replace them, only previews them.
+ *
+ * `pendingFields` carries the not-yet-saved `orientationOutcome`/`calJobsAccountId` the
+ * coordinator is currently typing into the inline continue card (2026-12-01 eligibility stepper
+ * redesign) — these two gates are read from in-progress form state, not from `documents` like the
+ * other two, so they're optional and only checked when passed. */
 export function getEligibilityBlockReason(
   documents: Pick<WioaDocumentRecord, 'status' | 'requirementName'>[],
   status: WioaEligibilityStatus,
+  pendingFields?: { orientationOutcome?: string | null; calJobsAccountId?: string | null },
 ): string | null {
+  if (status === 'ORIENTATION_COMPLETED') {
+    const outcome = pendingFields?.orientationOutcome;
+    if (!outcome) return 'Record the orientation outcome to continue.';
+    if (!ORIENTATION_ATTENDED_OUTCOMES.includes(outcome)) {
+      return `Orientation outcome is "${outcome}" — the learner must attend before this case can advance.`;
+    }
+    return null;
+  }
+
+  if (status === 'CALJOBS_COMPLETED') {
+    if (!pendingFields?.calJobsAccountId?.trim()) {
+      return 'Record the CalJOBS account ID to continue.';
+    }
+    return null;
+  }
+
+  if (status === 'DOCUMENTS_SUBMITTED') {
+    // A case must not reach "Documents Submitted" while a required document is still MISSING —
+    // UPLOADED/UNDER_REVIEW/ACCEPTED/REJECTED all mean the learner has actually submitted
+    // something (even a rejected one), so only MISSING blocks this transition.
+    const missing = documents.filter((d) => d.status === 'MISSING');
+    if (missing.length === 0) return null;
+    return missing.length === 1
+      ? `1 document still hasn't been uploaded: ${missing[0].requirementName}.`
+      : `${missing.length} documents still haven't been uploaded: ${missing
+          .map((d) => d.requirementName)
+          .join(', ')}.`;
+  }
+
   if (status !== 'WIOA_ELIGIBLE') return null;
   const unresolved = documents.filter(
     (d) => d.status !== 'ACCEPTED' && d.status !== 'NOT_APPLICABLE',
@@ -134,6 +182,36 @@ export function getEligibilityBlockReason(
         .map((d) => d.requirementName)
         .join(', ')}.`;
 }
+
+/** Next-step guidance text for Coordinator/Partner Staff's own case view (`WioaCaseDetailView.tsx`)
+ * — found 2026-12-01: that view was reusing `WIOA_ELIGIBILITY_STATUS_NEXT_STEP` above verbatim,
+ * which is written in the learner's own voice ("your case", "we match you," "Upload your
+ * documents below") and reads as if staff were the one being told to upload their own documents.
+ * Same statuses, staff-facing phrasing — describes what the *learner* is doing/needs, not an
+ * instruction to the person reading it. */
+export const WIOA_ELIGIBILITY_STATUS_STAFF_NEXT_STEP: Record<WioaEligibilityStatus, string> = {
+  REGISTERED: 'Learner profile is set up — next, match them to a workforce board.',
+  WORKFORCE_BOARD_MATCHED:
+    'Matched to a workforce board — waiting on the learner to send outreach to open their case.',
+  INITIAL_CONTACT_SENT:
+    "Learner's outreach email has been sent. Waiting to hear back from the workforce office.",
+  AWAITING_RESPONSE:
+    'Waiting to hear back from the workforce office. Learner can upload documents while they wait.',
+  ORIENTATION_SCHEDULED: 'Orientation is scheduled — check the appointment details below.',
+  ORIENTATION_COMPLETED:
+    'Orientation complete. Learner should create a CalJOBS account next, if they haven’t already.',
+  CALJOBS_COMPLETED: 'CalJOBS account created. Learner should submit their WIOA application next.',
+  WIOA_APPLICATION_SUBMITTED:
+    'Application submitted. Learner should upload any remaining required documents below.',
+  DOCUMENTS_PENDING: 'Waiting on the learner to upload the required documents below.',
+  DOCUMENTS_SUBMITTED:
+    'All documents submitted — review them and schedule the intake appointment.',
+  INTAKE_APPOINTMENT_SCHEDULED:
+    'Intake appointment is scheduled — check the appointment details below.',
+  ELIGIBILITY_UNDER_REVIEW: 'Eligibility is under review.',
+  WIOA_ELIGIBLE: 'Learner is WIOA eligible. They can now request training funding for a course.',
+  CLOSED_INELIGIBLE: 'This case is closed.',
+};
 
 /// Funding/tuition pipeline (spec Section 14) — per course, only reachable once the learner's
 /// master case is WIOA_ELIGIBLE.

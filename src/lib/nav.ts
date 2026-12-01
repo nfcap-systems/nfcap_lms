@@ -91,10 +91,42 @@ export const coordinatorNav: NavItem[] = [
   { label: 'Reports', href: '/coordinator/reports', icon: 'bar-chart' },
 ];
 
+// `/coordinator/[caseId]` and `/partner/[caseId]` are case-detail drill-downs from "All Cases"/
+// "My Cases" with no nav entry of their own — these are their roots' only *reserved* first path
+// segments, each with its own distinct nav item that must keep winning over the root's match.
+// Keyed by root href; a root not listed here has no reserved segments.
+const RESERVED_FIRST_SEGMENTS: Record<string, string[]> = {
+  '/coordinator': ['stalled', 'reports', 'account'],
+  '/partner': ['reports', 'account'],
+};
+
 export function isNavItemActive(pathname: string, href: string): boolean {
-  if (href === '/learner' || href === '/admin' || href === '/partner' || href === '/coordinator') {
+  // `/learner` (Home) and `/admin` (Dashboard) are true dashboard roots with their own sibling
+  // sections (`/learner/my-learning`, `/admin/courses`, …) — an exact match only, or every sibling
+  // page would also light up "Home"/"Dashboard" via the startsWith fallback below.
+  if (href === '/learner' || href === '/admin') {
     return pathname === href;
   }
+
+  // `/coordinator` (All Cases) and `/partner` (My Cases) are a third shape — list pages whose only
+  // sub-routes are their own detail drill-downs (`/coordinator/[caseId]`), not separate sibling
+  // sections. The old exact-match rule was wrong here: opening a case from "All Cases" left the
+  // sidebar with nothing highlighted, because the one item that should still read as "you're in
+  // this section" was excluded from the normal startsWith rule every other nav item gets (found
+  // 2026-12-01). But a plain startsWith is wrong too — `/coordinator/stalled` and
+  // `/coordinator/reports` are real siblings with their own nav entries, and `/coordinator` is a
+  // prefix of both, which would highlight "All Cases" alongside them. Excluding those reserved
+  // first segments keeps the case-detail drill-down matching "All Cases" without also matching its
+  // actual siblings.
+  const reserved = RESERVED_FIRST_SEGMENTS[href];
+  if (reserved) {
+    if (pathname === href) return true;
+    const rest = pathname.startsWith(`${href}/`) ? pathname.slice(href.length + 1) : null;
+    if (rest === null) return false;
+    const firstSegment = rest.split('/')[0];
+    return !reserved.includes(firstSegment);
+  }
+
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

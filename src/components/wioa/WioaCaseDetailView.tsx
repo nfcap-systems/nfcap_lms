@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { showActionError } from '@/lib/toast';
+import { cn } from '@/lib/cn';
 import { Badge, Button, Field, Input, Textarea } from '@/components/ui';
 import { Icon } from '@/components/icons';
 // All of this file's dropdowns are migrated off the bare-native @/components/ui Select (no
@@ -41,7 +42,7 @@ import type {
 } from '@/generated/prisma/enums';
 import {
   WIOA_STATUS_LABEL,
-  WIOA_STATUS_NEXT_STEP,
+  WIOA_ELIGIBILITY_STATUS_STAFF_NEXT_STEP,
   WIOA_UI_PHASES,
   WIOA_ELIGIBILITY_STATUS_ORDER,
   WIOA_ELIGIBILITY_STATUS_PHASE,
@@ -52,6 +53,7 @@ import {
   getEligibilityBlockReason,
   getFundingSequencingBlockReason,
   getFundingStatusBlockReason,
+  ORIENTATION_OUTCOME_OPTIONS,
 } from '@/lib/wioa/status';
 
 type FundingRequest = NonNullable<WioaCaseDetail['fundingRequests']>[number];
@@ -123,7 +125,7 @@ function wrapLabel(label: string) {
   );
 }
 
-type View = 'overview' | 'documents' | 'history';
+type View = 'overview' | 'documents';
 
 export function WioaCaseDetailView({
   wioaCase,
@@ -139,6 +141,8 @@ export function WioaCaseDetailView({
 }) {
   const [, startTransition] = useTransition();
   const [view, setView] = useState<View>('overview');
+  const isCoordinator = basePath === '/coordinator';
+  const phase = useEligibilityPhase(wioaCase);
 
   return (
     <div className="flex flex-col gap-5">
@@ -149,31 +153,75 @@ export function WioaCaseDetailView({
         onBack={() => setView('overview')}
       />
 
+      {/* Page-level closed-case banner (coordinator only) — visible regardless of which tab is
+          open, replacing the inline `.path-terminal` render that used to live only inside
+          EligibilitySection. /partner keeps that inline render untouched. */}
+      {isCoordinator && wioaCase.status === 'CLOSED_INELIGIBLE' && (
+        <div className="case-banner">
+          <span>
+            ✕ {WIOA_STATUS_LABEL.CLOSED_INELIGIBLE} — this case has been closed and recorded as not
+            WIOA eligible{wioaCase.closureReason ? `: ${wioaCase.closureReason}` : ''}.
+          </span>
+        </div>
+      )}
+
       <CaseHeader wioaCase={wioaCase} />
 
       {view === 'documents' && (
         <DocumentsView wioaCase={wioaCase} startTransition={startTransition} />
       )}
 
-      {view === 'history' && <HistoryView wioaCase={wioaCase} />}
-
       {view === 'overview' && (
         <>
-          <EligibilitySection wioaCase={wioaCase} />
+          {/* Full width, above the grid (2026-12-01) — matches the width this has always had.
+              The step row is here too, not the card below it (see .bodygrid's comment): only the
+              card/readback-note moved into the grid, which is what the step row's own height
+              otherwise prevented. */}
+          <EligibilityTabsHeader isCoordinator={isCoordinator} phase={phase} />
+          {!phase.isClosed && (
+            <EligibilityStepRow
+              wioaCase={wioaCase}
+              phase={phase.selectedPhase}
+              isCurrentPhase={phase.selectedPhase === phase.currentPhase}
+            />
+          )}
 
+          {/* One shared grid for the rest of the overview (2026-12-01 — previously the eligibility
+              card and its rail were their own single-row grid above this one; when the rail (Case
+              details + Activity) ran taller than the card, which it usually does, "Course funding"
+              below had to wait for the taller rail before it could start, leaving a large dead gap
+              under the shorter card. One grid lets the left column (eligibility card → funding
+              cards) and right column (eligibility rail panels → the rest of the rail) each flow at
+              their own height instead of being forced to match row-for-row — and since the tab
+              strip + step row above are now outside this grid entirely, the grid's top edge is the
+              "You are here" card's own top edge, which is what lines it up with the right rail's
+              first panel instead of the rail starting well above the card. */}
           <div className="bodygrid">
             <div>
+              {!phase.isClosed && (
+                <EligibilityPhaseBody
+                  wioaCase={wioaCase}
+                  isCurrentPhase={phase.selectedPhase === phase.currentPhase}
+                  isCoordinator={isCoordinator}
+                  onReturnToCurrent={() =>
+                    phase.currentPhaseIndex >= 0 &&
+                    phase.setSelectedPhase(phase.currentPhase as (typeof WIOA_UI_PHASES)[number])
+                  }
+                  canGoBack={phase.currentPhaseIndex > 0}
+                  onGoBack={() =>
+                    phase.currentPhaseIndex > 0 &&
+                    phase.setSelectedPhase(WIOA_UI_PHASES[phase.currentPhaseIndex - 1])
+                  }
+                />
+              )}
+
               <div className="sect-h">
                 Course funding — one per course, independently advanceable
               </div>
               {!wioaCase.fundingRequests || wioaCase.fundingRequests.length === 0 ? (
                 <>
                   <EmptyFundingCard wioaCase={wioaCase} />
-                  <DocumentsInlineCard
-                    wioaCase={wioaCase}
-                    startTransition={startTransition}
-                    onOpenDocuments={() => setView('documents')}
-                  />
+                  <DocumentsInlineCard wioaCase={wioaCase} startTransition={startTransition} />
                 </>
               ) : (
                 wioaCase.fundingRequests.map((fr) => <FundingSection key={fr.id} courseCase={fr} />)
@@ -187,7 +235,7 @@ export function WioaCaseDetailView({
                 !wioaCase.fundingRequests || wioaCase.fundingRequests.length === 0
               }
               onOpenDocuments={() => setView('documents')}
-              onOpenHistory={() => setView('history')}
+              showEligibilityPanels={isCoordinator && !phase.isClosed}
             />
           </div>
         </>
@@ -232,14 +280,14 @@ function CaseCrumb({
             {wioaCase.learnerName}
           </button>
           <span className="sep">/</span>
-          <span className="cur">{view === 'documents' ? 'Document review' : 'Status history'}</span>
+          <span className="cur">Document review</span>
         </>
       )}
     </div>
   );
 }
 
-/** The .rhdr header shared by the overview, documents and history views (CRD02/CRD03 redraw,
+/** The .rhdr header shared by the overview and documents views (CRD02/CRD03 redraw,
  * 2026-11-28) — replaces the old .phdr/.pring completion-ring shell for this screen. No course
  * title here (QC finding Q-1/S4 — courses belong to the funding section, not the case header). */
 function CaseHeader({ wioaCase }: { wioaCase: WioaCaseDetail }) {
@@ -260,17 +308,11 @@ function CaseHeader({ wioaCase }: { wioaCase: WioaCaseDetail }) {
   );
 }
 
-/** Eligibility as a click-through tab strip across its 5 phases (DEMO-1 item 1) — a sibling of
- * each funding path below it (DEMO-2), using the existing WIOA_UI_PHASES/
- * WIOA_ELIGIBILITY_STATUS_PHASE map rather than a new one. Matches
- * temp_ss/mockups/WIOA-PIPELINE-I-unified-step-component.html: a done phase is clickable and opens
- * a read-only "readback" panel of its own step(s), the current phase's tab opens the live
- * step row + advance control (EligibilityPhasePanel/CurrentStatusCard below). A terminal case
- * status replaces the whole strip rather than rendering as a step in it (same rule as the funding
- * paths, QC finding Q-2). Entirely driven by WIOA_UI_PHASES's length — "Eligibility Process" split
- * into it plus "Eligibility Review" (2026-11-30, its 8-step row was overflowing its card on a real
- * window width) without touching any of the logic here. */
-function EligibilitySection({ wioaCase }: { wioaCase: WioaCaseDetail }) {
+/** Click-through phase state shared by `EligibilityTabsHeader` (the label + tab strip, full page
+ * width) and `EligibilityPhasePanel` (the step row + advance control, now inside `.bodygrid`'s
+ * left column — 2026-12-01, split out of one `EligibilitySection` component so those two pieces
+ * can render in different places in the page while still sharing one `selectedPhase`). */
+function useEligibilityPhase(wioaCase: WioaCaseDetail) {
   const isClosed = wioaCase.status === 'CLOSED_INELIGIBLE';
   const currentPhase = WIOA_ELIGIBILITY_STATUS_PHASE[wioaCase.status];
   const currentPhaseIndex = WIOA_UI_PHASES.indexOf(currentPhase as (typeof WIOA_UI_PHASES)[number]);
@@ -287,7 +329,31 @@ function EligibilitySection({ wioaCase }: { wioaCase: WioaCaseDetail }) {
     setTrackedPhase(currentPhase);
     if (currentPhaseIndex >= 0) setSelectedPhase(currentPhase as (typeof WIOA_UI_PHASES)[number]);
   }
+  return { isClosed, currentPhase, currentPhaseIndex, selectedPhase, setSelectedPhase };
+}
 
+/** Eligibility as a click-through tab strip across its 5 phases (DEMO-1 item 1) — a sibling of
+ * each funding path below it (DEMO-2), using the existing WIOA_UI_PHASES/
+ * WIOA_ELIGIBILITY_STATUS_PHASE map rather than a new one. Matches
+ * temp_ss/mockups/WIOA-PIPELINE-I-unified-step-component.html: a done phase is clickable and opens
+ * a read-only "readback" panel of its own step(s), the current phase's tab opens the live
+ * step row + advance control (`EligibilityPhasePanel`, rendered separately — see that component's
+ * own comment). A terminal case status replaces the whole strip rather than rendering as a step in
+ * it (same rule as the funding paths, QC finding Q-2). Entirely driven by WIOA_UI_PHASES's length —
+ * "Eligibility Process" split into it plus "Eligibility Review" (2026-11-30, its 8-step row was
+ * overflowing its card on a real window width) without touching any of the logic here.
+ *
+ * Full page width, deliberately outside `.bodygrid` (2026-12-01) — `EligibilityPhasePanel` below
+ * it is the one that's inside the grid's left column, so its "You are here" card starts level with
+ * the right rail's first panel instead of the grid having to account for this header's height too. */
+function EligibilityTabsHeader({
+  isCoordinator,
+  phase,
+}: {
+  isCoordinator: boolean;
+  phase: ReturnType<typeof useEligibilityPhase>;
+}) {
+  const { isClosed, currentPhaseIndex, selectedPhase, setSelectedPhase } = phase;
   return (
     // min-w-0: this is a flex item of the page's outer flex-col container, and flex items default
     // to min-width:auto (content-based), not 0 — without this override, the step row's own
@@ -299,67 +365,62 @@ function EligibilitySection({ wioaCase }: { wioaCase: WioaCaseDetail }) {
       <div className="sect-h">
         Eligibility — one per learner{!isClosed && ', click a completed phase to review it'}
       </div>
-      {isClosed ? (
+      {isClosed && isCoordinator ? (
+        // The page-level `.case-banner` (WioaCaseDetailView's main return) already covers this
+        // for the coordinator path — nothing further to render here.
+        null
+      ) : isClosed ? (
         <div className="path-terminal">
           <span>✕</span>
           <span>{WIOA_STATUS_LABEL.CLOSED_INELIGIBLE}</span>
         </div>
       ) : (
-        <>
-          <div className="elig-tabs">
-            {WIOA_UI_PHASES.map((p, i) => {
-              const reached = i <= currentPhaseIndex;
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  disabled={!reached}
-                  className={[
-                    'elig-tab',
-                    i < currentPhaseIndex ? 'done' : i === currentPhaseIndex ? 'is-now' : '',
-                    p === selectedPhase ? 'selected' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  onClick={() => reached && setSelectedPhase(p)}
-                >
-                  <span className="elig-tab-label">{p}</span>
-                  {i === currentPhaseIndex && <span className="elig-cap">You are here</span>}
-                </button>
-              );
-            })}
-          </div>
-
-          <EligibilityPhasePanel
-            wioaCase={wioaCase}
-            phase={selectedPhase}
-            isCurrentPhase={selectedPhase === currentPhase}
-            onReturnToCurrent={() =>
-              currentPhaseIndex >= 0 &&
-              setSelectedPhase(currentPhase as (typeof WIOA_UI_PHASES)[number])
-            }
-          />
-        </>
+        <div className="elig-tabs">
+          {WIOA_UI_PHASES.map((p, i) => {
+            const reached = i <= currentPhaseIndex;
+            return (
+              <button
+                key={p}
+                type="button"
+                disabled={!reached}
+                className={[
+                  'elig-tab',
+                  i < currentPhaseIndex ? 'done' : i === currentPhaseIndex ? 'is-now' : '',
+                  p === selectedPhase ? 'selected' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onClick={() => reached && setSelectedPhase(p)}
+              >
+                <span className="elig-tab-label">{p}</span>
+                {i === currentPhaseIndex && <span className="elig-cap">You are here</span>}
+              </button>
+            );
+          })}
+        </div>
       )}
     </div>
   );
 }
 
-/** One pane of the tab strip above — the same step component either way: a past phase's steps
- * all render done (read-only, "doesn't move the case"), the current phase's steps split into
- * done/now/not-reached and dock the live advance control (CurrentStatusCard) right under them.
- * One shared `.elig-step` component for every phase instead of a different shape per tab
+/** The step row for one pane of the tab strip above — full page width, rendered right after
+ * `EligibilityTabsHeader`'s tabs (2026-12-01 split: this used to open `EligibilityPhaseBody`'s
+ * `.elig-panel` together as one component, both narrowed to the grid's left column; the right
+ * rail's first panel then started level with the tabs instead of level with the card below this
+ * row, since the row's own height pushed the card down further than the rail. Splitting the row
+ * out to sit beside the tabs, full width, and leaving only the card/readback-note inside the grid
+ * is what lines the card up with the rail). A past phase's steps all render done (read-only,
+ * "doesn't move the case"), the current phase's steps split into done/now/not-reached. One shared
+ * `.elig-step` component for every phase instead of a different shape per tab
  * (temp_ss/mockups/WIOA-PIPELINE-I-unified-step-component.html's whole point). */
-function EligibilityPhasePanel({
+function EligibilityStepRow({
   wioaCase,
   phase,
   isCurrentPhase,
-  onReturnToCurrent,
 }: {
   wioaCase: WioaCaseDetail;
   phase: (typeof WIOA_UI_PHASES)[number];
   isCurrentPhase: boolean;
-  onReturnToCurrent: () => void;
 }) {
   // WIOA_ELIGIBLE is terminal — it replaces the path rather than rendering as a step in it (same
   // rule as CLOSED_INELIGIBLE and the funding paths, QC finding Q-2), so it's never one of
@@ -376,34 +437,82 @@ function EligibilityPhasePanel({
   // every earlier phase is already necessarily complete once the case reaches WIOA_ELIGIBLE.
   const phaseComplete = !isCurrentPhase || (phase === 'Eligibility Review' && isEligible);
 
-  return (
-    <div className={isCurrentPhase ? 'elig-panel is-active' : 'elig-panel'}>
-      <div className="elig-steprow">
-        {statuses.map((s, i) => {
-          const history = wioaCase.statusHistory.find((h) => h.status === s);
-          const done = phaseComplete || i < liveIndex;
-          const now = !phaseComplete && i === liveIndex;
-          return (
-            <div key={s} className={`elig-step${done ? ' done' : ''}${now ? ' now' : ''}`}>
-              <div className="elig-step-circle">{done ? '✓' : i + 1}</div>
-              <div className="elig-step-text">
-                <div className="elig-step-label">{WIOA_STATUS_LABEL[s]}</div>
-                <div className="elig-step-sub">
-                  {history ? formatDate(history.changedAt) : now ? 'In progress' : 'Not reached'}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+  const stepItems = statuses.map((s, i) => {
+    const history = wioaCase.statusHistory.find((h) => h.status === s);
+    const done = phaseComplete || i < liveIndex;
+    const now = !phaseComplete && i === liveIndex;
+    const sub = history ? formatDate(history.changedAt) : now ? 'In progress' : 'Not reached';
+    return { s, i, done, now, sub };
+  });
 
+  return (
+    // min-w-0: this row is now a direct child of the page's outer flex-col container (split out
+    // of EligibilityTabsHeader's own min-w-0 wrapper 2026-12-01 — see this component's own
+    // comment), so it needs that same override itself, or its labels stop truncating and force
+    // the page wider again (the 2026-11-30 bug this guards against).
+    // Coordinator and Partner Staff share the same flat-underline step row (reverted from a
+    // coordinator-only connected-circle treatment after review found it added a visual layer
+    // without adding information the flat row didn't already carry).
+    <div className="elig-steprow min-w-0">
+      {stepItems.map(({ s, i, done, now, sub }) => (
+        <div
+          key={s}
+          className={`elig-step${done ? ' done' : ''}${now ? ' now' : ''}`}
+          // .elig-step's 170px max-width keeps a 1-2-item phase (Registration/Matching/Contact)
+          // from stretching one step absurdly wide across the whole row. That same cap left a
+          // big dead gap on the right of a 3-4-item phase (Eligibility Process/Review) once this
+          // row became full page width (2026-12-01) instead of a narrower grid column — lifted
+          // here, per row, only once there are enough items for flex:1 to fill the width itself
+          // rather than hit the cap.
+          style={stepItems.length >= 3 ? { maxWidth: 'none' } : undefined}
+        >
+          <div className="elig-step-circle">{done ? '✓' : i + 1}</div>
+          <div className="elig-step-text">
+            <div className="elig-step-label">{WIOA_STATUS_LABEL[s]}</div>
+            <div className="elig-step-sub">{sub}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The card/readback-note under `EligibilityStepRow` — inside `.bodygrid`'s left column (see that
+ * grid's own comment), unlike the step row above it, which stays full width. */
+function EligibilityPhaseBody({
+  wioaCase,
+  isCurrentPhase,
+  isCoordinator,
+  onReturnToCurrent,
+  canGoBack,
+  onGoBack,
+}: {
+  wioaCase: WioaCaseDetail;
+  isCurrentPhase: boolean;
+  isCoordinator: boolean;
+  onReturnToCurrent: () => void;
+  canGoBack?: boolean;
+  onGoBack?: () => void;
+}) {
+  const isEligible = wioaCase.status === 'WIOA_ELIGIBLE';
+
+  return (
+    <div className="elig-panel">
       {isCurrentPhase ? (
         isEligible ? (
           <p className="path-current" style={{ marginTop: 8 }}>
             <b>WIOA Eligible.</b> No advance control here anymore — everything below is per-course.
           </p>
         ) : (
-          <CurrentStatusCard wioaCase={wioaCase} />
+          // Case details + Activity (previously a side-by-side rail here) now live at the top of
+          // the page's one shared right rail (`RightRail`'s `showEligibilityPanels`) instead —
+          // see the 2026-12-01 comment on the overview's `.bodygrid` above.
+          <CurrentStatusCard
+            wioaCase={wioaCase}
+            isCoordinator={isCoordinator}
+            canGoBack={canGoBack}
+            onGoBack={onGoBack}
+          />
         )
       ) : (
         <p className="elig-readback-note">
@@ -422,7 +531,7 @@ function RightRail({
   partnerStaffRoster,
   hideDocumentsPanel,
   onOpenDocuments,
-  onOpenHistory,
+  showEligibilityPanels,
 }: {
   wioaCase: WioaCaseDetail;
   partnerStaffRoster?: LearnerRecord[];
@@ -430,8 +539,14 @@ function RightRail({
    * yet — showing this panel too would duplicate the same count/review action twice on one
    * screen. */
   hideDocumentsPanel?: boolean;
+  /** Prepends the "Case details" panel that used to live in its own rail beside the eligibility
+   * card (2026-12-01 — merged here so the page has one continuous right column instead of two
+   * stacked grids that each forced their row to match their taller side, leaving a dead gap under
+   * the shorter one; see the overview's `.bodygrid` comment). Coordinator only (same scope the
+   * old `EligibilityRightRail` had), and not once the case is closed — the page-level
+   * `.case-banner` covers that state instead. */
+  showEligibilityPanels?: boolean;
   onOpenDocuments: () => void;
-  onOpenHistory: () => void;
 }) {
   const nextAppointment = wioaCase.appointments.find(
     (a) => !a.completedAt && new Date(a.scheduledAt) >= new Date(),
@@ -441,8 +556,65 @@ function RightRail({
   ).length;
   const docsAccepted = wioaCase.documents.filter((d) => d.status === 'ACCEPTED').length;
 
+  // Appended rather than interleaved by real timestamp — this list's job is "what moved
+  // recently," not a perfectly merged timeline across every field this case tracks.
+  const activity = [...wioaCase.statusHistory].reverse().map((h) => ({
+    message: `Moved to ${WIOA_STATUS_LABEL[h.status]}`,
+    by: h.changedByName,
+    at: formatDate(h.changedAt),
+  }));
+  if (wioaCase.etplInterestDeclaredAt) {
+    activity.push({
+      message: 'ETPL interest declared',
+      by: '—',
+      at: formatDate(wioaCase.etplInterestDeclaredAt),
+    });
+  }
+
   return (
     <div>
+      {showEligibilityPanels && (
+        <div className="rpanel">
+          <div className="rpanel-h">
+            <span className="left">Case details</span>
+          </div>
+          <div className="rpanel-b">
+            <div className="rpanel-row">
+              <span className="k">Learner</span>
+              <span className="v">{wioaCase.learnerName}</span>
+            </div>
+            <div className="rpanel-row">
+              <span className="k">Email</span>
+              <span className="v">{wioaCase.learnerEmail}</span>
+            </div>
+            <div className="rpanel-row">
+              <span className="k">Board</span>
+              <span className="v">{wioaCase.boardName ?? '—'}</span>
+            </div>
+            <div className="rpanel-row">
+              <span className="k">Stage</span>
+              <span className="v">{WIOA_STATUS_LABEL[wioaCase.status]}</span>
+            </div>
+            <div className="rpanel-row">
+              <span className="k">ETPL interest</span>
+              <span className="v">
+                {wioaCase.etplInterestDeclaredAt
+                  ? `Declared ${formatDate(wioaCase.etplInterestDeclaredAt)}`
+                  : 'Not recorded'}
+              </span>
+            </div>
+            <div className="rpanel-row">
+              <span className="k">Orientation outcome</span>
+              <span className="v">{wioaCase.orientationOutcome ?? 'Not recorded'}</span>
+            </div>
+            <div className="rpanel-row">
+              <span className="k">CalJOBS account ID</span>
+              <span className="v">{wioaCase.calJobsAccountId ?? '—'}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {partnerStaffRoster ? (
         <div className="rpanel">
           <div className="rpanel-h">
@@ -528,19 +700,36 @@ function RightRail({
         </div>
       </div>
 
+      {/* Activity + Status history used to be two separate panels showing overlapping data (a
+          recent-events list and a count + link to a dedicated page of the same underlying log) —
+          merged into one here, last in the rail (2026-12-01, found redundant once both sat in
+          this one rail instead of two separate ones). The dedicated page (`HistoryView`, the old
+          "View full history" button's target) is gone with it — this list already shows every
+          entry, not just the most recent few, so the separate page had nothing the scroll area
+          here doesn't. */}
       <div className="rpanel">
         <div className="rpanel-h">
           <span className="left">
-            Status history <span className="cnt">{wioaCase.statusHistory.length}</span>
+            Activity <span className="cnt">{wioaCase.statusHistory.length}</span>
           </span>
         </div>
-        <div className="rpanel-b">
-          Append-only log of every eligibility and funding change.
-          <div style={{ marginTop: 9 }}>
-            <Button size="sm" variant="outline" onClick={onOpenHistory}>
-              View full history
-            </Button>
-          </div>
+        <div className="rpanel-b" style={{ maxHeight: 220, overflow: 'auto' }}>
+          {activity.length === 0
+            ? 'No activity yet.'
+            : activity.map((a, i) => (
+                <div
+                  key={i}
+                  style={{
+                    padding: '6px 0',
+                    borderTop: i === 0 ? 'none' : '1px solid var(--nfcap-border)',
+                  }}
+                >
+                  <div style={{ color: 'var(--ink)' }}>{a.message}</div>
+                  <div style={{ fontSize: 11, marginTop: 1 }}>
+                    by {a.by} · {a.at}
+                  </div>
+                </div>
+              ))}
         </div>
       </div>
     </div>
@@ -663,60 +852,6 @@ function AddAdHocDocumentRequirement({
         >
           Cancel
         </Button>
-      </div>
-    </div>
-  );
-}
-
-function HistoryView({ wioaCase }: { wioaCase: WioaCaseDetail }) {
-  return (
-    <div style={{ paddingTop: 8, display: 'grid', gridTemplateColumns: '1fr 1px 320px', gap: 28 }}>
-      <div>
-        <p className="panel-h">Status history</p>
-        <p className="panel-sub">Every transition this case has recorded, oldest to most recent.</p>
-        <div className="tl">
-          {[...wioaCase.statusHistory].reverse().map((h, i, arr) => {
-            const isCurrent = i === arr.length - 1;
-            return (
-              <div key={h.id} className={isCurrent ? 'tlrow current' : 'tlrow'}>
-                <div className="tldot" />
-                <div className="tl-status">{WIOA_STATUS_LABEL[h.status]}</div>
-                <div className="tl-meta">
-                  {formatDate(h.changedAt)} — recorded by {h.changedByName}
-                  {isCurrent && ' · current status'}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {wioaCase.communications.length > 0 && (
-          <div className="border-t border-[var(--nfcap-border)] pt-4 mt-5">
-            <p className="mb-2 text-sm font-medium text-[var(--ink)]">Outreach log</p>
-            <div className="flex flex-col gap-2">
-              {wioaCase.communications.map((c) => (
-                <div key={c.id} className="text-sm text-[var(--ink-muted)]">
-                  {COMMUNICATION_LABEL[c.channel]}
-                  {c.channel !== 'NOTE' && <> to {c.recipient}</>} — {formatDate(c.sentAt)}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="ov-sep" />
-
-      <div>
-        <p className="panel-h" style={{ fontSize: 13.5 }}>
-          Why this matters
-        </p>
-        <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
-          Several of the funding journey&apos;s steps — orientation, CalJOBS, the application, the
-          intake appointment and the eligibility decision — happen with the workforce board, outside
-          this system. Coordinators record each status here as it&apos;s confirmed; the record is
-          never editable after the fact, only appended to.
-        </p>
       </div>
     </div>
   );
@@ -1110,18 +1245,18 @@ function EmptyFundingCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
  * Found 2026-11-30: this used to be a read-only list with no way into the full `DocumentsView`,
  * so `AddAdHocDocumentRequirement` (Q9e) was unreachable for any case still before its first
  * funding request — which is most of a case's life, since that's everything through Eligibility
- * Process. `onOpenDocuments` mirrors `RightRail`'s "Review documents" button so the same entry
- * point exists regardless of funding-request state, and this card no longer bails out at zero
- * documents — staff need to be able to add the first ad-hoc requirement too, not just review
- * ones the board's standard checklist already created. */
+ * Process. Found again 2026-12-01: routing to the separate `DocumentsView` just to reach that one
+ * control duplicated this same list on a second screen for no reason — `AddAdHocDocumentRequirement`
+ * now renders directly below the list here instead, so there's no second view for a case in this
+ * state at all; this card no longer bails out at zero documents either, since staff need to be
+ * able to add the first ad-hoc requirement too, not just review ones the board's standard
+ * checklist already created. */
 function DocumentsInlineCard({
   wioaCase,
   startTransition,
-  onOpenDocuments,
 }: {
   wioaCase: WioaCaseDetail;
   startTransition: ReturnType<typeof useTransition>[1];
-  onOpenDocuments: () => void;
 }) {
   const docsAccepted = wioaCase.documents.filter((d) => d.status === 'ACCEPTED').length;
   const docsAwaiting = wioaCase.documents.filter(
@@ -1148,11 +1283,7 @@ function DocumentsInlineCard({
             </div>
           </div>
         )}
-        <div style={{ marginTop: 9 }}>
-          <Button size="sm" variant="outline" onClick={onOpenDocuments}>
-            Review documents
-          </Button>
-        </div>
+        <AddAdHocDocumentRequirement wioaCase={wioaCase} startTransition={startTransition} />
       </div>
     </div>
   );
@@ -1406,191 +1537,253 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
             />
             ETPL provider confirmed
           </label>
-          <GatedField
-            label="Requested amount"
-            value={requestedAmount}
-            locked={false}
-            display={(v) => formatMoney(Number(v)) ?? v}
-          >
-            <Field label="Requested amount" htmlFor={`pcRequestedAmount-${courseCase.id}`}>
-              <div className="relative">
-                <span
-                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px]"
-                  style={{ left: '14px', color: 'var(--ink-muted)' }}
-                >
-                  $
-                </span>
+          <div className="flex gap-4 items-start flex-wrap">
+            <GatedField
+              label="Requested amount"
+              value={requestedAmount}
+              locked={false}
+              display={(v) => formatMoney(Number(v)) ?? v}
+              className="flex-1 min-w-[220px]"
+            >
+              <Field
+                label="Requested amount"
+                htmlFor={`pcRequestedAmount-${courseCase.id}`}
+                className="w-48"
+              >
+                <div className="relative">
+                  <span
+                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px]"
+                    style={{ left: '14px', color: 'var(--ink-muted)' }}
+                  >
+                    $
+                  </span>
+                  <Input
+                    id={`pcRequestedAmount-${courseCase.id}`}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={requestedAmount}
+                    onChange={(e) => setRequestedAmount(e.target.value)}
+                    onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+                    style={{ paddingLeft: '28px' }}
+                  />
+                </div>
+              </Field>
+            </GatedField>
+            <GatedField
+              label="Request submitted at"
+              value={submittedAt}
+              locked={false}
+              display={formatDate}
+              className="flex-1 min-w-[220px]"
+            >
+              <Field
+                label="Request submitted at"
+                htmlFor={`pcSubmittedAt-${courseCase.id}`}
+                className="w-64"
+              >
                 <Input
-                  id={`pcRequestedAmount-${courseCase.id}`}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={requestedAmount}
-                  onChange={(e) => setRequestedAmount(e.target.value)}
+                  id={`pcSubmittedAt-${courseCase.id}`}
+                  type="datetime-local"
+                  value={submittedAt}
+                  onChange={(e) => setSubmittedAt(e.target.value)}
                   onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
-                  style={{ paddingLeft: '28px' }}
                 />
-              </div>
-            </Field>
-          </GatedField>
-          <GatedField
-            label="Request submitted at"
-            value={submittedAt}
-            locked={false}
-            display={formatDate}
-          >
-            <Field label="Request submitted at" htmlFor={`pcSubmittedAt-${courseCase.id}`}>
-              <Input
-                id={`pcSubmittedAt-${courseCase.id}`}
-                type="datetime-local"
-                value={submittedAt}
-                onChange={(e) => setSubmittedAt(e.target.value)}
-                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
-              />
-            </Field>
-          </GatedField>
+              </Field>
+            </GatedField>
+          </div>
         </>
       )}
 
       {nextStatus === 'TUITION_APPROVED' && (
         <>
-          <GatedField
-            label="Case manager notified at"
-            value={caseManagerNotifiedAt}
-            locked={false}
-            display={formatDate}
-          >
-            <Field
+          <div className="flex gap-4 items-start flex-wrap">
+            <GatedField
               label="Case manager notified at"
-              htmlFor={`pcCaseManagerNotifiedAt-${courseCase.id}`}
+              value={caseManagerNotifiedAt}
+              locked={false}
+              display={formatDate}
+              className="flex-1 min-w-[220px]"
             >
-              <Input
-                id={`pcCaseManagerNotifiedAt-${courseCase.id}`}
-                type="datetime-local"
-                value={caseManagerNotifiedAt}
-                onChange={(e) => setCaseManagerNotifiedAt(e.target.value)}
-                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
-              />
-            </Field>
-          </GatedField>
-          <GatedField
-            label="Funding review status"
-            value={fundingReviewStatus}
-            locked={false}
-            display={(v) => v}
-          >
-            <Field label="Funding review status" htmlFor={`pcFundingReviewStatus-${courseCase.id}`}>
-              {/* Radix intercepts Enter to pick the highlighted item while the listbox is open, so
-                  the shared Enter-to-submit behavior only applies once the trigger itself is
-                  focused and the popover is closed; no clean way to also submit mid-selection. */}
-              <Select value={fundingReviewStatus} onValueChange={setFundingReviewStatus}>
-                <SelectTrigger
-                  id={`pcFundingReviewStatus-${courseCase.id}`}
-                  className="w-full"
-                  disabled={!!blockReason || pending}
-                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
-                >
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {approvalStatusSelectOptions(fundingReviewStatus).map((opt) => (
-                    <SelectItem key={opt} value={opt}>
-                      {opt}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          </GatedField>
-          <GatedField label="ITA issued at" value={itaIssuedAt} locked={false} display={formatDate}>
-            <Field label="ITA issued at" htmlFor={`pcIta-${courseCase.id}`}>
-              <Input
-                id={`pcIta-${courseCase.id}`}
-                type="datetime-local"
-                value={itaIssuedAt}
-                onChange={(e) => setItaIssuedAt(e.target.value)}
-                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
-              />
-            </Field>
-          </GatedField>
-          <GatedField
-            label="Approved amount"
-            value={approvedAmount}
-            locked={false}
-            display={(v) => formatMoney(Number(v)) ?? v}
-          >
-            <Field label="Approved amount" htmlFor={`pcAmount-${courseCase.id}`}>
-              <div className="relative">
-                <span
-                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px]"
-                  style={{ left: '14px', color: 'var(--ink-muted)' }}
-                >
-                  $
-                </span>
-                <Input
-                  id={`pcAmount-${courseCase.id}`}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={approvedAmount}
-                  onChange={(e) => setApprovedAmount(e.target.value)}
-                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
-                  style={{ paddingLeft: '28px' }}
-                />
-              </div>
-              {/* A native <datalist> suggestion here only ever showed the bare number (e.g.
-                  "1200") with no label explaining where it came from — confusing to a coordinator
-                  who didn't type it themselves, and datalist's own `label` attribute isn't
-                  rendered consistently across browsers to fix that. An explicit, labeled button
-                  gives the same one-click fill with none of that ambiguity (2026-11-30). */}
-              {funding?.requestedAmount != null &&
-                approvedAmount !== String(funding.requestedAmount) && (
-                  <button
-                    type="button"
-                    onClick={() => setApprovedAmount(String(funding.requestedAmount))}
-                    className="mt-1.5 self-start text-xs text-[var(--nfcap-accent)] hover:underline"
-                  >
-                    Use requested amount ({formatMoney(funding.requestedAmount)})
-                  </button>
-                )}
-            </Field>
-          </GatedField>
-          <GatedField
-            label="Approval date"
-            value={approvalDate}
-            locked={false}
-            display={formatDate}
-          >
-            <Field label="Approval date" htmlFor={`pcApprovalDate-${courseCase.id}`}>
-              <Input
-                id={`pcApprovalDate-${courseCase.id}`}
-                type="date"
-                value={approvalDate}
-                onChange={(e) => setApprovalDate(e.target.value)}
-                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
-              />
-            </Field>
-          </GatedField>
-          <Field label="Authorization status (optional)" htmlFor={`pcAuthStatus-${courseCase.id}`}>
-            {/* See fundingReviewStatus above re: Enter-to-submit being on the trigger only. */}
-            <Select value={authorizationStatus} onValueChange={setAuthorizationStatus}>
-              <SelectTrigger
-                id={`pcAuthStatus-${courseCase.id}`}
-                className="w-full"
-                disabled={!!blockReason || pending}
-                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+              <Field
+                label="Case manager notified at"
+                htmlFor={`pcCaseManagerNotifiedAt-${courseCase.id}`}
+                className="w-64"
               >
-                <SelectValue placeholder="Select status" />
-              </SelectTrigger>
-              <SelectContent>
-                {approvalStatusSelectOptions(authorizationStatus).map((opt) => (
-                  <SelectItem key={opt} value={opt}>
-                    {opt}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+                <Input
+                  id={`pcCaseManagerNotifiedAt-${courseCase.id}`}
+                  type="datetime-local"
+                  value={caseManagerNotifiedAt}
+                  onChange={(e) => setCaseManagerNotifiedAt(e.target.value)}
+                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+                />
+              </Field>
+            </GatedField>
+            <GatedField
+              label="Funding review status"
+              value={fundingReviewStatus}
+              locked={false}
+              display={(v) => v}
+              className="flex-1 min-w-[220px]"
+            >
+              <Field
+                label="Funding review status"
+                htmlFor={`pcFundingReviewStatus-${courseCase.id}`}
+                className="flex-1 min-w-[200px]"
+              >
+                {/* Radix intercepts Enter to pick the highlighted item while the listbox is open,
+                    so the shared Enter-to-submit behavior only applies once the trigger itself is
+                    focused and the popover is closed; no clean way to also submit mid-selection.
+                    disabled is `pending` only, not `blockReason` — found 2026-12-01: gating this
+                    trigger on the same blockReason that requires this field to be filled made it
+                    permanently unclickable (the one way to clear the block was disabled by the
+                    block itself). blockReason still correctly disables the Continue button below;
+                    it must not also disable the fields needed to satisfy it. */}
+                <Select value={fundingReviewStatus} onValueChange={setFundingReviewStatus}>
+                  <SelectTrigger
+                    id={`pcFundingReviewStatus-${courseCase.id}`}
+                    className="w-full"
+                    disabled={pending}
+                    onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+                  >
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {approvalStatusSelectOptions(fundingReviewStatus).map((opt) => (
+                      <SelectItem key={opt} value={opt}>
+                        {opt}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </GatedField>
+          </div>
+          <div className="flex gap-4 items-start flex-wrap">
+            <GatedField
+              label="ITA issued at"
+              value={itaIssuedAt}
+              locked={false}
+              display={formatDate}
+              className="flex-1 min-w-[220px]"
+            >
+              <Field label="ITA issued at" htmlFor={`pcIta-${courseCase.id}`} className="w-64">
+                <Input
+                  id={`pcIta-${courseCase.id}`}
+                  type="datetime-local"
+                  value={itaIssuedAt}
+                  onChange={(e) => setItaIssuedAt(e.target.value)}
+                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+                />
+              </Field>
+            </GatedField>
+            <GatedField
+              label="Approved amount"
+              value={approvedAmount}
+              locked={false}
+              display={(v) => formatMoney(Number(v)) ?? v}
+              className="flex-1 min-w-[220px]"
+            >
+              <Field label="Approved amount" htmlFor={`pcAmount-${courseCase.id}`} className="w-48">
+                <div className="relative">
+                  <span
+                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px]"
+                    style={{ left: '14px', color: 'var(--ink-muted)' }}
+                  >
+                    $
+                  </span>
+                  <Input
+                    id={`pcAmount-${courseCase.id}`}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={approvedAmount}
+                    onChange={(e) => setApprovedAmount(e.target.value)}
+                    onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+                    style={{ paddingLeft: '28px' }}
+                  />
+                </div>
+                {/* A native <datalist> suggestion here only ever showed the bare number (e.g.
+                    "1200") with no label explaining where it came from — confusing to a
+                    coordinator who didn't type it themselves, and datalist's own `label`
+                    attribute isn't rendered consistently across browsers to fix that. An explicit,
+                    labeled button gives the same one-click fill with none of that ambiguity
+                    (2026-11-30). */}
+                {funding?.requestedAmount != null &&
+                  approvedAmount !== String(funding.requestedAmount) && (
+                    <button
+                      type="button"
+                      onClick={() => setApprovedAmount(String(funding.requestedAmount))}
+                      className="mt-1.5 self-start text-xs text-[var(--nfcap-accent)] hover:underline"
+                    >
+                      Use requested amount ({formatMoney(funding.requestedAmount)})
+                    </button>
+                  )}
+              </Field>
+            </GatedField>
+          </div>
+          <div className="flex gap-4 items-start flex-wrap">
+            <GatedField
+              label="Approval date"
+              value={approvalDate}
+              locked={false}
+              display={formatDate}
+              className="flex-1 min-w-[220px]"
+            >
+              <Field
+                label="Approval date"
+                htmlFor={`pcApprovalDate-${courseCase.id}`}
+                className="w-48"
+              >
+                <Input
+                  id={`pcApprovalDate-${courseCase.id}`}
+                  type="date"
+                  value={approvalDate}
+                  onChange={(e) => setApprovalDate(e.target.value)}
+                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+                />
+              </Field>
+            </GatedField>
+            {/* Wrapped in GatedField (2026-12-01) to match every other pre-filled field in this
+                card — previously this was a bare always-open Field, so once a value existed it
+                still rendered the full label+dropdown box instead of collapsing to the same
+                compact "label — value" row its sibling (Approval date) does, which broke when the
+                two sat side by side in this row (one compact, one not). Optional, so `locked` stays
+                false — an empty value still opens for editing same as before. */}
+            <GatedField
+              label="Authorization status (optional)"
+              value={authorizationStatus}
+              locked={false}
+              display={(v) => v}
+              className="flex-1 min-w-[220px]"
+            >
+              <Field
+                label="Authorization status (optional)"
+                htmlFor={`pcAuthStatus-${courseCase.id}`}
+                className="flex-1 min-w-[200px]"
+              >
+                {/* See fundingReviewStatus above re: Enter-to-submit being on the trigger only,
+                    and re: disabled being `pending` only, not `blockReason`. */}
+                <Select value={authorizationStatus} onValueChange={setAuthorizationStatus}>
+                  <SelectTrigger
+                    id={`pcAuthStatus-${courseCase.id}`}
+                    className="w-full"
+                    disabled={pending}
+                    onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
+                  >
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {approvalStatusSelectOptions(authorizationStatus).map((opt) => (
+                      <SelectItem key={opt} value={opt}>
+                        {opt}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </GatedField>
+          </div>
         </>
       )}
 
@@ -1601,7 +1794,11 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
           locked={false}
           display={formatDate}
         >
-          <Field label="Training start date" htmlFor={`pcTrainingStart-${courseCase.id}`}>
+          <Field
+            label="Training start date"
+            htmlFor={`pcTrainingStart-${courseCase.id}`}
+            className="w-48"
+          >
             <Input
               id={`pcTrainingStart-${courseCase.id}`}
               type="date"
@@ -1630,22 +1827,32 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
 
       {scheduleAppointment && (
         <>
-          <Field label="Appointment date/time" htmlFor={`pcAppt-${courseCase.id}`}>
-            <Input
-              id={`pcAppt-${courseCase.id}`}
-              type="datetime-local"
-              value={scheduledAt}
-              onChange={(e) => setScheduledAt(e.target.value)}
-            />
-          </Field>
-          <Field label="Notes (optional)" htmlFor={`pcApptNotes-${courseCase.id}`}>
-            <Textarea
-              id={`pcApptNotes-${courseCase.id}`}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={2}
-            />
-          </Field>
+          <div className="flex gap-4 items-start flex-wrap">
+            <Field
+              label="Appointment date/time"
+              htmlFor={`pcAppt-${courseCase.id}`}
+              className="w-64 flex-none"
+            >
+              <Input
+                id={`pcAppt-${courseCase.id}`}
+                type="datetime-local"
+                value={scheduledAt}
+                onChange={(e) => setScheduledAt(e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Notes (optional)"
+              htmlFor={`pcApptNotes-${courseCase.id}`}
+              className="flex-1 min-w-[200px]"
+            >
+              <Textarea
+                id={`pcApptNotes-${courseCase.id}`}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={2}
+              />
+            </Field>
+          </div>
         </>
       )}
 
@@ -1681,18 +1888,26 @@ function GatedField({
   locked,
   display,
   children,
+  className,
 }: {
   label: string;
   value: string;
   locked: boolean;
   display: (raw: string) => string;
   children: ReactNode;
+  /** Applied to the compact "label — value" row only (not to `children`, which size themselves —
+   * see each `Field`'s own `className`). Needed when two GatedFields sit side by side in a flex
+   * row (2026-12-01): that row's compact display is `justify-between`, which needs a real width to
+   * space label and value apart — left to shrink-to-fit next to a sibling, label and value render
+   * flush against each other with no gap at all. Give every paired GatedField a `min-w-[...]` here
+   * matching (or a little past) its open-state `Field`'s width. */
+  className?: string;
 }) {
   const [forceOpen, setForceOpen] = useState(false);
 
   if (value && !forceOpen) {
     return (
-      <div className="flex items-center justify-between text-sm">
+      <div className={cn('flex items-center justify-between text-sm gap-3', className)}>
         <span className="text-[var(--ink-muted)]">{label}</span>
         <span className="flex items-center gap-3">
           <span className="text-[var(--ink)] font-medium">{display(value)}</span>
@@ -1892,7 +2107,7 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
             display={formatDate}
             toFieldOverrides={(v) => ({ submittedAt: v || undefined })}
             renderInput={(value, onChange, onKeyDown) => (
-              <Field label="Submitted" htmlFor={`sumSubmittedAt-${courseCase.id}`}>
+              <Field label="Submitted" htmlFor={`sumSubmittedAt-${courseCase.id}`} className="w-64">
                 <Input
                   id={`sumSubmittedAt-${courseCase.id}`}
                   type="datetime-local"
@@ -1915,6 +2130,7 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
               <Field
                 label="Case manager notified"
                 htmlFor={`sumCaseManagerNotifiedAt-${courseCase.id}`}
+                className="w-64"
               >
                 <Input
                   id={`sumCaseManagerNotifiedAt-${courseCase.id}`}
@@ -1935,7 +2151,11 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
             display={(v) => formatMoney(Number(v)) ?? v}
             toFieldOverrides={(v) => ({ requestedAmount: v ? Number(v) : undefined })}
             renderInput={(value, onChange, onKeyDown) => (
-              <Field label="Requested amount" htmlFor={`sumRequestedAmount-${courseCase.id}`}>
+              <Field
+                label="Requested amount"
+                htmlFor={`sumRequestedAmount-${courseCase.id}`}
+                className="w-48"
+              >
                 <div className="relative">
                   <span
                     className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px]"
@@ -2005,7 +2225,11 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
             display={formatDate}
             toFieldOverrides={(v) => ({ itaIssuedAt: v || undefined })}
             renderInput={(value, onChange, onKeyDown) => (
-              <Field label="ITA issued at" htmlFor={`sumItaIssuedAt-${courseCase.id}`}>
+              <Field
+                label="ITA issued at"
+                htmlFor={`sumItaIssuedAt-${courseCase.id}`}
+                className="w-64"
+              >
                 <Input
                   id={`sumItaIssuedAt-${courseCase.id}`}
                   type="datetime-local"
@@ -2025,7 +2249,11 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
             display={(v) => formatMoney(Number(v)) ?? v}
             toFieldOverrides={(v) => ({ approvedAmount: v ? Number(v) : undefined })}
             renderInput={(value, onChange, onKeyDown) => (
-              <Field label="Approved amount" htmlFor={`sumApprovedAmount-${courseCase.id}`}>
+              <Field
+                label="Approved amount"
+                htmlFor={`sumApprovedAmount-${courseCase.id}`}
+                className="w-48"
+              >
                 <div className="relative">
                   <span
                     className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px]"
@@ -2056,7 +2284,11 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
             display={formatDate}
             toFieldOverrides={(v) => ({ approvalDate: v || undefined })}
             renderInput={(value, onChange, onKeyDown) => (
-              <Field label="Approval date" htmlFor={`sumApprovalDate-${courseCase.id}`}>
+              <Field
+                label="Approval date"
+                htmlFor={`sumApprovalDate-${courseCase.id}`}
+                className="w-48"
+              >
                 <Input
                   id={`sumApprovalDate-${courseCase.id}`}
                   type="date"
@@ -2076,7 +2308,11 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
             display={formatDate}
             toFieldOverrides={(v) => ({ trainingStartDate: v || undefined })}
             renderInput={(value, onChange, onKeyDown) => (
-              <Field label="Training start date" htmlFor={`sumTrainingStartDate-${courseCase.id}`}>
+              <Field
+                label="Training start date"
+                htmlFor={`sumTrainingStartDate-${courseCase.id}`}
+                className="w-48"
+              >
                 <Input
                   id={`sumTrainingStartDate-${courseCase.id}`}
                   type="date"
@@ -2135,18 +2371,59 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
  * `EligibilityPhasePanel` shows its own message instead once the case reaches WIOA_ELIGIBLE, and
  * `EligibilitySection` replaces the whole tab strip for CLOSED_INELIGIBLE — so `options.length`
  * is never actually 0 here; kept as a no-form fallback anyway rather than assumed unreachable. */
-function CurrentStatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
+function CurrentStatusCard({
+  wioaCase,
+  isCoordinator,
+  canGoBack,
+  onGoBack,
+}: {
+  wioaCase: WioaCaseDetail;
+  isCoordinator: boolean;
+  /** Whether there's an earlier phase to view — false on Registration, the first phase, same
+   * `currentPhaseIndex > 0` check `EligibilityTabsHeader`'s own tabs use to disable themselves. */
+  canGoBack?: boolean;
+  /** Jumps the shared phase-tab selection back one phase (2026-12-01) — this is a read-only
+   * review, the same "click a completed phase to review it" readback the tabs above already do,
+   * not a real status reversal. That's a separate, genuinely unbuilt feature (no backend action
+   * exists to undo a transition — `WioaStatusHistory` is append-only) still flagged as needing its
+   * own product decision; this button was a dead `disabled` stub pointing at that unbuilt feature
+   * when what was actually wanted — "go back and see previous actions" — was already sitting one
+   * click away in the tab strip above. Wiring Back to that instead makes the button do something
+   * real without taking on status reversal. */
+  onGoBack?: () => void;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [etplPending, startEtplTransition] = useTransition();
   const options = nextStatusOptions(wioaCase.status);
+  // Partner's dropdown picks a target explicitly; the coordinator continue-flow's target is
+  // always the one real forward status (nextEligibilityStatusOptions never returns more than
+  // one, plus the always-available CLOSED_INELIGIBLE escape hatch — same fact
+  // FundingPipelineCard's own `nextStatus` already relies on).
+  const forward = options.find((s) => s !== 'CLOSED_INELIGIBLE');
   const [nextStatus, setNextStatus] = useState<WioaEligibilityStatus | ''>('');
+  const targetStatus = isCoordinator ? forward : nextStatus || undefined;
   const [scheduledAt, setScheduledAt] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [orientationOutcome, setOrientationOutcome] = useState('');
+  const [calJobsAccountId, setCalJobsAccountId] = useState('');
+  const [eligNotes, setEligNotes] = useState('');
+  const [closureReason, setClosureReason] = useState('');
+  // Coordinator-only — the inline "Mark ineligible" confirm step.
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const appointmentType = nextStatus ? APPOINTMENT_STATUS_TYPE[nextStatus] : undefined;
-  const blockReason = nextStatus ? getEligibilityBlockReason(wioaCase.documents, nextStatus) : null;
+  const appointmentType = targetStatus ? APPOINTMENT_STATUS_TYPE[targetStatus] : undefined;
+  const blockReason = targetStatus
+    ? getEligibilityBlockReason(wioaCase.documents, targetStatus, {
+        orientationOutcome,
+        calJobsAccountId,
+      })
+    : null;
+  // CLOSED_INELIGIBLE's "reason required" rule isn't one of getEligibilityBlockReason's forward-
+  // progress gates (it's a different kind of validation — a required note on a transition that
+  // always stays reachable, not a prerequisite that blocks it) so it's checked locally instead.
+  const closureBlocked = nextStatus === 'CLOSED_INELIGIBLE' && !closureReason.trim();
 
   // Without this, a status that advanced since this panel was last cancelled leaves the dropdown
   // holding a now-unreachable value and a stale error (docs/plans/coordinator-status-gating-kickoff.md).
@@ -2155,27 +2432,63 @@ function CurrentStatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
     setScheduledAt('');
     setNotes('');
     setError('');
+    setOrientationOutcome('');
+    setCalJobsAccountId('');
+    setEligNotes('');
+    setClosureReason('');
+    setConfirmOpen(false);
   }
 
-  function advance() {
-    if (!nextStatus) return;
+  function callAdvance(
+    target: WioaEligibilityStatus,
+    extraFields?: {
+      orientationOutcome?: string;
+      calJobsAccountId?: string;
+      eligibilityDeterminationNotes?: string;
+      closureReason?: string;
+    },
+    appointment?: { type: AppointmentType; scheduledAt: string; notes?: string },
+  ) {
     setError('');
     startTransition(async () => {
       const result = await advanceWioaEligibilityStatus(
         wioaCase.id,
-        nextStatus,
-        appointmentType && scheduledAt
-          ? { type: appointmentType, scheduledAt, notes: notes || undefined }
-          : undefined,
+        target,
+        appointment,
+        extraFields,
       );
       if (!result.ok) {
         setError(result.error);
         return;
       }
-      toast.success('Case status updated');
+      toast.success(target === 'CLOSED_INELIGIBLE' ? 'Case closed' : 'Case status updated');
       resetForm();
       router.refresh();
     });
+  }
+
+  function advance() {
+    if (!targetStatus) return;
+    callAdvance(
+      targetStatus,
+      {
+        orientationOutcome: targetStatus === 'ORIENTATION_COMPLETED' ? orientationOutcome : undefined,
+        calJobsAccountId: targetStatus === 'CALJOBS_COMPLETED' ? calJobsAccountId : undefined,
+        eligibilityDeterminationNotes: targetStatus === 'WIOA_ELIGIBLE' ? eligNotes : undefined,
+        closureReason: targetStatus === 'CLOSED_INELIGIBLE' ? closureReason : undefined,
+      },
+      appointmentType && scheduledAt
+        ? { type: appointmentType, scheduledAt, notes: notes || undefined }
+        : undefined,
+    );
+  }
+
+  /** Coordinator-only "Mark ineligible" secondary action — always CLOSED_INELIGIBLE regardless
+   * of `forward`, behind the inline confirm (`confirmOpen`) rather than the dropdown's second
+   * option. */
+  function confirmClose() {
+    if (!closureReason.trim()) return;
+    callAdvance('CLOSED_INELIGIBLE', { closureReason });
   }
 
   /** Q9c (docs/plans/wioa-spec-alignment-kickoff.md #9) — folded into this same card rather than
@@ -2211,11 +2524,174 @@ function CurrentStatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
     </div>
   );
 
+  if (isCoordinator) {
+    return (
+      <div className="elig-current-v2">
+        <div className="ecv2-body">
+          <div className="ecv2-kicker">You are here</div>
+          <h3 className="ecv2-h">{WIOA_STATUS_LABEL[wioaCase.status]}</h3>
+          <p className="ecv2-sub">{WIOA_ELIGIBILITY_STATUS_STAFF_NEXT_STEP[wioaCase.status]}</p>
+
+          {etplBlock}
+
+          {appointmentType && (
+            <div className="flex gap-4 items-start flex-wrap">
+              <Field label="Appointment date/time" htmlFor="scheduledAt" className="w-64 flex-none">
+                <Input
+                  id="scheduledAt"
+                  type="datetime-local"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                />
+              </Field>
+              <Field label="Notes (optional)" htmlFor="apptNotes" className="flex-1 min-w-[200px]">
+                <Textarea
+                  id="apptNotes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                />
+              </Field>
+            </div>
+          )}
+
+          {forward === 'ORIENTATION_COMPLETED' && (
+            <Field label="Orientation outcome" htmlFor="orientationOutcome">
+              <Select value={orientationOutcome} onValueChange={setOrientationOutcome}>
+                <SelectTrigger id="orientationOutcome" className="w-64">
+                  <SelectValue placeholder="Select…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ORIENTATION_OUTCOME_OPTIONS.map((o) => (
+                    <SelectItem key={o} value={o}>
+                      {o}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+
+          {forward === 'CALJOBS_COMPLETED' && (
+            <Field label="CalJOBS account ID" htmlFor="calJobsAccountId">
+              <Input
+                id="calJobsAccountId"
+                value={calJobsAccountId}
+                onChange={(e) => setCalJobsAccountId(e.target.value)}
+                placeholder="e.g. CJ-204811"
+              />
+            </Field>
+          )}
+
+          {forward === 'WIOA_ELIGIBLE' && (
+            <Field label="Eligibility determination notes (optional)" htmlFor="eligNotes">
+              <Textarea
+                id="eligNotes"
+                value={eligNotes}
+                onChange={(e) => setEligNotes(e.target.value)}
+                rows={2}
+              />
+            </Field>
+          )}
+
+          {error && (
+            <p className="text-sm" style={{ color: 'var(--ink-error, #b91c1c)' }}>
+              {error}
+            </p>
+          )}
+          {!error && blockReason && (
+            <div className="ecv2-block">
+              <span>⚠</span>
+              <span>
+                {blockReason}{' '}
+                <a href="#funding-documents" className="field-error-link">
+                  Review documents →
+                </a>
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="ecv2-footer">
+          {/* Read-only: jumps the phase-tab selection back one phase, same as clicking that phase's
+              tab above — it does not change the case's actual status. Real status reversal (undoing
+              a transition) still isn't supported — WioaStatusHistory is append-only and
+              advanceWioaEligibilityStatus only moves forward or to CLOSED_INELIGIBLE — that remains
+              its own, unbuilt product decision, not this button's job (see the kickoff plan). */}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!canGoBack}
+            onClick={onGoBack}
+            title={
+              canGoBack
+                ? "Review the previous phase's steps (read-only — doesn't change this case)."
+                : 'Already at the first phase.'
+            }
+          >
+            Back
+          </Button>
+          {/* Shows a short label when blocked, not the full `blockReason` sentence again — that
+              full text already renders once, in the red `.ecv2-block` box above (with the "Review
+              documents →" link). Found 2026-12-01: this strip used to repeat the exact same
+              sentence verbatim right below it, so the same warning appeared twice on screen. */}
+          <div className={`ecv2-gate${blockReason ? '' : ' ok'}`}>
+            {blockReason ? 'Action needed — see above' : '✓ Ready to continue'}
+          </div>
+          <div className="ecv2-acts">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => setConfirmOpen((v) => !v)}
+            >
+              Mark ineligible
+            </Button>
+            <Button size="sm" disabled={!forward || !!blockReason || pending} onClick={advance}>
+              {pending ? 'Saving…' : 'Continue'}
+            </Button>
+          </div>
+        </div>
+
+        {confirmOpen && (
+          <div className="ecv2-confirm">
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <span>
+                Close this case and record it as not WIOA eligible. A reason is required and is
+                saved to the Activity log.
+              </span>
+              <Textarea
+                className="field-textarea"
+                rows={2}
+                placeholder="Reason for closing…"
+                value={closureReason}
+                onChange={(e) => setClosureReason(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 8, flex: 'none' }}>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmOpen(false)}>
+                Never mind
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={!closureReason.trim() || pending}
+                onClick={confirmClose}
+              >
+                Confirm — close case
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="elig-current">
       <div className="elig-kicker">You are here</div>
       <h3 className="elig-current-h">{WIOA_STATUS_LABEL[wioaCase.status]}</h3>
-      <p className="elig-current-sub">{WIOA_STATUS_NEXT_STEP[wioaCase.status]}</p>
+      <p className="elig-current-sub">{WIOA_ELIGIBILITY_STATUS_STAFF_NEXT_STEP[wioaCase.status]}</p>
 
       {etplBlock}
 
@@ -2258,7 +2734,10 @@ function CurrentStatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
               </SelectTrigger>
               <SelectContent>
                 {options.map((s) => {
-                  const reason = getEligibilityBlockReason(wioaCase.documents, s);
+                  const reason = getEligibilityBlockReason(wioaCase.documents, s, {
+                    orientationOutcome,
+                    calJobsAccountId,
+                  });
                   return (
                     <SelectItem key={s} value={s} disabled={!!reason}>
                       {WIOA_STATUS_LABEL[s]}
@@ -2279,8 +2758,8 @@ function CurrentStatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
           )}
 
           {appointmentType && (
-            <>
-              <Field label="Appointment date/time" htmlFor="scheduledAt">
+            <div className="flex gap-4 items-start flex-wrap">
+              <Field label="Appointment date/time" htmlFor="scheduledAt" className="w-64 flex-none">
                 <Input
                   id="scheduledAt"
                   type="datetime-local"
@@ -2288,7 +2767,7 @@ function CurrentStatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
                   onChange={(e) => setScheduledAt(e.target.value)}
                 />
               </Field>
-              <Field label="Notes (optional)" htmlFor="apptNotes">
+              <Field label="Notes (optional)" htmlFor="apptNotes" className="flex-1 min-w-[200px]">
                 <Textarea
                   id="apptNotes"
                   value={notes}
@@ -2296,13 +2775,64 @@ function CurrentStatusCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
                   rows={2}
                 />
               </Field>
-            </>
+            </div>
+          )}
+
+          {nextStatus === 'ORIENTATION_COMPLETED' && (
+            <Field label="Orientation outcome" htmlFor="orientationOutcomePartner">
+              <Select value={orientationOutcome} onValueChange={setOrientationOutcome}>
+                <SelectTrigger id="orientationOutcomePartner" className="w-64">
+                  <SelectValue placeholder="Select…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ORIENTATION_OUTCOME_OPTIONS.map((o) => (
+                    <SelectItem key={o} value={o}>
+                      {o}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+
+          {nextStatus === 'CALJOBS_COMPLETED' && (
+            <Field label="CalJOBS account ID" htmlFor="calJobsAccountIdPartner">
+              <Input
+                id="calJobsAccountIdPartner"
+                value={calJobsAccountId}
+                onChange={(e) => setCalJobsAccountId(e.target.value)}
+                placeholder="e.g. CJ-204811"
+              />
+            </Field>
+          )}
+
+          {nextStatus === 'WIOA_ELIGIBLE' && (
+            <Field label="Eligibility determination notes (optional)" htmlFor="eligNotesPartner">
+              <Textarea
+                id="eligNotesPartner"
+                value={eligNotes}
+                onChange={(e) => setEligNotes(e.target.value)}
+                rows={2}
+              />
+            </Field>
+          )}
+
+          {nextStatus === 'CLOSED_INELIGIBLE' && (
+            <Field label="Reason for closing" htmlFor="closureReasonPartner">
+              <Textarea
+                id="closureReasonPartner"
+                value={closureReason}
+                onChange={(e) => setClosureReason(e.target.value)}
+                rows={2}
+                placeholder="Required — saved to the status history."
+              />
+            </Field>
           )}
 
           <div className="flex gap-2">
             <Button
               size="sm"
-              disabled={!nextStatus || !!blockReason || pending}
+              disabled={!nextStatus || !!blockReason || closureBlocked || pending}
               onClick={advance}
               className="w-fit"
             >

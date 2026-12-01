@@ -33,7 +33,7 @@ export default async function EvidencePage({ params }: { params: Promise<{ cours
         <p className="text-sm text-[var(--ink-muted)]">
           Pass the Module Quiz before submitting Practical Evidence.
         </p>
-        <Link
+        <Link prefetch={false}
           href={`/learner/courses/${courseId}`}
           className="text-sm font-medium text-[var(--nfcap-accent)] hover:underline"
         >
