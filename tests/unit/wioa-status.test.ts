@@ -52,7 +52,13 @@ describe('advanceWioaEligibilityStatus', () => {
 
     const result = await advanceWioaEligibilityStatus(masterCase.id, 'WIOA_ELIGIBLE');
 
-    expect(result).toEqual({ ok: false, error: expect.stringMatching(/cannot move/i) });
+    // Message changed 2026-12-01 (eligibility stepper redesign) from the raw-enum "Cannot move a
+    // case from X to Y" to a human-readable, refresh-hinting message — this assertion was never
+    // updated to match, which is what CI caught.
+    expect(result).toEqual({
+      ok: false,
+      error: expect.stringMatching(/already at .* refresh to see its current status/i),
+    });
   });
 
   it('allows the linear next-step transition and records status history', async () => {
