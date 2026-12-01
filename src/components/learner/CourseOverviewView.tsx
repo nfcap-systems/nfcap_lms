@@ -128,7 +128,7 @@ export function CourseOverviewView({
           <span>
             <b>Previewing as Learner</b> — read-only, nothing you do here is saved.
           </span>
-          <Link
+          <Link prefetch={false}
             href={`/admin/courses/${course.id}`}
             style={{ marginLeft: 'auto', fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap' }}
           >

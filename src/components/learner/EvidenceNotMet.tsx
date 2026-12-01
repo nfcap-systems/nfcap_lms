@@ -68,7 +68,7 @@ export function EvidenceNotMet({
               {criterion.reviewerNote ?? 'Your reviewer didn’t leave a note on this criterion.'}
             </p>
             {criterion.hasHistory && (
-              <Link
+              <Link prefetch={false}
                 href={`/learner/courses/${course.id}/attempts/${criterion.criterionId}`}
                 className="mt-2 inline-block text-sm font-medium text-[var(--nfcap-accent)] hover:underline"
               >

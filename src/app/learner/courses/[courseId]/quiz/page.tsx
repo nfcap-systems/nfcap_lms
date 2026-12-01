@@ -31,7 +31,7 @@ export default async function QuizPage({ params }: { params: Promise<{ courseId:
         <p className="text-sm text-[var(--ink-muted)]">
           Finish every lesson before starting the quiz.
         </p>
-        <Link
+        <Link prefetch={false}
           href={`/learner/courses/${courseId}`}
           className="text-sm font-medium text-[var(--nfcap-accent)] hover:underline"
         >

@@ -18,6 +18,8 @@ import {
   nextFundingStatusOptions,
   getFundingSequencingBlockReason,
   getFundingStatusBlockReason,
+  ORIENTATION_ATTENDED_OUTCOMES,
+  WIOA_STATUS_LABEL,
 } from '@/lib/wioa/status';
 import { uploadWioaDocumentFile, getWioaDocumentSignedUrl } from '@/lib/supabase/wioa-storage';
 import { logAuditEvent } from './audit';
@@ -186,18 +188,28 @@ export async function sendWioaOutreach(
       const profile = await tx.learnerProfile.findUnique({ where: { learnerId: user.id } });
       const match = profile?.zip ? await matchWorkforceOffice(profile.zip, profile.city) : null;
 
+      // Status starts at WORKFORCE_BOARD_MATCHED, not INITIAL_CONTACT_SENT — the send below can
+      // still fail, and this case must not claim contact was made until it actually was. Found
+      // 2026-12-01: a failed send (e.g. a seed contact's fake @example.gov address) still left the
+      // case saying "Initial Contact Sent" / stepper stage 3 complete, directly contradicting the
+      // "Failed" badge in its own Outreach log. Advanced to INITIAL_CONTACT_SENT below, only once
+      // the send actually succeeds.
       masterCase = await tx.wioaCase.create({
         data: {
           learnerId: user.id,
           workforceBoardId: match?.board.id,
           ajccCenterId: match?.ajcc?.id,
           contactId: match?.contact?.id ?? contactId ?? undefined,
-          status: 'INITIAL_CONTACT_SENT',
+          status: 'WORKFORCE_BOARD_MATCHED',
         },
       });
 
       await tx.wioaStatusHistory.create({
-        data: { masterCaseId: masterCase.id, status: 'INITIAL_CONTACT_SENT', changedBy: user.id },
+        data: {
+          masterCaseId: masterCase.id,
+          status: 'WORKFORCE_BOARD_MATCHED',
+          changedBy: user.id,
+        },
       });
 
       if (masterCase.workforceBoardId) {
@@ -228,8 +240,8 @@ export async function sendWioaOutreach(
     failureReason = err instanceof Error ? err.message : 'Unknown error';
   }
 
-  await withRlsContext({ userId: user.id, role }, (tx) =>
-    tx.wioaCommunication.create({
+  await withRlsContext({ userId: user.id, role }, async (tx) => {
+    await tx.wioaCommunication.create({
       data: {
         learnerId: user.id,
         masterCaseId,
@@ -241,8 +253,26 @@ export async function sendWioaOutreach(
         status: failureReason ? 'FAILED' : 'SENT',
         failureReason,
       },
-    }),
-  );
+    });
+
+    // Only advance to INITIAL_CONTACT_SENT once a send actually succeeds, and only if the case
+    // hasn't already moved further along (e.g. a retry after staff already advanced it).
+    if (!failureReason) {
+      const current = await tx.wioaCase.findUniqueOrThrow({
+        where: { id: masterCaseId },
+        select: { status: true },
+      });
+      if (current.status === 'REGISTERED' || current.status === 'WORKFORCE_BOARD_MATCHED') {
+        await tx.wioaCase.update({
+          where: { id: masterCaseId },
+          data: { status: 'INITIAL_CONTACT_SENT' },
+        });
+        await tx.wioaStatusHistory.create({
+          data: { masterCaseId, status: 'INITIAL_CONTACT_SENT', changedBy: user.id },
+        });
+      }
+    }
+  });
 
   // A new master case moves this learner from 'self_pay' into the Admin Dashboard/Learners
   // roster's 'pending' bucket — src/lib/data/wioa.ts's getFundingStatusForLearners() (cacheTag
@@ -757,10 +787,22 @@ export async function setWioaDocumentStatus(
  * unexpected failures (access-control, not-found) still throw. */
 export type WioaActionResult = { ok: true } | { ok: false; error: string };
 
+/** The coordinator eligibility stepper's (2026-12-01) per-transition captures — `WioaCase`'s 4 new
+ * fields. Optional at the type level since most transitions don't use any of them; which ones are
+ * actually required for a given `nextStatus` is enforced below, mirroring
+ * `getEligibilityBlockReason` (`src/lib/wioa/status.ts`)'s client-side preview of the same rules. */
+export type WioaEligibilityStepFields = {
+  orientationOutcome?: string;
+  calJobsAccountId?: string;
+  eligibilityDeterminationNotes?: string;
+  closureReason?: string;
+};
+
 export async function advanceWioaEligibilityStatus(
   masterCaseId: string,
   nextStatus: WioaEligibilityStatus,
   appointment?: { type: AppointmentType; scheduledAt: string; notes?: string },
+  fields?: WioaEligibilityStepFields,
 ): Promise<WioaActionResult> {
   const staff = await requireMasterCaseAccess(masterCaseId);
 
@@ -775,7 +817,29 @@ export async function advanceWioaEligibilityStatus(
         });
         const allowed = nextEligibilityStatusOptions(current.status);
         if (!allowed.includes(nextStatus)) {
-          throw new Error(`Cannot move a case from ${current.status} to ${nextStatus}.`);
+          // Most often someone else (or this coordinator, in another tab) already advanced the
+          // case since this page loaded — found 2026-12-01 when a stale "Awaiting Response" page
+          // tried to re-advance a case a concurrent session had already moved to "Orientation
+          // Scheduled," surfacing as the unhelpful raw-enum "Cannot move a case from
+          // ORIENTATION_SCHEDULED to ORIENTATION_SCHEDULED." Human labels + a refresh hint instead.
+          throw new Error(
+            `This case is already at "${WIOA_STATUS_LABEL[current.status]}" — ` +
+              `someone may have updated it since this page loaded. Refresh to see its current status.`,
+          );
+        }
+
+        // A case could previously reach DOCUMENTS_SUBMITTED while every required document was
+        // still MISSING (found 2026-12-01 — the Documents panel showed "0 accepted"/all MISSING
+        // while the status stepper let the Coordinator mark it submitted anyway). Gate the one
+        // transition that claims the learner has actually uploaded something.
+        if (nextStatus === 'DOCUMENTS_SUBMITTED') {
+          const missing = current.documents.filter((d) => d.status === 'MISSING');
+          if (missing.length > 0) {
+            const names = missing.map((d) => d.requirement.name).join(', ');
+            throw new Error(
+              `Cannot mark Documents Submitted — the following documents still haven't been uploaded: ${names}.`,
+            );
+          }
         }
 
         // Backlog gap fix (docs/build/WIOA_BUILD_WORKFLOW.md changelog #1): a case could
@@ -793,11 +857,41 @@ export async function advanceWioaEligibilityStatus(
           }
         }
 
+        // Coordinator eligibility stepper (2026-12-01) — mirrors getEligibilityBlockReason's
+        // client-side preview of these same 3 gates; kept here too since `fields` is server input
+        // and must not be trusted to have already been checked.
+        const orientationOutcome = fields?.orientationOutcome?.trim() || undefined;
+        if (nextStatus === 'ORIENTATION_COMPLETED') {
+          if (!orientationOutcome) {
+            throw new Error('Record the orientation outcome to continue.');
+          }
+          if (!ORIENTATION_ATTENDED_OUTCOMES.includes(orientationOutcome)) {
+            throw new Error(
+              `Orientation outcome is "${orientationOutcome}" — the learner must attend before this case can advance.`,
+            );
+          }
+        }
+        const calJobsAccountId = fields?.calJobsAccountId?.trim() || undefined;
+        if (nextStatus === 'CALJOBS_COMPLETED' && !calJobsAccountId) {
+          throw new Error('Record the CalJOBS account ID to continue.');
+        }
+        const closureReason = fields?.closureReason?.trim() || undefined;
+        if (nextStatus === 'CLOSED_INELIGIBLE' && !closureReason) {
+          throw new Error('A reason is required to close this case as ineligible.');
+        }
+        const eligibilityDeterminationNotes =
+          fields?.eligibilityDeterminationNotes?.trim() || undefined;
+
         await tx.wioaCase.update({
           where: { id: masterCaseId },
           data: {
             status: nextStatus,
             closedAt: nextStatus === 'CLOSED_INELIGIBLE' ? new Date() : undefined,
+            orientationOutcome: nextStatus === 'ORIENTATION_COMPLETED' ? orientationOutcome : undefined,
+            calJobsAccountId: nextStatus === 'CALJOBS_COMPLETED' ? calJobsAccountId : undefined,
+            eligibilityDeterminationNotes:
+              nextStatus === 'WIOA_ELIGIBLE' ? eligibilityDeterminationNotes : undefined,
+            closureReason: nextStatus === 'CLOSED_INELIGIBLE' ? closureReason : undefined,
           },
         });
 

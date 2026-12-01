@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { Suspense, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -16,11 +16,11 @@ import { getCourseStatus, courseStatusLabel, courseStatusTone } from '@/lib/cour
 import type { AdminCourse } from '@/lib/data/courses';
 import type { CourseProgress } from '@/lib/data/progress';
 import type { Credential } from '@/lib/data/credentials';
-import type { WioaCaseRecord } from '@/lib/data/wioa';
 import type { Announcement } from '@/lib/data/announcements';
 import type { CohortDeadlineForLearner } from '@/lib/data/cohorts';
 import { acknowledgeCohortDeadline } from '@/lib/actions/cohorts';
-import { WIOA_STATUS_LABEL } from '@/lib/wioa/status';
+import { WioaHomeBanners, WioaStatusPanel, WioaStatusPanelSkeleton } from './WioaHomeSlots';
+import type { WioaHomeData } from './wioa-home-data';
 
 // Only 3 real trade photos exist for this retrofit (pulled from the design canvas); cycle
 // through them for module cards rather than inventing per-course imagery.
@@ -53,31 +53,23 @@ export function HomeView({
   progressMap,
   unlockedCourseSlugs,
   credentials,
-  wioaCases,
+  wioaDataPromise,
   announcements,
   cohortDeadlines,
   firstName,
-  pursuingWioaNotStarted,
-  pursuingWioaEligibleFundingAvailable,
 }: {
   allCourses: AdminCourse[];
   pathway: AdminCourse[];
   progressMap: Record<string, CourseProgress>;
   unlockedCourseSlugs: string[];
   credentials: Credential[];
-  wioaCases: WioaCaseRecord[];
+  /** Unresolved — deliberately not awaited by `src/app/learner/page.tsx`, so the fast data above
+   * can paint immediately while `WioaHomeBanners`/`WioaStatusPanel` below suspend on this
+   * independently via React's `use()`. See `src/app/learner/wioa-home-data.ts`. */
+  wioaDataPromise: Promise<WioaHomeData | null>;
   announcements: Announcement[];
   cohortDeadlines: CohortDeadlineForLearner[];
   firstName: string;
-  /** Learner opted into WIOA at signup (`fundingSource: 'WIOA_PENDING'`) but `sendWioaOutreach`
-   * has never run for them — the hero banner below exists because that state was previously only
-   * surfaced by a quiet right-rail card, easy for a first-time, non-technical applicant to miss. */
-  pursuingWioaNotStarted: boolean;
-  /** Master case is `WIOA_ELIGIBLE` and at least one restricted course still has no funding
-   * request on file — same "easy to miss" reasoning as `pursuingWioaNotStarted` above, applied to
-   * the state the right-rail card alone already failed to surface clearly at the 2026-11-27 demo
-   * (docs/plans/demo-4-eligible-learner-notice-kickoff.md). */
-  pursuingWioaEligibleFundingAvailable: boolean;
 }) {
   const router = useRouter();
   const [lockedCourse, setLockedCourse] = useState<AdminCourse | null>(null);
@@ -197,44 +189,11 @@ export function HomeView({
 
   const sidebarCertificates = credentials.slice(-3).reverse();
 
-  const latestWioaCase = wioaCases[0] ?? null;
-
   return (
     <div className="flex flex-col gap-6">
-      {pursuingWioaNotStarted && (
-        <Link href="/learner/funding" className="wioa-start-banner">
-          <span className="wioa-start-banner-icon">
-            <Icon name="briefcase" className="h-5 w-5" />
-          </span>
-          <span className="wioa-start-banner-txt">
-            <strong>Your training funding application hasn&apos;t started yet</strong>
-            <span>Step 1 of 3 — contact your local workforce office to begin.</span>
-          </span>
-          <span className="wioa-start-banner-cta">
-            Start my application
-            <Icon name="arrow-right" className="h-3.5 w-3.5" />
-          </span>
-        </Link>
-      )}
-
-      {pursuingWioaEligibleFundingAvailable && (
-        <Link
-          href="/learner/funding#funding-section"
-          className="wioa-start-banner wioa-start-banner--success"
-        >
-          <span className="wioa-start-banner-icon">
-            <Icon name="check" className="h-5 w-5" />
-          </span>
-          <span className="wioa-start-banner-txt">
-            <strong>You&apos;re approved for WIOA funding</strong>
-            <span>Request funding for your course to get it unlocked.</span>
-          </span>
-          <span className="wioa-start-banner-cta">
-            Request funding
-            <Icon name="arrow-right" className="h-3.5 w-3.5" />
-          </span>
-        </Link>
-      )}
+      <Suspense fallback={null}>
+        <WioaHomeBanners promise={wioaDataPromise} />
+      </Suspense>
 
       <div className="greet-row">
         <div>
@@ -294,7 +253,9 @@ export function HomeView({
                   <Icon name="play" className="h-3.5 w-3.5" />
                   <span>Continue</span>
                 </div>
-                <Link href="/learner/my-learning">View all</Link>
+                <Link prefetch={false} href="/learner/my-learning">
+                  View all
+                </Link>
               </div>
               <div className="lrn-hero">
                 <div className="lrn-hero-media">
@@ -441,7 +402,9 @@ export function HomeView({
                   <Icon name="compass" className="h-3.5 w-3.5" />
                   <span>Course Catalog</span>
                 </div>
-                <Link href="/learner/explore">View all</Link>
+                <Link prefetch={false} href="/learner/explore">
+                  View all
+                </Link>
               </div>
               <div className="catalog-grid">
                 {discoveryCourses.map((course, index) => {
@@ -605,7 +568,7 @@ export function HomeView({
                 </button>
               );
             })}
-            <Link href="/learner/my-learning" className="lrn-allcard">
+            <Link prefetch={false} href="/learner/my-learning" className="lrn-allcard">
               <Icon name="chevron-right" className="h-4.5 w-4.5" />
               View all
               <br />
@@ -620,7 +583,9 @@ export function HomeView({
                   <Icon name="briefcase" className="h-3.5 w-3.5" />
                   <span>Portfolio</span>
                 </div>
-                <Link href="/learner/portfolio">View all</Link>
+                <Link prefetch={false} href="/learner/portfolio">
+                  View all
+                </Link>
               </div>
               <div className="lrn-pcard-grid">
                 {evidencePieces.map((piece, index) => (
@@ -924,41 +889,9 @@ export function HomeView({
             </div>
           </div>
 
-          <div
-            className="lrn-side-panel"
-            style={{
-              background: latestWioaCase
-                ? 'linear-gradient(135deg, #f0fdf4, #f7fffb)'
-                : 'var(--surface-muted)',
-              borderColor: latestWioaCase ? '#bbf7d0' : 'var(--nfcap-border)',
-            }}
-          >
-            <div className="lrn-side-title">
-              <h3 style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                <Icon name="briefcase" className="h-3.5 w-3.5" />
-                Funding status
-              </h3>
-              {latestWioaCase && (
-                <Badge tone="success">{WIOA_STATUS_LABEL[latestWioaCase.status]}</Badge>
-              )}
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', lineHeight: 1.5 }}>
-              {latestWioaCase
-                ? 'Your WIOA eligibility status.'
-                : 'No WIOA funding case on file for your account.'}
-            </div>
-            <Link
-              href="/learner/funding"
-              style={{
-                fontSize: 12.5,
-                color: 'var(--nfcap-accent)',
-                fontWeight: 600,
-                textDecoration: 'underline',
-              }}
-            >
-              View funding details
-            </Link>
-          </div>
+          <Suspense fallback={<WioaStatusPanelSkeleton />}>
+            <WioaStatusPanel promise={wioaDataPromise} />
+          </Suspense>
 
           {evidenceTaskCourse && (
             <div
@@ -991,6 +924,7 @@ export function HomeView({
                 {evidenceTaskCourse.title} is ready for your evidence submission.
               </div>
               <Link
+                prefetch={false}
                 href={`/learner/courses/${evidenceTaskCourse.id}`}
                 style={{
                   fontSize: 12.5,
@@ -1038,7 +972,9 @@ export function HomeView({
             <div className="lrn-side-panel">
               <div className="lrn-side-title">
                 <h3>Certificates</h3>
-                <Link href="/learner/certificates">View all</Link>
+                <Link prefetch={false} href="/learner/certificates">
+                  View all
+                </Link>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {sidebarCertificates.map((credential) => (

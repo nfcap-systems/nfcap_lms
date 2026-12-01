@@ -32,10 +32,10 @@ export function LearnerFooter({
         <span style={{ color: 'var(--ink-muted)', textDecoration: 'underline' }}>
           Help &amp; Support
         </span>
-        <Link href="/privacy" style={{ color: 'var(--ink-muted)', textDecoration: 'underline' }}>
+        <Link prefetch={false} href="/privacy" style={{ color: 'var(--ink-muted)', textDecoration: 'underline' }}>
           Privacy
         </Link>
-        <Link href="/terms" style={{ color: 'var(--ink-muted)', textDecoration: 'underline' }}>
+        <Link prefetch={false} href="/terms" style={{ color: 'var(--ink-muted)', textDecoration: 'underline' }}>
           Terms
         </Link>
       </nav>

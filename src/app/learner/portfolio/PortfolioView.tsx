@@ -142,7 +142,7 @@ export function PortfolioView({
                     records.
                   </div>
                 </div>
-                <Link href="/learner/my-learning">
+                <Link prefetch={false} href="/learner/my-learning">
                   <Button>Go to My Learning</Button>
                 </Link>
               </div>

@@ -279,6 +279,33 @@ data-dependent pages as you touch them, rather than waiting for another live fai
   it shows `anishb-nepa` active — git commit authorship (`git config user.name`) is separate and
   usually stays correct as `manjila`, but the `gh` CLI's active account is what actually
   pushes/merges/comments on GitHub's side.
+- **`cacheComponents` (PPR) has a real, open, unfixed bug on every dynamic `[param]` route under
+  `/admin`, `/coordinator`, and `/partner`** — full writeup, root cause, and what's been tried:
+  `docs/build/DEFECTS_AND_HARDENING.md` `D-11` (related: `D-1`, `D-3`). React throws `Couldn't find
+  all resumable slots by key/index during replaying` and falls back to a full client-side
+  re-render — confirmed 2026-11-30 via local repro (real production build, real browser) to fire on
+  **every single render** of those routes, including a page stripped to nothing but its own route
+  param. Root cause: the shared staff-shell layout has 3 nested dynamic Suspense holes at once
+  (sidebar footer's `ResolvedNavUser`, header's `ResolvedStaffHeaderMenus`, the page's own dynamic
+  content) — more than Next `16.3.4`'s PPR resume mechanism reliably reassembles. Usually invisible
+  to a real user (sub-second silent recovery); the only place it causes real failures is in
+  Playwright e2e tests, where a slow-recovery run on a contended CI runner can exceed the test
+  timeout.
+
+  **Not fixed yet** — two things tried and confirmed insufficient: widening the one affected e2e
+  suite's retry/timeout budget (still failed most runs), and merging the header's 2 Suspense
+  boundaries into 1 (kept as a legitimate minor cleanup regardless, but the sidebar footer's own
+  boundary means the total nested-hole count didn't actually drop). `tests/e2e/wioa-status.spec.ts`
+  — the one e2e test that happened to navigate to a dynamic route under these layouts — is
+  **quarantined** (`test.describe.skip`) rather than left flaky, pending either the Next.js
+  `16.3.4` → `16.4.6` upgrade or fully unifying all 3 dynamic holes into 1 (both real, scoped,
+  not-yet-attempted fixes — see `D-11` for the tradeoffs of each).
+
+  **The practical risk going forward:** no *other* e2e test currently navigates to a dynamic route
+  under these three layouts (checked 2026-12-01), so a normal UI/code fix with no new e2e coverage
+  of those routes is unaffected. Writing a **new** e2e test that does navigate to one (a funding
+  section, document review, a board-detail page, a partner trainee page, etc.) will hit this exact
+  same flake — it's a property of the route pattern, not of `wioa-status.spec.ts` specifically.
 
 ## Conventions
 

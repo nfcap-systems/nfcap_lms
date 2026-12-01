@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { showActionError } from '@/lib/toast';
 import {
   Badge,
@@ -12,9 +13,15 @@ import {
   CardTitle,
   Field,
   Input,
-  Select,
   Textarea,
 } from '@/components/ui';
+import {
+  Select as RadixSelect,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/admin-ui/select';
 import { Icon } from '@/components/icons';
 import { Dialog } from '@/components/ui/Dialog';
 import { updateWioaProfile, sendWioaOutreach, requestCourseFunding } from '@/lib/actions/wioa';
@@ -34,7 +41,7 @@ import {
 } from '@/lib/wioa/status';
 import type { WioaEmailTemplateRecord } from '@/lib/data/wioa-email-template';
 import type { MatchedOffice } from '@/lib/wioa/matching';
-import { WioaStatusSummary, WioaCaseDocuments } from './WioaCaseFeed';
+import { WioaStatusSummary, WioaCaseDocuments, WioaCaseAppointments } from './WioaCaseFeed';
 
 export function FundingView({
   profile,
@@ -195,18 +202,21 @@ function FundingRequestsCard({
         {availableCourses.length > 0 ? (
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Request funding for" htmlFor="fundingCourseId">
-              <Select
-                id="fundingCourseId"
-                value={selectedCourseId}
-                onChange={(e) => setSelectedCourseId(e.target.value)}
-              >
-                <option value="">Select a course</option>
-                {availableCourses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </Select>
+              {/* Was the plain native-wrapped `@/components/ui` Select — every other dropdown in
+                  the WIOA UI (WioaCaseDetailView.tsx) migrated to this Radix-based one already;
+                  this one just got missed (found 2026-12-01). */}
+              <RadixSelect value={selectedCourseId} onValueChange={setSelectedCourseId}>
+                <SelectTrigger id="fundingCourseId" className="w-64">
+                  <SelectValue placeholder="Select a course" />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableCourses.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </RadixSelect>
             </Field>
             <Button onClick={request} disabled={!selectedCourseId || pending}>
               {pending ? 'Submitting…' : 'Request funding'}
@@ -314,38 +324,44 @@ function AddressCapture({ profile }: { profile: LearnerProfile | null }) {
             />
           </Field>
           <Field label="Employment status" htmlFor="employmentStatus">
-            <Select
-              id="employmentStatus"
-              name="employmentStatus"
-              defaultValue={profile?.employmentStatus ?? ''}
-            >
-              <option value="" disabled>
-                Select one
-              </option>
-              <option value="Unemployed">Unemployed</option>
-              <option value="Employed part-time">Employed part-time</option>
-              <option value="Employed full-time">Employed full-time</option>
-              <option value="Not in labor force">Not in labor force</option>
-            </Select>
+            {/* Was the plain native-wrapped `@/components/ui` Select, same inconsistency as the
+                course-funding dropdown above (found 2026-12-01). Radix's `Select` Root keeps the
+                same uncontrolled `name`/`defaultValue` pattern this native `<form action={...}>`
+                relies on — it renders its own hidden native `<select>` under the hood for form
+                bubbling, so `updateWioaProfile`'s `FormData` read needs no change. */}
+            <RadixSelect name="employmentStatus" defaultValue={profile?.employmentStatus ?? undefined}>
+              <SelectTrigger id="employmentStatus" className="w-full">
+                <SelectValue placeholder="Select one" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Unemployed">Unemployed</SelectItem>
+                <SelectItem value="Employed part-time">Employed part-time</SelectItem>
+                <SelectItem value="Employed full-time">Employed full-time</SelectItem>
+                <SelectItem value="Not in labor force">Not in labor force</SelectItem>
+              </SelectContent>
+            </RadixSelect>
           </Field>
           <Field
             label="Unemployment insurance status"
             htmlFor="unemploymentInsuranceStatus"
             hint="Have you filed for, received, or exhausted UI in the last 6 months?"
           >
-            <Select
-              id="unemploymentInsuranceStatus"
+            <RadixSelect
               name="unemploymentInsuranceStatus"
-              defaultValue={profile?.unemploymentInsuranceStatus ?? ''}
+              defaultValue={profile?.unemploymentInsuranceStatus ?? undefined}
             >
-              <option value="" disabled>
-                Select one
-              </option>
-              <option value="Currently receiving">Currently receiving</option>
-              <option value="Filed, awaiting decision">Filed, awaiting decision</option>
-              <option value="Exhausted in last 6 months">Exhausted in last 6 months</option>
-              <option value="Not applicable">Not applicable</option>
-            </Select>
+              <SelectTrigger id="unemploymentInsuranceStatus" className="w-full">
+                <SelectValue placeholder="Select one" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Currently receiving">Currently receiving</SelectItem>
+                <SelectItem value="Filed, awaiting decision">Filed, awaiting decision</SelectItem>
+                <SelectItem value="Exhausted in last 6 months">
+                  Exhausted in last 6 months
+                </SelectItem>
+                <SelectItem value="Not applicable">Not applicable</SelectItem>
+              </SelectContent>
+            </RadixSelect>
           </Field>
           <Field
             label="Training / apprenticeship interest"
@@ -462,6 +478,10 @@ function MatchedOfficeView({
     startTransition(async () => {
       const result = await sendWioaOutreach(match.contact?.id ?? null, recipient, subject, body);
       if (result.ok) {
+        // Found 2026-12-01: the failure path already toasts (showActionError below) but success
+        // silently closed the dialog and refreshed — a real send looked identical to nothing
+        // happening unless you noticed the Outreach log update yourself.
+        toast.success('Email sent to your case manager');
         setEmailOpen(false);
         router.refresh();
       } else {
@@ -474,198 +494,222 @@ function MatchedOfficeView({
 
   return (
     <div className="flex flex-col gap-6">
-      {activeCase && <WioaStatusSummary wioaCase={activeCase} />}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Your matched workforce office</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div>
-            <p className="text-sm font-medium text-[var(--ink)]">{match.board.name}</p>
-            <p className="text-xs text-[var(--ink-muted)]">{match.board.address}</p>
-            {match.ajcc && (
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                Career center: {match.ajcc.name} — {match.ajcc.address}
-              </p>
-            )}
-          </div>
-          {match.contact && (
-            <div className="rounded-lg border border-[var(--nfcap-border)] bg-[var(--surface-muted)] p-3">
-              <p className="text-sm font-medium text-[var(--ink)]">{match.contact.name}</p>
-              {match.contact.title && (
-                <p className="text-xs text-[var(--ink-muted)]">{match.contact.title}</p>
-              )}
-            </div>
-          )}
-
-          {activeCase?.status !== 'WIOA_ELIGIBLE' && restrictedCourses.length > 0 && (
-            <div className="flex items-start gap-2 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/5 p-3 text-xs text-[var(--ink)]">
-              <Icon name="alert-circle" className="mt-0.5 size-3.5 shrink-0 text-[var(--accent)]" />
-              <span>
-                You&apos;ll choose which course to request funding for once you&apos;re approved as
-                WIOA eligible — no need to pick one now.
-              </span>
-            </div>
-          )}
-
-          <p className="reslist-section-label">Contact your case manager</p>
-          <div className="mb-5 flex flex-wrap items-start gap-3">
-            <div className="flex flex-col gap-1">
-              <Button onClick={openEmailDialog}>
-                <Icon name="mail" className="size-4" />
-                Email
-              </Button>
-              {lastEmailSentAt && (
-                <span className="text-xs text-[var(--ink-muted)]">
-                  Last emailed {timeAgo(lastEmailSentAt.toISOString())}
-                </span>
-              )}
-            </div>
-            <a
-              href={`tel:${match.contact?.phone ?? match.board.phone}`}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[var(--nfcap-border)] bg-transparent px-4 text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)]"
-            >
-              <Icon name="phone" className="size-4" />
-              Call
-            </a>
-          </div>
-
-          <p className="reslist-section-label">Helpful links</p>
-          <div className="reslist">
-            <button
-              type="button"
-              className="resrow w-full text-left"
-              onClick={() => setRequirementsOpen(true)}
-            >
-              <span className="resrow-ic">
-                <Icon name="clipboard" className="size-4" />
-              </span>
-              <span className="resrow-mid">
-                <span className="resrow-t">View eligibility document requirements</span>
-                <span className="resrow-d">
-                  See exactly which documents {match.board.name} needs before it will review your
-                  case.
-                </span>
-              </span>
-              <Icon name="chevron-right" className="resrow-chev size-4" />
-            </button>
-            {match.board.orientationUrl && (
-              <a
-                href={match.board.orientationUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="resrow"
-              >
-                <span className="resrow-ic">
-                  <Icon name="clock" className="size-4" />
-                </span>
-                <span className="resrow-mid">
-                  <span className="resrow-t">
-                    Attend an orientation session
-                    <span className="resrow-ext">External</span>
-                  </span>
-                  <span className="resrow-d">
-                    {match.board.name} holds a short info session that&apos;s often required before
-                    your case can move forward — opens the board&apos;s own scheduling page.
-                  </span>
-                </span>
-                <Icon name="external-link" className="resrow-chev size-4" />
-              </a>
-            )}
-            {match.board.applicationUrl && (
-              <a
-                href={match.board.applicationUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="resrow"
-              >
-                <span className="resrow-ic">
-                  <Icon name="arrow-right" className="size-4" />
-                </span>
-                <span className="resrow-mid">
-                  <span className="resrow-t">
-                    Apply directly with {match.board.name}
-                    <span className="resrow-ext">External</span>
-                  </span>
-                  <span className="resrow-d">
-                    Opens the board&apos;s own WIOA application portal, in case you&apos;d rather
-                    apply there than wait on outreach.
-                  </span>
-                </span>
-                <Icon name="external-link" className="resrow-chev size-4" />
-              </a>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {activeCase && <WioaCaseDocuments wioaCase={activeCase} />}
-
-      {activeCase && activeCase.status !== 'WIOA_ELIGIBLE' && restrictedCourses.length > 0 && (
-        <Card id="funding-section" className="border-dashed bg-[var(--surface-muted)]">
-          <CardHeader className="flex flex-col items-start gap-1.5">
-            <Badge tone="neutral" className="inline-flex items-center gap-1">
-              <Icon name="lock" className="size-3" />
-              Step 2 of 2 — Request course funding
-            </Badge>
-            <CardTitle className="text-[var(--ink-muted)]">Course funding requests</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-[var(--ink-muted)]">
-              Available once you&apos;re found WIOA eligible. Your Coordinator is reviewing your
-              eligibility now.
-            </p>
-          </CardContent>
-        </Card>
+      {activeCase && (
+        <WioaStatusSummary wioaCase={activeCase} fundingRequests={fundingRequests} />
       )}
 
-      {activeCase?.status === 'WIOA_ELIGIBLE' && (
-        <div id="funding-section">
-          <FundingRequestsCard
-            restrictedCourses={restrictedCourses}
-            fundingRequests={fundingRequests}
-          />
-        </div>
-      )}
-
-      {communications.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Outreach log</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {communications.map((c) => (
-              <div key={c.id} className="rounded-lg border border-[var(--nfcap-border)] p-3">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm font-medium text-[var(--ink)]">
-                    {c.channel === 'EMAIL' ? 'Email sent' : 'Call logged'} to {c.recipient}
+      {/* Left: everything actionable (contact the office, upload documents, request funding).
+          Right: read-only logs (appointments, outreach history) — sticky so it stays in view
+          once the taller left column scrolls past it. Eligibility status above stays full width
+          by design, not part of this split. */}
+      <div className="fundinggrid">
+        <div className="flex flex-col gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Your matched workforce office</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div>
+                <p className="text-sm font-medium text-[var(--ink)]">{match.board.name}</p>
+                <p className="text-xs text-[var(--ink-muted)]">{match.board.address}</p>
+                {match.ajcc && (
+                  <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                    Career center: {match.ajcc.name} — {match.ajcc.address}
                   </p>
-                  <Badge tone={c.status === 'FAILED' ? 'danger' : 'success'}>
-                    {c.status === 'FAILED' ? 'Failed' : 'Sent'}
-                  </Badge>
+                )}
+              </div>
+              {match.contact && (
+                <div className="rounded-lg border border-[var(--nfcap-border)] bg-[var(--surface-muted)] p-3">
+                  <p className="text-sm font-medium text-[var(--ink)]">{match.contact.name}</p>
+                  {match.contact.title && (
+                    <p className="text-xs text-[var(--ink-muted)]">{match.contact.title}</p>
+                  )}
                 </div>
-                <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                  {/* Fixed locale, not `undefined` — this exact call produced a real, reproducible
+              )}
+
+              {activeCase?.status !== 'WIOA_ELIGIBLE' && restrictedCourses.length > 0 && (
+                <div className="flex items-start gap-2 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/5 p-3 text-xs text-[var(--ink)]">
+                  <Icon
+                    name="alert-circle"
+                    className="mt-0.5 size-3.5 shrink-0 text-[var(--accent)]"
+                  />
+                  <span>
+                    You&apos;ll choose which course to request funding for once you&apos;re approved
+                    as WIOA eligible — no need to pick one now.
+                  </span>
+                </div>
+              )}
+
+              <p className="reslist-section-label">Contact your case manager</p>
+              <div className="mb-5 flex flex-wrap items-start gap-3">
+                <div className="flex flex-col gap-1">
+                  <Button onClick={openEmailDialog}>
+                    <Icon name="mail" className="size-4" />
+                    Email
+                  </Button>
+                  {lastEmailSentAt && (
+                    <span className="text-xs text-[var(--ink-muted)]">
+                      Last emailed {timeAgo(lastEmailSentAt.toISOString())}
+                    </span>
+                  )}
+                </div>
+                <a
+                  href={`tel:${match.contact?.phone ?? match.board.phone}`}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[var(--nfcap-border)] bg-transparent px-4 text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)]"
+                >
+                  <Icon name="phone" className="size-4" />
+                  Call
+                </a>
+              </div>
+
+              <p className="reslist-section-label">Helpful links</p>
+              <div className="reslist">
+                <button
+                  type="button"
+                  className="resrow w-full text-left"
+                  onClick={() => setRequirementsOpen(true)}
+                >
+                  <span className="resrow-ic">
+                    <Icon name="clipboard" className="size-4" />
+                  </span>
+                  <span className="resrow-mid">
+                    <span className="resrow-t">View eligibility document requirements</span>
+                    <span className="resrow-d">
+                      See exactly which documents {match.board.name} needs before it will review
+                      your case.
+                    </span>
+                  </span>
+                  <Icon name="chevron-right" className="resrow-chev size-4" />
+                </button>
+                {match.board.orientationUrl && (
+                  <a
+                    href={match.board.orientationUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="resrow"
+                  >
+                    <span className="resrow-ic">
+                      <Icon name="clock" className="size-4" />
+                    </span>
+                    <span className="resrow-mid">
+                      <span className="resrow-t">
+                        Attend an orientation session
+                        <span className="resrow-ext">External</span>
+                      </span>
+                      <span className="resrow-d">
+                        {match.board.name} holds a short info session that&apos;s often required
+                        before your case can move forward — opens the board&apos;s own scheduling
+                        page.
+                      </span>
+                    </span>
+                    <Icon name="external-link" className="resrow-chev size-4" />
+                  </a>
+                )}
+                {match.board.applicationUrl && (
+                  <a
+                    href={match.board.applicationUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="resrow"
+                  >
+                    <span className="resrow-ic">
+                      <Icon name="arrow-right" className="size-4" />
+                    </span>
+                    <span className="resrow-mid">
+                      <span className="resrow-t">
+                        Apply directly with {match.board.name}
+                        <span className="resrow-ext">External</span>
+                      </span>
+                      <span className="resrow-d">
+                        Opens the board&apos;s own WIOA application portal, in case you&apos;d
+                        rather apply there than wait on outreach.
+                      </span>
+                    </span>
+                    <Icon name="external-link" className="resrow-chev size-4" />
+                  </a>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {activeCase && <WioaCaseDocuments wioaCase={activeCase} />}
+
+          {activeCase && activeCase.status !== 'WIOA_ELIGIBLE' && restrictedCourses.length > 0 && (
+            <Card id="funding-section" className="border-dashed bg-[var(--surface-muted)]">
+              <CardHeader className="flex flex-col items-start gap-1.5">
+                <Badge tone="neutral" className="inline-flex items-center gap-1">
+                  <Icon name="lock" className="size-3" />
+                  Step 2 of 2 — Request course funding
+                </Badge>
+                <CardTitle className="text-[var(--ink-muted)]">Course funding requests</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-[var(--ink-muted)]">
+                  Available once you&apos;re found WIOA eligible. Your Coordinator is reviewing your
+                  eligibility now.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeCase?.status === 'WIOA_ELIGIBLE' && (
+            <div id="funding-section">
+              <FundingRequestsCard
+                restrictedCourses={restrictedCourses}
+                fundingRequests={fundingRequests}
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="fundingrail-sticky flex flex-col gap-6">
+          {activeCase && <WioaCaseAppointments wioaCase={activeCase} />}
+
+          {communications.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Outreach log</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                {communications.map((c) => (
+                  <div key={c.id} className="rounded-lg border border-[var(--nfcap-border)] p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      {/* min-w-0 so this can actually shrink inside the flex row (a flex item's
+                          default min-width is auto, i.e. its content's width, which otherwise
+                          pushes the Badge out of the 312px rail); break-words so a no-space string
+                          like an email address wraps instead of overflowing the card — found
+                          2026-12-01 off a real recipient (tyler.nakamura@alamedawdb.example.gov)
+                          running past the card's right edge. */}
+                      <p className="min-w-0 text-sm font-medium break-words text-[var(--ink)]">
+                        {c.channel === 'EMAIL' ? 'Email sent' : 'Call logged'} to {c.recipient}
+                      </p>
+                      <Badge tone={c.status === 'FAILED' ? 'danger' : 'success'}>
+                        {c.status === 'FAILED' ? 'Failed' : 'Sent'}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                      {/* Fixed locale, not `undefined` — this exact call produced a real, reproducible
                       hydration mismatch (confirmed 2026-11-30 in the dev server log: server
                       rendered "30 Nov 2026, 20:36", browser rendered "Nov 30, 2026, 8:36 PM"),
                       which broke this page's cacheComponents/PPR resumable tree right as the
                       learner opened the email dialog — see CLAUDE.local.md #11 for why that can
                       make a real Server Action error (e.g. from sendWioaOutreach) look like it
                       silently failed or show a meaningless generic error instead. */}
-                  {new Date(c.sentAt).toLocaleString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                    hour: 'numeric',
-                    minute: '2-digit',
-                  })}
-                </p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+                      {new Date(c.sentAt).toLocaleString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
 
       <Dialog
         open={emailOpen}

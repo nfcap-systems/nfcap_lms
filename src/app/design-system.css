@@ -1796,10 +1796,16 @@ button.resrow {
   height: 46px;
   display: flex;
   align-items: center;
+  gap: 6px;
   white-space: nowrap;
   border-bottom: 2px solid transparent;
   cursor: pointer;
   text-decoration: none;
+}
+.toplink svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
 }
 .toplink.on {
   color: var(--ink);
@@ -3850,18 +3856,15 @@ button.resrow {
   text-overflow: ellipsis;
 }
 
-/* Borderless, matching the tab bar above it — a bordered box here (the original cut) read as a
-   separate boxed widget bolted under the chevrons instead of one connected piece (2026-11-30
-   feedback). The grey fill plus the top gap (replacing what the border used to use to separate
-   this from the tabs) does that job instead. */
+/* No fill (2026-12-01 — the grey fill added 2026-11-30 to visually connect this to the tab bar
+   above it read as an extra boxed layer once the step row + status card beneath it got their own
+   borders). No top spacing either (removed the same day, same reason .elig-steprow's own
+   margin-bottom was added — see its comment): this now wraps only the card/readback-note inside
+   `.bodygrid`'s left column, with the step row rendered separately, full width, above the grid —
+   top spacing here would push the card down below the grid's own top edge, misaligning it from
+   the right rail's first panel, which starts flush with the grid. */
 .elig-panel {
-  border-radius: var(--nfcap-radius-md);
-  margin-top: 10px;
-  padding: 12px 18px 14px;
-  background: var(--surface-muted);
-}
-.elig-panel.is-active {
-  background: color-mix(in srgb, var(--nfcap-accent) 6%, var(--surface-muted));
+  padding: 0 0 14px;
 }
 .elig-readback-note {
   font-size: 11.5px;
@@ -3885,7 +3888,7 @@ button.resrow {
    further out shows its ordinal and "Not reached". */
 .elig-steprow {
   display: flex;
-  margin-bottom: 4px;
+  margin-bottom: 20px;
 }
 .elig-step {
   display: flex;
@@ -4006,11 +4009,216 @@ button.resrow {
   max-width: 480px;
 }
 
+/* ======================================================================
+   Coordinator-only inline-continue card (docs/plans — coordinator eligibility stepper,
+   2026-12-01). The step row above is the shared `.elig-steprow`/`.elig-step` flat-underline
+   component (a coordinator-only connected-circle variant was tried and reverted the same day —
+   see `.elig-panel`'s comment above). This card used to sit in its own two-column grid beside a
+   rail of its own; that rail now lives at the top of the page's one shared `.bodygrid` right
+   column instead (`RightRail`'s `showEligibilityPanels`), so the card renders full width here.
+   ====================================================================== */
+.elig-current-v2 {
+  border: 1px solid var(--nfcap-border);
+  border-radius: var(--nfcap-radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.ecv2-body {
+  padding: 16px 18px 6px;
+}
+/* Missing since the card was built (2026-12-01) — `.ecv2-kicker`/`.ecv2-h`/`.ecv2-sub` were
+   referenced in WioaCaseDetailView.tsx's JSX with no matching rules here, so "You are here" /
+   the status heading / its description all fell back to unstyled browser defaults. Mirrors
+   `.elig-kicker`/`.elig-current-h`/`.elig-current-sub` above, the equivalent header treatment
+   already used in the un-redesigned `.elig-current` card. */
+.ecv2-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 4px;
+}
+.ecv2-h {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ecv2-sub {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+.ecv2-task {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-top: 1px solid var(--nfcap-border);
+}
+.ecv2-task:first-of-type {
+  border-top: 0;
+}
+.ecv2-box {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--nfcap-border);
+  flex: none;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  font-size: 11px;
+}
+.ecv2-task.ok .ecv2-box {
+  background: var(--status-complete);
+  border-color: var(--status-complete);
+  color: #fff;
+}
+.ecv2-tb label {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  display: block;
+}
+.ecv2-tb small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 12px;
+  margin-top: 1px;
+}
+.ecv2-fld {
+  margin-top: 8px;
+  max-width: 300px;
+}
+.ecv2-block {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 2px;
+  padding: 10px 12px;
+  border-radius: var(--nfcap-radius-md);
+  background: var(--status-problem-bg);
+  border: 1px solid var(--status-problem-border);
+  font-size: 12.5px;
+  color: var(--status-problem);
+}
+.ecv2-block a {
+  color: inherit;
+  font-weight: 600;
+}
+.ecv2-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-top: 1px solid var(--nfcap-border);
+  background: var(--surface-muted);
+  margin-top: 8px;
+}
+.ecv2-gate {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  flex: 1;
+  min-width: 180px;
+}
+.ecv2-gate.ok {
+  color: var(--status-complete);
+  font-weight: 600;
+}
+.ecv2-acts {
+  display: flex;
+  gap: 8px;
+}
+.ecv2-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-top: 1px solid var(--nfcap-border);
+  background: var(--status-problem-bg);
+  font-size: 12.5px;
+  color: var(--status-problem);
+}
+.ecv2-confirm .field-textarea {
+  max-width: none;
+  margin-top: 8px;
+}
+
+/* Page-level closed-case banner (coordinator only) — replaces the inline `.path-terminal` render
+   that used to live only inside the eligibility section itself. */
+.case-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--status-problem-border);
+  background: var(--status-problem-bg);
+  color: var(--status-problem);
+  border-radius: var(--nfcap-radius-md);
+  padding: 10px 16px;
+  margin: 0 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .bodygrid {
   display: grid;
   grid-template-columns: 1fr 312px;
   gap: 26px;
   align-items: start;
+}
+
+/* Collapses the coordinator/partner case page's .bodygrid to a single column below the app's
+   shared mobile breakpoint (--lhdr-mobile-bp, 860px, defined with LearnerHeader above) —
+   .bodygrid had no breakpoint before 2026-12-01. */
+@media (max-width: 860px) {
+  .bodygrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The learner funding page's own two-column split — a separate class from .bodygrid (not reused)
+   only because its right rail is sticky, which .bodygrid's (coordinator/partner) deliberately
+   isn't; changes here don't affect the coordinator/partner case page. The left column is 1fr
+   (fills remaining space) for the same reason .bodygrid's is: a fixed cap (minmax(0, 640px), tried
+   2026-12-01) left a dead gap between the right rail and the body's own right edge — visibly
+   narrower than the full-width eligibility tracker card above it. 1fr keeps this grid's total
+   width matched to that edge, same as .bodygrid does on the coordinator/partner case page. */
+.fundinggrid {
+  display: grid;
+  grid-template-columns: 1fr 312px;
+  gap: 26px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .fundinggrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The learner funding page's right rail (Appointments, Outreach log) — sticks just below the
+   sticky learner header (114px: .lhdr-row1's 68px + .lhdr-row2's 46px) once the left column
+   (matched office / documents / funding requests, usually taller) scrolls past it, instead of
+   leaving blank space under a short rail.
+   Found 2026-12-01: this alone didn't work — `html, body { overflow-x: hidden }` in globals.css
+   was forcing both into their own scroll containers (the overflow-x/overflow-y pairing quirk),
+   which breaks `position: sticky` for every descendant regardless of this rule. Fixed at the
+   source (globals.css, overflow-x: clip instead of hidden), not worked around here. */
+.fundingrail-sticky {
+  position: sticky;
+  top: 126px;
+}
+@media (max-width: 860px) {
+  .fundingrail-sticky {
+    position: static;
+  }
 }
 
 /* One course funding case. */
@@ -4141,6 +4349,24 @@ button.resrow {
   font-size: 12.5px;
   color: var(--ink-muted);
   line-height: 1.6;
+}
+/* Key/value rows — the "Case details" rail card (coordinator eligibility stepper, 2026-12-01). */
+.rpanel-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+}
+.rpanel-row .k {
+  color: var(--ink-muted);
+}
+.rpanel-row .v {
+  color: var(--ink);
+  font-weight: 500;
+  /* A long value (e.g. a workforce board's full name) wraps to 2 lines — without this, flexbox's
+   * default left-aligned text inside that wrapped box reads as a stray left-justified paragraph
+   * next to every other row's clean right-aligned single line (2026-12-01). */
+  text-align: right;
 }
 .cnt {
   display: inline-flex;

@@ -21,7 +21,7 @@ export default async function AttemptHistoryPage({
 
   return (
     <div className="mx-auto flex max-w-[720px] flex-col gap-5">
-      <Link
+      <Link prefetch={false}
         href={`/learner/courses/${course.id}`}
         className="text-sm font-medium text-[var(--nfcap-accent)] hover:underline"
       >

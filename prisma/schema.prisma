@@ -582,26 +582,39 @@ model WioaCommunication {
 /// `WioaCourseCase`, reachable only once this case is `WIOA_ELIGIBLE` — that split is the one
 /// real architecture decision here; see the kickoff doc for the full reasoning.
 model WioaCase {
-  id                     String                @id @default(cuid())
+  id                            String                @id @default(cuid())
   /// Supabase auth.users.id — same app-enforced-FK pattern as Enrollment.learnerId. Unique: one
   /// master case per learner, enforced by the DB.
-  learnerId              String                @unique
-  workforceBoardId       String?
-  workforceBoard         WorkforceBoard?       @relation(fields: [workforceBoardId], references: [id])
-  ajccCenterId           String?
-  ajccCenter             AjccCenter?           @relation(fields: [ajccCenterId], references: [id])
-  contactId              String?
-  contact                WorkforceContact?     @relation(fields: [contactId], references: [id])
-  assignedPartnerStaffId String?
-  status                 WioaEligibilityStatus @default(REGISTERED)
+  learnerId                     String                @unique
+  workforceBoardId              String?
+  workforceBoard                WorkforceBoard?       @relation(fields: [workforceBoardId], references: [id])
+  ajccCenterId                  String?
+  ajccCenter                    AjccCenter?           @relation(fields: [ajccCenterId], references: [id])
+  contactId                     String?
+  contact                       WorkforceContact?     @relation(fields: [contactId], references: [id])
+  assignedPartnerStaffId        String?
+  status                        WioaEligibilityStatus @default(REGISTERED)
   /// Q9c (docs/plans/wioa-spec-alignment-kickoff.md #9): the scripted "I am interested in ETPL
   /// training" sentence is the real-world routing trigger, said verbally to the case manager —
   /// not observable by the app, so this is a staff-set milestone timestamp, not a derived field.
   /// Null means not yet declared.
-  etplInterestDeclaredAt DateTime?
-  closedAt               DateTime?
-  createdAt              DateTime              @default(now())
-  updatedAt              DateTime              @updatedAt
+  etplInterestDeclaredAt        DateTime?
+  /// Captured at ORIENTATION_COMPLETED — free-text with a constrained dropdown in the UI (same
+  /// pattern as FundingPipelineCard's APPROVAL_STATUS_OPTIONS), not a DB enum, because a real gate
+  /// depends on the value (CurrentStatusCard/advanceWioaEligibilityStatus: must be "Attended in
+  /// person"/"Attended virtually" to continue).
+  orientationOutcome            String?
+  /// Captured at CALJOBS_COMPLETED — required (non-empty) to advance past that status.
+  calJobsAccountId              String?
+  /// Captured between ELIGIBILITY_UNDER_REVIEW and WIOA_ELIGIBLE — optional, no gate.
+  eligibilityDeterminationNotes String?
+  /// Required when a case is closed via CLOSED_INELIGIBLE ("Mark ineligible") — closedAt alone
+  /// never recorded *why* a case closed; matches Appointment.notes/WioaDocument.rejectionReason's
+  /// existing plain-optional-string convention rather than a new enum.
+  closureReason                 String?
+  closedAt                      DateTime?
+  createdAt                     DateTime              @default(now())
+  updatedAt                     DateTime              @updatedAt
 
   courseCases    WioaCourseCase[]
   statusHistory  WioaStatusHistory[]
@@ -747,30 +760,30 @@ model WioaDocumentRequirement {
 /// UNDER_REVIEW. Lives on the master case, not a course-case — eligibility documents are
 /// one-time-per-student (docs/plans/wioa-spec-alignment-kickoff.md #1, full split).
 model WioaDocument {
-  id              String                  @id @default(cuid())
-  masterCaseId    String
-  masterCase      WioaCase                @relation(fields: [masterCaseId], references: [id], onDelete: Cascade)
-  requirementId   String
-  requirement     WioaDocumentRequirement @relation(fields: [requirementId], references: [id])
-  fileName        String?
+  id                  String                  @id @default(cuid())
+  masterCaseId        String
+  masterCase          WioaCase                @relation(fields: [masterCaseId], references: [id], onDelete: Cascade)
+  requirementId       String
+  requirement         WioaDocumentRequirement @relation(fields: [requirementId], references: [id])
+  fileName            String?
   /// Supabase Storage object path in the private `wioa-documents` bucket — never a public URL
   /// (WIOA_INTEGRATION_PLAN.md Section 6/10). Distinct from EvidenceSubmission.fileName, which
   /// stays filename-only per the Evidence Storage decision in WIOA_BUILD_WORKFLOW.md.
-  storagePath     String?
-  status          WioaDocumentStatus      @default(MISSING)
-  uploadedAt      DateTime?
-  reviewedBy      String?
-  reviewedAt      DateTime?
-  rejectionReason String?
-  expirationDate  DateTime?
-  notes           String?
+  storagePath         String?
+  status              WioaDocumentStatus      @default(MISSING)
+  uploadedAt          DateTime?
+  reviewedBy          String?
+  reviewedAt          DateTime?
+  rejectionReason     String?
+  expirationDate      DateTime?
+  notes               String?
   /// CAP-4: raises `MAX_UPLOADS_PER_DOCUMENT` (src/lib/wioa/constants.ts) for this document only,
   /// via the staff "Allow another upload" action, once a learner has hit the standard cap and
   /// genuinely needs to resubmit again. Null means the standard cap applies. Deliberately not a
   /// reset of the version count — WioaDocumentVersion rows are the audit trail this feature exists
   /// to protect (CLAUDE.local.md #8) — this only moves the ceiling, nothing is deleted.
   uploadLimitOverride Int?
-  versions        WioaDocumentVersion[]
+  versions            WioaDocumentVersion[]
 
   @@unique([masterCaseId, requirementId])
   @@index([masterCaseId])

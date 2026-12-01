@@ -10,6 +10,14 @@ import { useClampedPanelPosition } from '@/lib/notifications/useClampedPanelPosi
 import { markAllNotificationsRead, markNotificationRead } from '@/lib/actions/notifications';
 import type { Notification } from '@/lib/data/notifications';
 
+/** Fallback for the `<Suspense>` wrapping ResolvedStaffHeaderMenus — sized to match the real bell
+ * button so it doesn't shift the header layout once the real menu streams in. Replaces the old
+ * AccountMenuSkeleton (avatar+chevron-sized) now that the header no longer has its own account
+ * menu — see the removal note on ResolvedStaffHeaderMenus. */
+export function NotificationsBellSkeleton() {
+  return <div className="h-8 w-8 rounded-md" />;
+}
+
 /** ADM18-NotificationsPanel. Replaces the shared `NotificationsMenu` (NOTIF-1) — the staff side
  * of the split `ADM18`/`LRN18` boards settle on. Staff volume is high ("dozens a day" per the
  * kickoff plan's Decision 1) and staff need to triage, so unlike the learner panel this adds an

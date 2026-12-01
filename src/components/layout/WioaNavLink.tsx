@@ -22,5 +22,12 @@ export async function WioaNavLink({ userId, role }: { userId: string; role: stri
   // page are the fully-correct, authoritative surfaces.
   const status = await getWioaCaseStatusForNav({ userId, role }, userId);
   const badge = status === null || status === 'WIOA_ELIGIBLE' ? 1 : undefined;
-  return <NavLinkItem href={wioaNavItem.href} label={wioaNavItem.label} badge={badge} />;
+  return (
+    <NavLinkItem
+      href={wioaNavItem.href}
+      label={wioaNavItem.label}
+      icon={wioaNavItem.icon}
+      badge={badge}
+    />
+  );
 }

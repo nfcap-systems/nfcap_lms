@@ -546,6 +546,11 @@ export type WioaCaseDetail = WioaEligibilityCaseRecord & {
   learnerEmail: string;
   assignedPartnerStaffId: string | null;
   assignedPartnerStaffName: string | null;
+  /** Coordinator eligibility stepper fields — see prisma/schema.prisma's WioaCase model. */
+  orientationOutcome: string | null;
+  calJobsAccountId: string | null;
+  eligibilityDeterminationNotes: string | null;
+  closureReason: string | null;
   statusHistory: {
     id: string;
     status: WioaEligibilityStatus;
@@ -627,6 +632,10 @@ export async function getWioaCaseDetail(
     learnerEmail: learner?.email ?? '',
     assignedPartnerStaffId: c.assignedPartnerStaffId,
     assignedPartnerStaffName: partnerStaff?.name ?? null,
+    orientationOutcome: c.orientationOutcome,
+    calJobsAccountId: c.calJobsAccountId,
+    eligibilityDeterminationNotes: c.eligibilityDeterminationNotes,
+    closureReason: c.closureReason,
     documents: c.documents.map((d) => ({
       id: d.id,
       requirementId: d.requirementId,

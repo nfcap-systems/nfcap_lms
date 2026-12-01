@@ -144,6 +144,7 @@ export function LearnerHeader({
       </div>
       <div className="lhdr-menu-group">
         <Link
+          prefetch={false}
           href="/learner/profile"
           role="menuitem"
           onClick={() => setAccountOpen(false)}
@@ -153,6 +154,7 @@ export function LearnerHeader({
           Profile
         </Link>
         <Link
+          prefetch={false}
           href="/learner/account"
           role="menuitem"
           onClick={() => setAccountOpen(false)}
@@ -177,7 +179,7 @@ export function LearnerHeader({
           --lhdr-mobile-bp in favor of the mobile top bar just below. */}
       <div className="lhdr-row1">
         <div className="lhdr-row1-inner">
-          <Link href="/learner" className="lhdr-logo">
+          <Link prefetch={false} href="/learner" className="lhdr-logo">
             <span className="lhdr-brand-mark">
               <Icon name="shield" className="h-4 w-4" />
             </span>
@@ -284,11 +286,13 @@ export function LearnerHeader({
             const active = isNavItemActive(pathname, item.href);
             return (
               <Link
+                prefetch={false}
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn('toplink', active && 'on')}
               >
+                <Icon name={item.icon} />
                 {item.label}
               </Link>
             );
@@ -303,6 +307,7 @@ export function LearnerHeader({
           const active = isNavItemActive(pathname, item.href);
           return (
             <Link
+              prefetch={false}
               key={item.href}
               href={item.href}
               aria-current={active ? 'page' : undefined}
@@ -339,6 +344,7 @@ export function LearnerHeader({
               const active = isNavItemActive(pathname, item.href);
               return (
                 <Link
+                  prefetch={false}
                   key={item.href}
                   href={item.href}
                   onClick={() => setMoreSheetOpen(false)}

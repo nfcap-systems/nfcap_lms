@@ -32,7 +32,7 @@ export default async function LessonPlayerPage({
     return (
       <div className="flex flex-col items-start gap-3">
         <p className="text-sm text-[var(--ink-muted)]">You&apos;re not enrolled in this course.</p>
-        <Link
+        <Link prefetch={false}
           href={`/learner/courses/${courseId}`}
           className="text-sm font-medium text-[var(--nfcap-accent)] hover:underline"
         >

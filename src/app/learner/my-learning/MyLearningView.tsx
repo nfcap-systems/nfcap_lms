@@ -136,7 +136,7 @@ export function MyLearningView({
           </div>
           <div style={{ fontSize: 13, color: 'var(--ink)', lineHeight: 1.5 }}>
             Already submitted funding outreach? Status updates appear on{' '}
-            <Link
+            <Link prefetch={false}
               href="/learner/funding"
               style={{ color: 'var(--nfcap-accent)', fontWeight: 600, textDecoration: 'underline' }}
             >
@@ -368,7 +368,7 @@ export function MyLearningView({
                     Certificate ID {credential.certificateId}
                   </div>
                 </div>
-                <Link href="/learner/certificates">
+                <Link prefetch={false} href="/learner/certificates">
                   <Button size="sm" variant="secondary">
                     <Icon name="file-text" className="h-3 w-3" />
                     View

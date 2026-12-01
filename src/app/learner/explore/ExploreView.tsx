@@ -225,7 +225,7 @@ export function ExploreView({
               If you qualify for WIOA funding, your tuition for the full apprenticeship pathway can
               be fully covered.
             </div>
-            <Link
+            <Link prefetch={false}
               href="/learner/funding"
               style={{
                 fontSize: 12.5,

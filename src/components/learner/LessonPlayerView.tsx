@@ -59,7 +59,7 @@ export function LessonPlayerView({
     <div className="flex flex-col items-stretch gap-6 lg:flex-row lg:items-start lg:gap-6">
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-          <Link href={`/learner/courses/${course.id}`} style={{ color: 'var(--ink-muted)' }}>
+          <Link prefetch={false} href={`/learner/courses/${course.id}`} style={{ color: 'var(--ink-muted)' }}>
             {course.title}
           </Link>{' '}
           <span style={{ margin: '0 6px' }}>›</span> Lesson {activeIndex + 1} of {flat.length}
