@@ -40,9 +40,9 @@ each phase doc.
 
 | ID | Item | Where | State |
 | --- | --- | --- | --- |
-| `CAP-1` | Convert `uploadWioaDocument`'s expected failures to `WioaActionResult`, and rewrite the learner-facing cap copy so it reads as process rather than a wall. One instance of `D-3`'s class, on a page (`/learner/funding`) with the same data-dependent rendering risk. | `src/lib/actions/wioa.ts:288`, `src/app/learner/funding/WioaCaseFeed.tsx` | **Briefed 2026-11-27**, not started. `docs/plans/executor-brief-cap-1-2-5.md`. |
-| `CAP-2` | Audit-log the upload-cap event, so the cap firing is observable at all. | `src/lib/actions/wioa.ts` | **Briefed 2026-11-27**, not started. |
-| `CAP-5` | Test that the upload cap actually fires, that no storage object is written when it refuses, and that the boundary is not off by one. Closes Phase 5 feature #6's open verification. | `tests/unit/wioa-upload-cap.test.ts` | **Briefed 2026-11-27**, not started. |
+| `CAP-1` | Convert `uploadWioaDocument`'s expected failures to `WioaActionResult`, and rewrite the learner-facing cap copy so it reads as process rather than a wall. One instance of `D-3`'s class, on a page (`/learner/funding`) with the same data-dependent rendering risk. | `src/lib/actions/wioa.ts:288`, `src/app/learner/funding/WioaCaseFeed.tsx` | **Shipped 2026-11-27**, PR #35 (`0782d5e`). `docs/plans/executor-brief-cap-1-2-5.md`. |
+| `CAP-2` | Audit-log the upload-cap event, so the cap firing is observable at all. | `src/lib/actions/wioa.ts` | **Shipped 2026-11-27**, PR #35 (`0782d5e`). |
+| `CAP-5` | Test that the upload cap actually fires, that no storage object is written when it refuses, and that the boundary is not off by one. Closes Phase 5 feature #6's open verification. | `tests/unit/wioa-upload-cap.test.ts` | **Shipped 2026-11-27**, PR #35 (`0782d5e`). |
 
 ## Conventions for this file
 

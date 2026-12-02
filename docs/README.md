@@ -21,8 +21,8 @@ links out to everything below in the order you should read it.
 
 | File | Purpose |
 | --- | --- |
-| `design/NFCAP_DESIGN_SYSTEM.md` | Current design system — decided and implemented in `globals.css`. |
-| `design/NFCAP_DESIGN_TOKENS.md` | Brand palette/typography scraped from nfcap.org (partly superseded). |
+| `design/NFCAP_DESIGN_SYSTEM.md` | **Dropped as of 2026-11-18** — kept only for its WCAG contrast math, the dual-tone focus-ring technique, and the four course-card states. The real source of truth is the mockup canvas's `FND` boards and `project/nfcap.css`; see `docs/HANDOFF.md` §0. |
+| `design/NFCAP_DESIGN_TOKENS.md` | **Stale, superseded** — brand palette/typography scraped from nfcap.org before the real logo was found. Historical reference only (asset URLs, how the placeholder site looked). |
 
 ## build/
 

@@ -5,7 +5,7 @@ This is the working product context for the NFCAP LMS prototype. It combines the
 Related docs:
 
 - `docs/product/NFCAP_SITE.md` — factual findings from NFCAP's real website
-- `docs/design/NFCAP_DESIGN_TOKENS.md` — brand colors/typography extracted from the real site
+- `docs/design/NFCAP_DESIGN_TOKENS.md` — brand colors/typography extracted from the real site (stale/superseded, see that file's own header — predates the real logo; §11 below's hex values are a historical reference, not the current design-system source)
 - `docs/wioa/WIOA_Eligibility_Matching_App_Developer_Specification.pdf` — source spec for the WIOA funding module (Section 16)
 - `docs/wioa/WIOA_INTEGRATION_PLAN.md` — full integration plan, data model, and deferred-items tracking for the WIOA funding module
 
@@ -200,7 +200,7 @@ The product should feel: professional, modern, trustworthy, structured, approach
 
 **Prioritize:** strong hierarchy, clear navigation, clear CTAs, progressive disclosure, strong progress visibility, consistent interaction patterns, good responsive behavior. Every element should have a purpose.
 
-Brand reference (from NFCAP's real site — see `docs/design/NFCAP_DESIGN_TOKENS.md`): navy (`#163b73`) as primary, gold (`#efc44f`) as a sparingly-used accent for primary CTAs.
+Brand reference (from NFCAP's real site — see `docs/design/NFCAP_DESIGN_TOKENS.md`): navy (`#163b73`) as primary, gold (`#efc44f`) as a sparingly-used accent for primary CTAs. **Historical reference only** — this predates finding NFCAP's real logo; the mockup canvas's `FND` boards and `project/nfcap.css` are the actual current brand/design-system source (`docs/HANDOFF.md` §0).
 
 ---
 

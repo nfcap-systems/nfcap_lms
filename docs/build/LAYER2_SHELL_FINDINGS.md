@@ -1,8 +1,16 @@
-# Layer 2 — staff/learner shell findings (in progress)
+# Layer 2 — staff/learner shell findings (superseded)
 
 Written 2026-11-24, continuing `docs/plans/mockup-complete-build.md`'s Layer 2 after Layer 0 and
 Layer 1. Investigation so far, before any further code changes — recorded now because it
 contradicts an assumption the plan's own Layer 2 table makes.
+
+> **Superseded, checked 2026-12-01.** The "two separate staff shells" finding below is no longer
+> true: `src/app/admin/layout.tsx`, `src/app/coordinator/layout.tsx`, and `src/app/partner/layout.tsx`
+> all now import the same `AppSidebar` from `src/components/admin-shell/`, with the coordinator/
+> partner layouts' own comments confirming it ("Same admin-ui shell as /admin"). The old
+> `src/components/layout/AppShell.tsx`/`Sidebar.tsx` this doc describes as the second shell are now
+> dead code — see `docs/build/DEFECTS_AND_HARDENING.md` `D-8`. Kept below for historical context on
+> how/why the unification happened; don't plan new work off the "two shells" framing.
 
 ## Finding: there is no single shared staff shell — there are two
 

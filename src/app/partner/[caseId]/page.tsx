@@ -3,10 +3,8 @@ import { requirePartnerStaff } from '@/lib/actions/guard';
 import { getWioaCaseDetail } from '@/lib/data/wioa';
 import { getCoursePathwayList } from '@/lib/data/courses';
 import { getLearnerProgressMap } from '@/lib/data/progress';
-import {
-  PartnerTraineeDetailView,
-  type TraineeCourseProgress,
-} from '@/components/wioa/PartnerTraineeDetailView';
+import { PartnerCaseRealtimeView } from '@/components/wioa/PartnerCaseRealtimeView';
+import type { TraineeCourseProgress } from '@/components/wioa/PartnerTraineeDetailView';
 
 export default async function PartnerCaseDetailPage({
   params,
@@ -35,5 +33,12 @@ export default async function PartnerCaseDetailPage({
     return { courseId: course.id, title: course.title, status };
   });
 
-  return <PartnerTraineeDetailView wioaCase={wioaCase} courseProgress={courseProgress} />;
+  return (
+    <PartnerCaseRealtimeView
+      caseId={caseId}
+      userId={user.id}
+      initialCase={wioaCase}
+      courseProgress={courseProgress}
+    />
+  );
 }

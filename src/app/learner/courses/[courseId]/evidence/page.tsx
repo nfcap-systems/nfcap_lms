@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { EvidenceView } from '@/components/learner/EvidenceView';
+import { LearnerEvidenceRealtimeView } from '@/components/learner/LearnerEvidenceRealtimeView';
 import { RestrictedCourseNotice } from '@/components/learner/RestrictedCourseNotice';
 import { getAssessmentCriteria, getCourseBySlug } from '@/lib/data/courses';
 import { getCourseProgress, getCourseUnlocksForLearner } from '@/lib/data/progress';
@@ -33,7 +33,8 @@ export default async function EvidencePage({ params }: { params: Promise<{ cours
         <p className="text-sm text-[var(--ink-muted)]">
           Pass the Module Quiz before submitting Practical Evidence.
         </p>
-        <Link prefetch={false}
+        <Link
+          prefetch={false}
           href={`/learner/courses/${courseId}`}
           className="text-sm font-medium text-[var(--nfcap-accent)] hover:underline"
         >
@@ -55,12 +56,14 @@ export default async function EvidencePage({ params }: { params: Promise<{ cours
     : [undefined, undefined];
 
   return (
-    <EvidenceView
+    <LearnerEvidenceRealtimeView
+      userId={user.id}
+      courseSlug={courseId}
       course={course}
-      evidence={progress.evidence}
+      initialEvidence={progress.evidence}
       criteria={criteria}
-      criterionVerdicts={criterionReview?.criteria}
-      resubmission={resubmission}
+      initialCriterionVerdicts={criterionReview?.criteria}
+      initialResubmission={resubmission}
     />
   );
 }

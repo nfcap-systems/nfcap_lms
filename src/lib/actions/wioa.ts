@@ -28,6 +28,14 @@ import { enforceRateLimit } from '@/lib/rate-limit';
 import { withRlsContext } from '@/lib/db/rls';
 import type { PrismaClient } from '@/generated/prisma/client';
 import { getLearnerById, getPartnerStaffRoster } from '@/lib/data/learners';
+import {
+  getWioaCaseDetail,
+  getWioaCasesForLearner,
+  getWioaCourseFundingForLearner,
+  type WioaCaseDetail,
+  type WioaCaseRecord,
+  type WioaCourseFundingRecord,
+} from '@/lib/data/wioa';
 import { sendEmail } from '@/lib/email';
 import { effectiveUploadLimit } from '@/lib/wioa/constants';
 
@@ -887,7 +895,8 @@ export async function advanceWioaEligibilityStatus(
           data: {
             status: nextStatus,
             closedAt: nextStatus === 'CLOSED_INELIGIBLE' ? new Date() : undefined,
-            orientationOutcome: nextStatus === 'ORIENTATION_COMPLETED' ? orientationOutcome : undefined,
+            orientationOutcome:
+              nextStatus === 'ORIENTATION_COMPLETED' ? orientationOutcome : undefined,
             calJobsAccountId: nextStatus === 'CALJOBS_COMPLETED' ? calJobsAccountId : undefined,
             eligibilityDeterminationNotes:
               nextStatus === 'WIOA_ELIGIBLE' ? eligibilityDeterminationNotes : undefined,
@@ -1471,4 +1480,44 @@ export async function sendWioaCaseReminder(masterCaseId: string): Promise<WioaAc
     return { ok: false, error: 'Could not send this reminder email. Please try again.' };
   }
   return { ok: true };
+}
+
+/** Refetch hook for the Coordinator and Partner Staff case-detail real-time views
+ * (docs/plans/realtime-sync-architecture-kickoff.md) — called by TanStack Query on cache
+ * invalidation, not by any UI action. Reuses the exact same authorization gate
+ * (`requireMasterCaseAccess`) and authorized data path (`getWioaCaseDetail` under
+ * `withRlsContext`) as each page's own server-side initial fetch, so a client-triggered refetch
+ * can never see more than a direct page load would. `includeFunding` is gated on role, not
+ * hardcoded true, to match each page's own existing fetch exactly — Partner Staff's page
+ * (`src/app/partner/[caseId]/page.tsx`) never requests funding data, and this refetch path must
+ * not leak it into that role's client bundle just because this function is shared
+ * (`CLAUDE.local.md` #6's lesson). */
+export async function fetchWioaCaseDetailForCoordinator(
+  masterCaseId: string,
+): Promise<WioaCaseDetail | null> {
+  const staff = await requireMasterCaseAccess(masterCaseId);
+  const role = getRole(staff);
+  return getWioaCaseDetail({ userId: staff.id, role: role ?? '' }, masterCaseId, {
+    includeFunding: role === 'WIOA_COORDINATOR',
+  });
+}
+
+/** Phase 3 rollout, Learner Funding slice (`docs/plans/realtime-sync-architecture-kickoff.md`) —
+ * the client-triggered refetch behind `/learner/funding`'s real-time wrapper, invoked only on a
+ * matching Broadcast event, never by a UI action. Always resolves "the signed-in learner's own
+ * data" from the session itself — there is no caller-supplied learner id to trust or reject,
+ * unlike the staff-facing fetch above. Same authorized data path
+ * (`withRlsContext`-backed `getWioaCasesForLearner`/`getWioaCourseFundingForLearner`) as the
+ * page's own server-side initial fetch in `src/app/learner/funding/page.tsx`. */
+export async function fetchWioaFundingDataForLearner(): Promise<{
+  cases: WioaCaseRecord[];
+  fundingRequests: WioaCourseFundingRecord[];
+}> {
+  const user = await requireUser();
+  const viewer = { userId: user.id, role: getRole(user) ?? 'LEARNER' };
+  const [cases, fundingRequests] = await Promise.all([
+    getWioaCasesForLearner(viewer, user.id),
+    getWioaCourseFundingForLearner(viewer, user.id),
+  ]);
+  return { cases, fundingRequests };
 }

@@ -10,6 +10,9 @@ import { containsSsnPattern } from '@/lib/pii';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { uploadEvidenceFile, getEvidenceFileSignedUrl } from '@/lib/supabase/evidence-storage';
 import { emitNotification } from '@/lib/notifications/emit';
+import { getCourseProgress, type EvidenceSubmission } from '@/lib/data/progress';
+import { getCriterionReview, type CriterionVerdict } from '@/lib/data/criterionReview';
+import { getResubmissionContext, type ResubmissionContext } from '@/lib/data/criterionAttempts';
 
 /** Expected validation/business-rule failures are returned, not thrown — the same reasoning as
  * WioaActionResult in src/lib/actions/wioa.ts (CLAUDE.md's "Error handling convention",
@@ -163,7 +166,9 @@ export async function recordQuizAttempt(
       }
     }
 
-    await prisma.quizAttempt.create({ data: { enrollmentId: enrollment.id, scorePercent, passed } });
+    await prisma.quizAttempt.create({
+      data: { enrollmentId: enrollment.id, scorePercent, passed },
+    });
   } catch (err) {
     return {
       ok: false,
@@ -586,4 +591,34 @@ export async function bulkApproveEvidence(
     revalidateLearnerViews(learnerId, courseSlug);
   }
   return result;
+}
+
+/** Phase 3 rollout, Learner Course Evidence slice (`docs/plans/realtime-sync-architecture-kickoff.md`)
+ * — the client-triggered refetch behind `/learner/courses/[courseId]/evidence`'s real-time
+ * wrapper, invoked only on a matching Broadcast event, never by a UI action. Always resolves "the
+ * signed-in learner's own data" from the session itself, same as `fetchWioaFundingDataForLearner`
+ * — `courseSlug` only selects which course's evidence to look at, never whose. `criteria` (this
+ * course's `AssessmentCriterion[]`) is deliberately not refetched here — it's static per course,
+ * not part of this view's Event Ownership Matrix row (`EvidenceSubmission`/`CriterionAssessment`
+ * only). */
+export async function fetchEvidenceDataForLearner(courseSlug: string): Promise<{
+  evidence: EvidenceSubmission | undefined;
+  criterionVerdicts: CriterionVerdict[] | undefined;
+  resubmission: ResubmissionContext | undefined;
+}> {
+  const user = await requireUser();
+  const progress = await getCourseProgress(user.id, courseSlug);
+  const [criterionReview, resubmission] = progress?.evidence
+    ? await Promise.all([
+        getCriterionReview(user.id, courseSlug),
+        progress.evidence.status === 'rejected'
+          ? getResubmissionContext(user.id, courseSlug)
+          : undefined,
+      ])
+    : [undefined, undefined];
+  return {
+    evidence: progress?.evidence,
+    criterionVerdicts: criterionReview?.criteria,
+    resubmission,
+  };
 }

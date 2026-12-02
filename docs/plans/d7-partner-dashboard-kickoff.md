@@ -1,5 +1,10 @@
 # D-7 — Partner Staff dashboard (PTN01-Roster) measures the wrong thing
 
+> **Closed 2026-11-30, commit `3fa3e49`.** Kept for the planning/review detail (rated options,
+> design/eng scores) behind the fix; the outcome itself is recorded in
+> `docs/build/DEFECTS_AND_HARDENING.md`'s `D-7` row and `CLAUDE.md`'s current-state section — read
+> those for status, this file for how the decision was reached.
+
 **Source:** relayed via `nfcap-lms-0d` as part of "Case B" (4 Partner Staff gaps found in a
 doc/memory audit). Spec §16 (Partner/Staff Dashboard) wants a follow-up queue sorted by urgency,
 cohort-pipeline stage counts, and a document-readiness breakdown. Current build

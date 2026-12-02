@@ -9,21 +9,22 @@ import {
 } from '@/lib/data/wioa';
 import { getWioaEmailTemplate } from '@/lib/data/wioa-email-template';
 import { matchWorkforceOffice } from '@/lib/wioa/matching';
-import { FundingView } from './FundingView';
+import { LearnerFundingRealtimeView } from '@/components/wioa/LearnerFundingRealtimeView';
 
 export default async function FundingPage() {
   const user = await getAuthUser();
   if (!user) return null;
   const viewer = { userId: user.id, role: getRole(user) ?? 'LEARNER' };
 
-  const [profile, courses, communications, cases, fundingRequests, emailTemplate] = await Promise.all([
-    getLearnerProfile(viewer, user.id),
-    getAllCourses(),
-    getWioaCommunications(viewer, user.id),
-    getWioaCasesForLearner(viewer, user.id),
-    getWioaCourseFundingForLearner(viewer, user.id),
-    getWioaEmailTemplate(),
-  ]);
+  const [profile, courses, communications, cases, fundingRequests, emailTemplate] =
+    await Promise.all([
+      getLearnerProfile(viewer, user.id),
+      getAllCourses(),
+      getWioaCommunications(viewer, user.id),
+      getWioaCasesForLearner(viewer, user.id),
+      getWioaCourseFundingForLearner(viewer, user.id),
+      getWioaEmailTemplate(),
+    ]);
 
   const restrictedCourses = courses
     .filter((c) => c.access === 'restricted')
@@ -55,13 +56,14 @@ export default async function FundingPage() {
         </p>
       </div>
 
-      <FundingView
+      <LearnerFundingRealtimeView
+        userId={user.id}
+        initialCases={cases}
+        initialFundingRequests={fundingRequests}
         profile={profile}
         match={match}
         restrictedCourses={restrictedCourses}
         communications={communications}
-        cases={cases}
-        fundingRequests={fundingRequests}
         learnerName={name}
         learnerEmail={learnerEmail}
         emailTemplate={emailTemplate}
