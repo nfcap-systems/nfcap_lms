@@ -732,9 +732,76 @@ it would mean restructuring every existing wrapper built in this track, not just
 slice.
 
 **The Event Ownership Matrix is now fully closed — every row built, migrated, and verified.**
-What remains of this track is Phase 4 only: RLS hardening on `Notification`/`Enrollment`/
-`CourseUnlock` (currently none at all — pre-existing gap, not caused by this work, lower priority,
-can run independent of and in parallel with anything else). Once Phase 4 is done or explicitly
-deferred, this whole Realtime rollout track is closed, and the parked Partner visibility-gaps plan
-(`docs/plans/partner-visibility-gaps-kickoff.md`) becomes unblocked per the user's own standing
-instruction to only pick that up after this track is fully done.
+
+## Update — 2026-12-02: Phase 4 (RLS hardening) built — policies only, enforcement deliberately deferred
+
+User explicitly scoped this to **policies only, flagged as not-yet-enforced** — the same two-step
+shape the original WIOA RLS work used (`docs/build/PHASE_1_DB_ACCESS_DECISION.md`: ship the
+policies, wire call sites onto `withRlsContext` as a separate, later pass), rather than also
+rewiring the ~14 files across `notifications.ts`/`progress.ts`/`criterionReview.ts`/
+`criterionAttempts.ts`/`data-io.ts`/`emit.ts` that read/write these three tables today.
+
+**New migration**
+`prisma/migrations/20261202150000_harden_notification_enrollment_courseunlock_rls/`:
+
+- `Notification`: reads scoped to the owning user + ADMIN (audit visibility); writes additionally
+  allow `WIOA_COORDINATOR`/`PARTNER_STAFF` to insert on behalf of another user, matching
+  `emitNotification`'s own documented design ("the acting user is frequently not the recipient").
+- `Enrollment`: ADMIN/`WIOA_COORDINATOR` see every row (roster use, per
+  `getProgressByLearner`'s cross-learner batching); the owning learner sees their own. No
+  PARTNER_STAFF branch — mirrors `EvidenceSubmission`'s existing exclusion.
+- `CourseUnlock`: reads include the owning learner (needs to know what they're unlocked for);
+  writes are staff-only (ADMIN/`WIOA_COORDINATOR`) with no "or self" branch, since both real write
+  paths (`grantCourseUnlock`, the `WIOA_FUNDING`-sourced grant in `wioa.ts`) are staff-actor-only —
+  a learner can only ever be a grant's beneficiary, never its writer.
+- New predicate helper `app_can_access_own_or_staff(target_user_id)`, `SECURITY DEFINER` + pinned
+  `search_path`, matching the existing `app_can_access_learner`/`app_can_access_case` security
+  profile even though this one has no internal subquery and so carries no actual recursion risk —
+  kept for consistency, one profile to audit instead of two.
+- Also folded in the standing small cleanup the kickoff doc already flagged: pinned
+  `search_path = public` on `app_current_user_id`/`app_current_role` (previously plain
+  `SECURITY INVOKER`, no `search_path` set — behavior-neutral, `public` was already first on the
+  default search path for the roles that call these).
+
+**Recursion safety checked before writing, not after** (the exact lesson from
+`20261117050000_fix_rls_helper_recursion`): grepped every current `withRlsContext` call site
+(`wioa-home-data.ts`, `account.ts`/`audit.ts`/`auth.ts`/`messaging.ts`/`wioa.ts`,
+`data/messaging.ts`/`data/stalledCases.ts`/`data/wioa.ts`) and confirmed none of them ever reads
+`Notification`/`Enrollment`/`CourseUnlock` — so enabling RLS here cannot retroactively break a live
+`withRlsContext` path the way the original incident did. The one pre-existing cross-table
+reference, `evidence_submission_access`'s own `EXISTS` subquery against `"Enrollment"`
+(`20261105120000_add_rls_wioa_pii`), is one-directional — the new `Enrollment` policy never queries
+`EvidenceSubmission` back — so no cycle is introduced.
+
+**Verified live, same method as the original Phase 1 pass:**
+- `ALTER TABLE ... ENABLE/FORCE ROW LEVEL SECURITY` confirmed via `pg_class` on all three tables;
+  all three policies present via `pg_policies`; the new/touched functions' `prosecdef`/`proconfig`
+  confirmed via `pg_proc`.
+- **Bypass-role sanity**: `Notification`/`Enrollment`/`CourseUnlock` row counts via the plain
+  `prisma` client (the `postgres` role every current call site actually uses) are unchanged
+  before/after — confirms nothing in the live app was disturbed, exactly as the "additive and
+  reversible" framing promised.
+- **Functional test against `app_runtime`/`withRlsContext`** (real learner id
+  `ea87b531-3864-4841-84f1-65bc16b495c2`): the learner sees their own 5 `Notification` rows and 0
+  of a different user's even when the query explicitly asks for them; `ADMIN` context sees all 9
+  (matches the real total); no session context at all returns 0 (fails closed, not open); the
+  learner sees their own 3 `Enrollment` rows and 0 of another learner's; the learner can read their
+  own 2 `CourseUnlock` grants but is correctly **rejected by RLS** (`new row violates row-level
+  security policy`) attempting to self-grant one, since `CourseUnlock`'s `WITH CHECK` is
+  intentionally staff-only.
+
+Verified: `npx tsc --noEmit` clean (no TypeScript changed this pass — SQL only),
+`npm run check:action-throws` unchanged. No `scripts/_tmp-*.ts` left behind.
+
+**Not done, by explicit scope decision, not an oversight:** no call site has been rewired onto
+`app_runtime`/`withRlsContext` for these three tables. Until that follow-up lands, these policies
+provide no real protection against application-layer bugs — the live app still reads/writes
+through the bypass-RLS `postgres` role for all three tables, same as WIOA tables did between the
+original decision doc's two sections. Don't report this as "Notification/Enrollment/CourseUnlock
+are now RLS-protected" without that follow-up.
+
+**This whole Realtime rollout track is now closed** (Event Ownership Matrix fully built +
+verified; Phase 4 policies shipped, enforcement explicitly deferred as scoped above) — and the
+parked Partner visibility-gaps plan (`docs/plans/partner-visibility-gaps-kickoff.md`) becomes
+unblocked per the user's own standing instruction to only pick that up after this track is fully
+done.
