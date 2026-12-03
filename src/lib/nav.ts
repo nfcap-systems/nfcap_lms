@@ -33,11 +33,14 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 // Order matches the design canvas's LearnerHeader.dc.html nav strip exactly (Home, My Learning,
-// Course Catalog, Portfolio, Certificates, Funding) — not an arbitrary IA choice.
+// Course Catalog, Portfolio, Certificates, Funding) — not an arbitrary IA choice. "Calendar" was
+// added after that board (docs/plans/learner-calendar-kickoff.md), between Course Catalog and
+// Portfolio.
 export const learnerNav: NavItem[] = [
   { label: 'Home', href: '/learner', icon: 'home' },
   { label: 'My Learning', href: '/learner/my-learning', icon: 'book' },
   { label: 'Course Catalog', href: '/learner/explore', icon: 'compass' },
+  { label: 'Calendar', href: '/learner/calendar', icon: 'calendar' },
   { label: 'Portfolio', href: '/learner/portfolio', icon: 'briefcase' },
   { label: 'Certificates', href: '/learner/certificates', icon: 'award' },
 ];

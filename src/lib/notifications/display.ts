@@ -19,5 +19,12 @@ export function notificationTypeIcon(type: NotificationType): IconName {
       return 'users';
     case 'WIOA_FOLLOW_UP_NEEDED':
       return 'clipboard';
+    case 'SESSION_UPCOMING':
+      return 'calendar';
+    default:
+      // shortcut: TS doesn't prove this switch exhaustive over NotificationType's indexed-access
+      // type (pre-existing, not just a side effect of adding SESSION_UPCOMING) — upgrade to a
+      // `satisfies Record<NotificationType, ...>` lookup if that ever gets fixed upstream.
+      return 'bell';
   }
 }

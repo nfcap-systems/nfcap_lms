@@ -70,6 +70,38 @@ export async function enrollAndCompleteLesson(
   return enrollment;
 }
 
+export async function createCohort(overrides: Partial<{ name: string }> = {}) {
+  return prisma.cohort.create({
+    data: { name: overrides.name ?? `Cohort ${randomUUID()}`, startDate: new Date() },
+  });
+}
+
+export async function addCohortMember(cohortId: string, learnerId: string) {
+  return prisma.cohortMembership.create({ data: { cohortId, learnerId } });
+}
+
+export async function enrollLearner(learnerId: string, courseId: string) {
+  return prisma.enrollment.upsert({
+    where: { learnerId_courseId: { learnerId, courseId } },
+    update: {},
+    create: { learnerId, courseId },
+  });
+}
+
+export async function createAppointment(params: {
+  masterCaseId: string;
+  type?: import('@/generated/prisma/enums').AppointmentType;
+  scheduledAt: Date;
+}) {
+  return prisma.appointment.create({
+    data: {
+      masterCaseId: params.masterCaseId,
+      type: params.type ?? 'INTAKE',
+      scheduledAt: params.scheduledAt,
+    },
+  });
+}
+
 export async function createWorkforceBoard() {
   return prisma.workforceBoard.create({
     data: {
