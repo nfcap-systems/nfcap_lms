@@ -1,14 +1,19 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import FullCalendar from '@fullcalendar/react';
-import dayGridPlugin from '@fullcalendar/daygrid';
-import timeGridPlugin from '@fullcalendar/timegrid';
-import listPlugin from '@fullcalendar/list';
-import interactionPlugin from '@fullcalendar/interaction';
-import type { EventClickArg, DateSelectArg, DatesSetArg } from '@fullcalendar/core';
+import 'temporal-polyfill/global';
+import { Temporal } from 'temporal-polyfill';
+import { useNextCalendarApp, ScheduleXCalendar } from '@schedule-x/react';
+import {
+  createViewDay,
+  createViewWeek,
+  createViewMonthGrid,
+  createViewList,
+} from '@schedule-x/calendar';
+import { createEventsServicePlugin } from '@schedule-x/events-service';
+import '@schedule-x/theme-default/dist/index.css';
 import { Icon } from '@/components/icons';
 import { Button, Dialog, Field, Input, Textarea, SegmentedToggle } from '@/components/ui';
 import { getCalendarEventsForRange } from '@/lib/actions/calendar';
@@ -55,6 +60,36 @@ function toLocalInputValue(d: Date | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const CALENDAR_TZ = Temporal.Now.timeZoneId();
+
+function toPlainDate(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return Temporal.PlainDate.from(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+}
+
+function toZonedDateTime(d: Date) {
+  return Temporal.Instant.fromEpochMilliseconds(d.getTime()).toZonedDateTimeISO(CALENDAR_TZ);
+}
+
+// Schedule-X requires both start and end; FullCalendar allowed an open-ended end.
+function toSxEvent(e: CalendarEvent) {
+  const endSource = e.endsAt ?? (e.allDay ? e.startsAt : new Date(e.startsAt.getTime() + 30 * 60 * 1000));
+  return {
+    id: e.id,
+    title: e.title,
+    start: e.allDay ? toPlainDate(e.startsAt) : toZonedDateTime(e.startsAt),
+    end: e.allDay ? toPlainDate(endSource) : toZonedDateTime(endSource),
+    _options: { additionalClasses: [`cal-evt-${e.source.toLowerCase()}`] },
+  };
+}
+
+// Schedule-X's onRangeUpdate gives Temporal values (PlainDate or ZonedDateTime, undocumented
+// which) whose `.toString()` is always ISO-date-prefixed; strip any `[Zone]` suffix so
+// `new Date(...)` can parse it.
+function sxRangeBoundToJs(value: unknown): Date {
+  return new Date(String(value).replace(/\[.*\]$/, ''));
+}
+
 type PersonalEventDialogState =
   { mode: 'add'; startsAt?: Date } | { mode: 'edit'; event: CalendarEvent };
 
@@ -93,6 +128,55 @@ export function CalendarView({
     return events.filter((e) => e.startsAt >= now).slice(0, 10);
   }, [events]);
 
+  // useNextCalendarApp builds the calendar once; these refs let its callbacks (closed over that
+  // first render) always read current state instead of stale values from creation time.
+  const eventsRef = useRef(events);
+  const loadedRangeRef = useRef(loadedRange);
+  useEffect(() => {
+    eventsRef.current = events;
+    loadedRangeRef.current = loadedRange;
+  });
+
+  const eventsServicePlugin = useMemo(() => createEventsServicePlugin(), []);
+  const calendar = useNextCalendarApp({
+    views: [createViewWeek(), createViewMonthGrid(), createViewDay(), createViewList()],
+    defaultView: 'week',
+    events: events.map(toSxEvent),
+    plugins: [eventsServicePlugin],
+    callbacks: {
+      onEventClick(calendarEvent: { id: string | number }) {
+        const event = eventsRef.current.find((e) => e.id === calendarEvent.id);
+        if (!event) return;
+        if (event.editable) {
+          setPersonalDialog({ mode: 'edit', event });
+          return;
+        }
+        if (event.meetingLink) {
+          window.open(event.meetingLink, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        if (event.href) router.push(event.href);
+      },
+      onClickDateTime(dateTime: { epochMilliseconds: number }) {
+        setPersonalDialog({ mode: 'add', startsAt: new Date(dateTime.epochMilliseconds) });
+      },
+      onRangeUpdate(range: { start: unknown; end: unknown }) {
+        const from = sxRangeBoundToJs(range.start);
+        const to = sxRangeBoundToJs(range.end);
+        if (from >= loadedRangeRef.current.from && to <= loadedRangeRef.current.to) return;
+        startTransition(async () => {
+          const fresh = await getCalendarEventsForRange(from, to);
+          setEvents(fresh);
+          setLoadedRange({ from, to });
+        });
+      },
+    },
+  });
+
+  useEffect(() => {
+    eventsServicePlugin.set(events.map(toSxEvent));
+  }, [events, eventsServicePlugin]);
+
   function runAction(action: Promise<ActionResult>, successMessage: string, onDone?: () => void) {
     startTransition(async () => {
       const result = await action;
@@ -105,43 +189,6 @@ export function CalendarView({
       onDone?.();
     });
   }
-
-  function handleEventClick(arg: EventClickArg) {
-    const id = arg.event.id;
-    const event = events.find((e) => e.id === id);
-    if (!event) return;
-    if (event.editable) {
-      setPersonalDialog({ mode: 'edit', event });
-      return;
-    }
-    if (event.meetingLink) {
-      window.open(event.meetingLink, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    if (event.href) router.push(event.href);
-  }
-
-  function handleDateSelect(arg: DateSelectArg) {
-    setPersonalDialog({ mode: 'add', startsAt: arg.start });
-  }
-
-  function handleDatesSet(arg: DatesSetArg) {
-    if (arg.start >= loadedRange.from && arg.end <= loadedRange.to) return;
-    startTransition(async () => {
-      const fresh = await getCalendarEventsForRange(arg.start, arg.end);
-      setEvents(fresh);
-      setLoadedRange({ from: arg.start, to: arg.end });
-    });
-  }
-
-  const fcEvents = events.map((e) => ({
-    id: e.id,
-    title: e.title,
-    start: e.startsAt,
-    end: e.endsAt ?? undefined,
-    allDay: e.allDay,
-    classNames: [`cal-evt-${e.source.toLowerCase()}`],
-  }));
 
   return (
     <div style={{ maxWidth: 1040, margin: '0 auto', display: 'flex', flexDirection: 'column' }}>
@@ -278,22 +325,8 @@ export function CalendarView({
           )}
         </div>
       ) : (
-        <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
-          <FullCalendar
-            plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
-            initialView="timeGridWeek"
-            headerToolbar={{
-              left: 'prev,next today',
-              center: 'title',
-              right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek',
-            }}
-            events={fcEvents}
-            selectable
-            select={handleDateSelect}
-            eventClick={handleEventClick}
-            datesSet={handleDatesSet}
-            height="auto"
-          />
+        <div className="panel sx-calendar-panel" style={{ padding: 0, overflow: 'hidden' }}>
+          <ScheduleXCalendar calendarApp={calendar} />
         </div>
       )}
 

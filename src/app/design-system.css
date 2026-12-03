@@ -4500,24 +4500,34 @@ button.resrow {
   display: inline-block;
   margin-right: 6px;
 }
-/* FullCalendar grid event tint by source — overrides the library's default blue fill. */
-.fc .cal-evt-session {
-  background: var(--cal-class-bg);
-  border-color: var(--cal-class-border);
-  color: var(--cal-class-ink);
+/* Schedule-X grid event tint by source, via each event's `_options.additionalClasses`. */
+.sx-calendar-panel {
+  height: 720px;
 }
-.fc .cal-evt-appointment {
-  background: var(--cal-appt-bg);
-  border-color: var(--cal-appt-border);
-  color: var(--cal-appt-ink);
+.sx-calendar-panel .sx-react-calendar-wrapper {
+  width: 100%;
+  height: 100%;
 }
-.fc .cal-evt-deadline {
-  background: var(--cal-deadline-bg);
-  border-color: var(--cal-deadline-border);
-  color: var(--cal-deadline-ink);
+/* Schedule-X events read color via its own --sx-color-* custom properties in an inline style
+   (not literal values), so a plain background/color override loses to that inline style — setting
+   the same custom properties here wins instead, since the cascade resolves var() per-element. */
+.sx-calendar-panel .cal-evt-session {
+  --sx-color-primary: var(--cal-class-ink);
+  --sx-color-primary-container: var(--cal-class-bg);
+  --sx-color-on-primary-container: var(--cal-class-ink);
 }
-.fc .cal-evt-personal {
-  background: var(--cal-personal-bg);
-  border-color: var(--cal-personal-border);
-  color: var(--cal-personal-ink);
+.sx-calendar-panel .cal-evt-appointment {
+  --sx-color-primary: var(--cal-appt-ink);
+  --sx-color-primary-container: var(--cal-appt-bg);
+  --sx-color-on-primary-container: var(--cal-appt-ink);
+}
+.sx-calendar-panel .cal-evt-deadline {
+  --sx-color-primary: var(--cal-deadline-ink);
+  --sx-color-primary-container: var(--cal-deadline-bg);
+  --sx-color-on-primary-container: var(--cal-deadline-ink);
+}
+.sx-calendar-panel .cal-evt-personal {
+  --sx-color-primary: var(--cal-personal-ink);
+  --sx-color-primary-container: var(--cal-personal-bg);
+  --sx-color-on-primary-container: var(--cal-personal-ink);
 }
