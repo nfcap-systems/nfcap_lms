@@ -12,11 +12,14 @@ execution; nothing below is forgotten, it's deliberately not being worked now.
 
 1. **Boards not drawn at all (decided but never built):** `JRN13-AdminDay`, `JRN14-PartnerCoordinatorDay`,
    `LRN16-AuthFlow`, `LRN17-Legal`.
-2. **Live, unresolved bug:** CRD/PTN/WIOA/RPT/SET sidebar renders broken (banner/layout overflow) per
-   a user screenshot, 2026-11-22. Static review of `Sidebar.dc.html`, the host boards' markup, and
-   `nfcap.css`'s `.wrap`/`.sb`/`.main` flex rules, and `canvas.json`'s board entries found no cause —
-   confirmed only on ADM (fine) vs CRD/PTN family (broken); needs a fresh screenshot of the full,
-   uncropped board to diagnose further, or someone to check it live.
+2. **Likely obsolete, not re-checked — flagged 2026-12-01:** CRD/PTN/WIOA/RPT/SET sidebar render
+   bug (banner/layout overflow) per a user screenshot, 2026-11-22, attributed at the time to
+   `/coordinator`+`/partner` using a different hand-built shell than `/admin`
+   (`docs/build/LAYER2_SHELL_FINDINGS.md`). That premise is now confirmed false: `/admin`,
+   `/coordinator`, and `/partner` all share the same `AppSidebar` component as of this check
+   (`docs/build/DEFECTS_AND_HARDENING.md` `D-8`). Needs a fresh live check before trusting either
+   "still broken" or "fixed by the unification" — not verified either way, just no longer safe to
+   assume the original diagnosis still applies.
 3. **Known content gaps on already-published boards:** whether every Admin list screen has its own
    real *error* state (vs. just the generic `FND10-EmptyErrorLoading` pattern) — not confirmed either
    way; `RPT02-FundingImpact` only has the Coordinator tab drawn in full, Admin/Partner tab states are

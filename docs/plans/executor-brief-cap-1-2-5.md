@@ -1,5 +1,9 @@
 # Executor brief — `CAP-1`, `CAP-2`, `CAP-5` (WIOA upload-cap handling)
 
+> **Shipped 2026-11-27, PR #35 (merge commit `0782d5e`).** Kept for the exact brief handed to the
+> executor; the outcome is recorded in `docs/build/DEFECTS_AND_HARDENING.md`'s "Planned hardening"
+> table and `CLAUDE.md`'s current-state section.
+
 Written 2026-11-27 by the lead session. Plan context:
 `docs/plans/notifications-and-upload-cap-kickoff.md`. Per `docs/DEV-APPROACH.md`, the lead writes
 the brief and checks the result; the builder builds and ends with a "Not verified" list.

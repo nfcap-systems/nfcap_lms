@@ -1,6 +1,8 @@
 # NFCAP LMS — Sitemap
 
-**Status: FILLED by gate NFCAP-3, task 3.1 (2026-11-18). Awaiting approval on the Plane gate ticket.**
+**Status: FILLED by gate NFCAP-3, task 3.1 (2026-11-18).** All four design approval gates have
+since passed and the design phase is finished — see `docs/HANDOFF.md` §0. This line previously
+said "awaiting approval," which is stale; it was never updated once the gate actually cleared.
 Route inventory is read from `src/app/` on branch `feature/phase-0-quality-foundations`; status
 (`exists` / `extend` / `new`) is audited against it in task 3.2 and mirrored in
 `docs/MOCKUP-INDEX.md`. ⚠️ The roadmap says "compared with the code on `stage`" — `stage` was not

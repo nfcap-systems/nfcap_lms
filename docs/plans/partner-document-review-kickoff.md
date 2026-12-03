@@ -1,5 +1,9 @@
 # Case B, item #2 — Partner Staff can't Accept/Reject documents
 
+> **Closed 2026-11-30, commit `3fa3e49`.** Kept for the planning/review detail behind the fix; the
+> outcome is recorded in `docs/build/DEFECTS_AND_HARDENING.md`'s `D-10` row and `CLAUDE.md`'s
+> current-state section.
+
 **Source:** relayed via `nfcap-lms-0d`'s Case B audit. `PartnerTraineeDetailView.tsx` has no
 Accept/Reject action for a trainee's uploaded WIOA documents — only "View" (for
 accepted/not-applicable docs) and "Send reminder" (for missing/rejected docs). Coordinators

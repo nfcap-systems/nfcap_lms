@@ -5,6 +5,11 @@ import type { NotificationType } from '@/generated/prisma/enums';
 import { requireUser } from './guard';
 import { getRole } from '@/lib/supabase/server';
 import { emitNotification } from '@/lib/notifications/emit';
+import {
+  getNotificationsForUser,
+  getUnreadNotificationCount,
+  type Notification,
+} from '@/lib/data/notifications';
 
 /** Notification Coverage Completion (docs/build/LAYER1_DATA_MODEL_DESIGN.md). The externally-
  * reachable door onto Notification — still a `'use server'` export, so it's directly callable by
@@ -53,4 +58,22 @@ export async function markAllNotificationsRead(): Promise<void> {
     where: { userId: user.id, readAt: null },
     data: { readAt: new Date() },
   });
+}
+
+/** Real-time rollout, global Notifications slice (last row on the Event Ownership Matrix,
+ * `docs/plans/realtime-sync-architecture-kickoff.md`). The TanStack Query `queryFn` for both
+ * notification bells — resolves "my own notifications" from the session only, same
+ * "no id accepted from the caller" shape as `fetchWioaFundingDataForLearner`/
+ * `fetchEvidenceDataForLearner`, so a client can never fetch another user's notification feed by
+ * passing a different id. */
+export async function fetchNotificationsForCurrentUser(): Promise<{
+  notifications: Notification[];
+  unreadCount: number;
+}> {
+  const user = await requireUser();
+  const [notifications, unreadCount] = await Promise.all([
+    getNotificationsForUser(user.id),
+    getUnreadNotificationCount(user.id),
+  ]);
+  return { notifications, unreadCount };
 }

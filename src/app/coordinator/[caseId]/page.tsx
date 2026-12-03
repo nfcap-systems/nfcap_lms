@@ -3,7 +3,7 @@ import { connection } from 'next/server';
 import { getWioaCaseDetail } from '@/lib/data/wioa';
 import { getPartnerStaffRoster } from '@/lib/data/learners';
 import { requireCoordinator } from '@/lib/actions/guard';
-import { WioaCaseDetailView } from '@/components/wioa/WioaCaseDetailView';
+import { CoordinatorCaseRealtimeView } from '@/components/wioa/CoordinatorCaseRealtimeView';
 
 export default async function CoordinatorCaseDetailPage({
   params,
@@ -24,6 +24,11 @@ export default async function CoordinatorCaseDetailPage({
   if (!wioaCase) notFound();
 
   return (
-    <WioaCaseDetailView wioaCase={wioaCase} basePath="/coordinator" partnerStaffRoster={partnerStaffRoster} />
+    <CoordinatorCaseRealtimeView
+      caseId={caseId}
+      userId={coordinator.id}
+      initialCase={wioaCase}
+      partnerStaffRoster={partnerStaffRoster}
+    />
   );
 }

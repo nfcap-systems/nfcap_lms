@@ -28,9 +28,14 @@ export function NotificationsBellSkeleton() {
 export function StaffNotificationsBell({
   notifications,
   unreadCount,
+  banner,
 }: {
   notifications: Notification[];
   unreadCount: number;
+  /** Real-time rollout only (`docs/plans/realtime-sync-architecture-kickoff.md`) — an optional
+   * connection/refetch status surface rendered at the top of the open panel. Undefined for every
+   * caller that doesn't wrap this component in a real-time view. */
+  banner?: React.ReactNode;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -119,6 +124,7 @@ export function StaffNotificationsBell({
           style={panelStyle}
           className="z-50 overflow-hidden rounded-2xl border border-[var(--nfcap-border)] bg-[var(--surface)] shadow-elevated"
         >
+          {banner && <div className="px-4 pt-3">{banner}</div>}
           <div className="flex items-center justify-between border-b border-[var(--nfcap-border)] px-4 py-3">
             <p className="text-sm font-semibold text-[var(--ink)]">Notifications</p>
             {unreadCount > 0 && (

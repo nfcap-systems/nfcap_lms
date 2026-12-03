@@ -1,6 +1,7 @@
 import { getAuthUser } from '@/lib/supabase/server';
 import { getNotificationsForUser, getUnreadNotificationCount } from '@/lib/data/notifications';
 import { StaffNotificationsBell } from './StaffNotificationsBell';
+import { StaffNotificationsRealtimeBell } from './StaffNotificationsRealtimeBell';
 
 /** Server-only data boundary around the notifications bell, rendered under ONE shared
  * `<Suspense>` in each staff layout (/admin, /coordinator, /partner).
@@ -19,12 +20,26 @@ import { StaffNotificationsBell } from './StaffNotificationsBell';
  * Removed 2026-12-01: that account menu (avatar/name/email, Account, Log out) was an exact
  * duplicate of the sidebar footer's own `NavUser`/`ResolvedNavUser` menu — two redundant,
  * identically-functioned account menus on the same screen. The sidebar one stays; this component
- * now only resolves the notifications bell. */
+ * now only resolves the notifications bell.
+ *
+ * Real-time rollout, final slice of the Event Ownership Matrix
+ * (`docs/plans/realtime-sync-architecture-kickoff.md`) — renders the real-time wrapper once a
+ * user is resolved; falls back to the plain, non-live bell in the no-user edge case (session
+ * expired mid-render) rather than mounting a real-time subscription with no user to scope it to. */
 export async function ResolvedStaffHeaderMenus() {
   const user = await getAuthUser();
-  const [notifications, unreadCount] = user
-    ? await Promise.all([getNotificationsForUser(user.id), getUnreadNotificationCount(user.id)])
-    : [[], 0];
+  if (!user) return <StaffNotificationsBell notifications={[]} unreadCount={0} />;
 
-  return <StaffNotificationsBell notifications={notifications} unreadCount={unreadCount} />;
+  const [notifications, unreadCount] = await Promise.all([
+    getNotificationsForUser(user.id),
+    getUnreadNotificationCount(user.id),
+  ]);
+
+  return (
+    <StaffNotificationsRealtimeBell
+      userId={user.id}
+      initialNotifications={notifications}
+      initialUnreadCount={unreadCount}
+    />
+  );
 }
