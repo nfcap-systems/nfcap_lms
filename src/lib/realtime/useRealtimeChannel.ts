@@ -87,12 +87,24 @@ export function useRealtimeChannel(
     if (!userId) return;
 
     let cancelled = false;
-    let subscribed = false;
     let retryAttempt = 0;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const supabase = createClient();
-    const channel = supabase.channel(`user:${userId}`, { config: { private: true } });
+    let channel: ReturnType<typeof supabase.channel> | undefined;
+
+    // Ahead-of-expiry token refresh on an already-healthy, still-joined channel — re-authenticates
+    // the live connection in place via setAuth() alone, no rejoin needed. Only safe to call this
+    // while the channel is actually connected; an error/close path below goes through connect()
+    // instead, never this.
+    async function refreshAuth(): Promise<void> {
+      if (cancelled) return;
+      const token = await fetchRealtimeToken();
+      if (cancelled || !token) return;
+      await supabase.realtime.setAuth(token.accessToken);
+      if (cancelled) return;
+      scheduleProactiveRefresh(token.expiresAt);
+    }
 
     function scheduleProactiveRefresh(expiresAt: number | null) {
       if (refreshTimer) clearTimeout(refreshTimer);
@@ -101,7 +113,7 @@ export function useRealtimeChannel(
         expiresAt * 1000 - Date.now() - TOKEN_REFRESH_MARGIN_MS,
         MIN_REFRESH_DELAY_MS,
       );
-      refreshTimer = setTimeout(() => void authenticateAndSubscribe(), refreshInMs);
+      refreshTimer = setTimeout(() => void refreshAuth(), refreshInMs);
     }
 
     function scheduleRetry() {
@@ -113,17 +125,33 @@ export function useRealtimeChannel(
       const delay = retryDelayMs(retryAttempt);
       retryAttempt += 1;
       setStatus('connecting');
-      retryTimer = setTimeout(() => void authenticateAndSubscribe(), delay);
+      retryTimer = setTimeout(() => void connect(), delay);
     }
 
-    async function authenticateAndSubscribe(): Promise<void> {
+    // Creates a brand-new channel and subscribes it from scratch. Used for the initial connect
+    // and for every retry after CHANNEL_ERROR/TIMED_OUT/CLOSED.
+    //
+    // Found live-testing this slice (demo2@test.demo missing a second, real coordinator-driven
+    // document-accept event after correctly receiving a first one): reusing the same channel
+    // object after an error is a silent no-op in @supabase/realtime-js, not a safe retry.
+    // RealtimeChannel.subscribe() only performs the join handshake when
+    // `channelAdapter.isClosed()` is true (dist/main/RealtimeChannel.js:140) — but a
+    // CHANNEL_ERROR leaves the channel in the `errored` state, not `closed`
+    // (phoenix/channelAdapter.js:74-75 ties isClosed() to CHANNEL_STATES.closed specifically), so
+    // the previous version's "just call setAuth() again, subscribed stays true, never re-subscribe"
+    // approach left the channel permanently stuck: no further SUBSCRIBED callback ever fired
+    // (nothing left sets status back to 'connected'), yet scheduleRetry() kept firing on every
+    // subsequent CHANNEL_ERROR, refetching a token each time for a channel that could never
+    // actually rejoin — exactly the "stuck 'Reconnecting live updates…' banner, growing
+    // /api/realtime-token fetch count, silently missing every event after the first disconnect"
+    // symptom confirmed live. A fresh channel is the only reliable recovery.
+    async function connect(): Promise<void> {
       if (cancelled) return;
 
       const token = await fetchRealtimeToken();
       if (cancelled) return;
 
       if (!token) {
-        // Never subscribe on a failed auth attempt — bounded retry instead.
         scheduleRetry();
         return;
       }
@@ -131,13 +159,8 @@ export function useRealtimeChannel(
       await supabase.realtime.setAuth(token.accessToken);
       if (cancelled) return;
 
-      // Only now — after a successful setAuth() — do we ever touch subscribe(). Re-entrant calls
-      // (proactive refresh, retry-after-error) past the first successful subscribe only refresh
-      // auth on the existing channel; they never re-register the broadcast handler or resubscribe.
-      scheduleProactiveRefresh(token.expiresAt);
-
-      if (subscribed) return;
-      subscribed = true;
+      if (channel) supabase.removeChannel(channel);
+      channel = supabase.channel(`user:${userId}`, { config: { private: true } });
 
       channel
         .on('broadcast', { event: REALTIME_RESOURCE_EVENT }, (message) => {
@@ -148,26 +171,24 @@ export function useRealtimeChannel(
           if (subscribeStatus === 'SUBSCRIBED') {
             retryAttempt = 0;
             setStatus('connected');
+            scheduleProactiveRefresh(token.expiresAt);
           } else if (
             subscribeStatus === 'CHANNEL_ERROR' ||
             subscribeStatus === 'TIMED_OUT' ||
             subscribeStatus === 'CLOSED'
           ) {
-            // The underlying socket reconnects on its own; re-authenticating (bounded, via
-            // scheduleRetry) covers the case where the drop was caused by the access token
-            // expiring. `subscribed` stays true, so this never re-registers the handler.
             scheduleRetry();
           }
         });
     }
 
-    void authenticateAndSubscribe();
+    void connect();
 
     return () => {
       cancelled = true;
       if (refreshTimer) clearTimeout(refreshTimer);
       if (retryTimer) clearTimeout(retryTimer);
-      supabase.removeChannel(channel);
+      if (channel) supabase.removeChannel(channel);
     };
   }, [userId]);
 

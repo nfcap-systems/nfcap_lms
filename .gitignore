@@ -70,3 +70,6 @@ next-env.d.ts
 /docs/wioa/REAL_WORLD_OUTREACH_EMAILS_CONTEXT.md
 
 .gstack/
+
+# Local scratch/debug scripts, never committed
+/scripts/_tmp-*.ts
