@@ -20,6 +20,13 @@ const TEST_APP_RUNTIME_PASSWORD = 'test-app-runtime-password';
 export function ensureTestDatabase() {
   const run = (cmd: string) => execSync(cmd, { stdio: 'inherit', env: process.env, cwd: repoRoot });
 
+  // Creates minimal stand-ins for Supabase-managed objects the realtime-broadcast migrations
+  // assume exist (see tests/setup/supabase-stubs.sql) — must run before migrate deploy.
+  const applySupabaseStubs = () => {
+    const sqlPath = path.resolve(dirname, 'supabase-stubs.sql');
+    run(`npx prisma db execute --file "${sqlPath}"`);
+  };
+
   // Sets app_runtime's password so src/lib/db/rls.ts's second connection can actually log in —
   // migrate deploy creates the role with LOGIN but no password (see
   // prisma/migrations/20261105120000_add_rls_wioa_pii). Via `prisma db execute` against the
@@ -41,6 +48,7 @@ export function ensureTestDatabase() {
     // CI provides Postgres via a GitHub Actions service container and sets
     // DATABASE_URL/DIRECT_URL/APP_RUNTIME_DATABASE_URL directly in the job env — nothing to
     // start here.
+    applySupabaseStubs();
     run('npx prisma migrate deploy');
     setAppRuntimePassword();
     return;
@@ -55,6 +63,7 @@ export function ensureTestDatabase() {
   const composeFile = path.resolve(repoRoot, 'docker-compose.test.yml');
   // Reuses a container left running from a previous local run.
   run(`docker compose -f "${composeFile}" up -d --wait`);
+  applySupabaseStubs();
   run('npx prisma migrate deploy');
   setAppRuntimePassword();
 }
