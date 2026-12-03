@@ -186,6 +186,27 @@ body {
   border-radius: 4px;
 }
 
+/* D-12 (docs/build/DEFECTS_AND_HARDENING.md): @astryxdesign/core's text-entry wrapper
+   (TextInput, PasswordInput, TextArea, NumberInput, DateInput, TimeInput, Typeahead,
+   Tokenizer) already draws its own accent-colored focus ring — border-color plus an inset
+   box-shadow — on the wrapper div's `:focus-within`, entirely inside `@layer astryx-base`.
+   The dual-tone ring above is unlayered, and an unlayered rule always wins over a layered
+   one regardless of specificity (CSS Cascade Layers spec), so it was *also* painting on the
+   native input/textarea/select nested inside that wrapper — two rings stacked on every
+   focused field app-wide, confirmed via computed styles on the login email field. Suppress
+   the brand ring only on the inner native control; the wrapper's own ring is the only one
+   that should show. */
+.astryx-text-input :where(input, textarea, select):focus-visible,
+.astryx-text-area :where(input, textarea, select):focus-visible,
+.astryx-number-input :where(input, textarea, select):focus-visible,
+.astryx-date-input :where(input, textarea, select):focus-visible,
+.astryx-time-input :where(input, textarea, select):focus-visible,
+.astryx-typeahead :where(input, textarea, select):focus-visible,
+.astryx-tokenizer :where(input, textarea, select):focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 .btn-secondary {
   color: var(--color-brand-primary);
   background: transparent;

@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type RefObject } from 'react';
+import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
 
 /** Shared by both notification panels (NOTIF-1) — pure positioning math, not panel UI/behavior, so
  * it doesn't collapse the two panels back into one shared component the way `NotificationsMenu`
@@ -10,11 +10,20 @@ import { useEffect, useState, type CSSProperties, type RefObject } from 'react';
  * bounding box and clamped to stay within `margin` of both viewport edges, fixes that regardless
  * of what else is in the row.
  *
- * Measured in a `requestAnimationFrame` rather than synchronously on open, and re-measured on
- * scroll (capture-phase, so a scroll on any ancestor container counts, not just the window) —
- * opening the panel can itself trigger a browser scroll-into-view on the trigger button, and
- * reading `getBoundingClientRect()` before that settles produced a stale, badly-off-screen
- * position (observed: `top: -149.5px`) when the button had been off-screen a moment earlier. */
+ * `place()` runs once synchronously inside this `useLayoutEffect`, before the browser's next
+ * paint — not just in a `requestAnimationFrame` the way this used to be written. `style` starts
+ * at `{}` (no `position: fixed` yet) and isn't reset when the panel closes, so a *plain*
+ * `useEffect` (which fires after paint) let the browser paint one real frame of the panel
+ * unpositioned — falling back to static in-flow layout inside the trigger's `relative` container
+ * — on every "cold" open (the first open since mount, since that's the only time `style` is still
+ * `{}`). A later open reused whatever correct value the first open's effect had already computed,
+ * so it looked fine; a cold first open visibly rendered in the wrong place until the effect caught
+ * up (D-16). The synchronous call below removes that wrong frame entirely. The `requestAnimationFrame`
+ * re-measure after it stays, together with the scroll listener (capture-phase, so a scroll on any
+ * ancestor container counts, not just the window) — opening the panel can itself trigger a browser
+ * scroll-into-view on the trigger button, and reading `getBoundingClientRect()` before that settles
+ * produced a stale, badly-off-screen position (observed: `top: -149.5px`) when the button had been
+ * off-screen a moment earlier. */
 export function useClampedPanelPosition(
   triggerRef: RefObject<HTMLElement | null>,
   open: boolean,
@@ -22,7 +31,7 @@ export function useClampedPanelPosition(
 ): CSSProperties {
   const [style, setStyle] = useState<CSSProperties>({});
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
     function place() {
       if (!triggerRef.current) return;
@@ -35,6 +44,7 @@ export function useClampedPanelPosition(
       const top = Math.max(margin, rect.bottom + 8);
       setStyle({ position: 'fixed', top, left, width: panelWidth });
     }
+    place();
     const raf = requestAnimationFrame(place);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, { capture: true, passive: true });
