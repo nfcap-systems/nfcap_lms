@@ -65,7 +65,10 @@ test.describe('learner calendar — personal events', () => {
         .locator('.calrow', { hasText: 'Submit timesheet (updated)' })
         .getByLabel('Delete')
         .click();
-      await page.getByRole('button', { name: 'Delete' }).click();
+      // Scoped to the confirm dialog — the row's own "Delete" icon button (aria-label="Delete")
+      // is still in the accessibility tree behind the native <dialog>, so an unscoped
+      // getByRole('button', { name: 'Delete' }) matches both and Playwright's strict mode errors.
+      await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
 
       await expect
         .poll(() => prisma.personalCalendarEvent.findMany({ where: { learnerId: learner.id } }))
