@@ -1,0 +1,411 @@
+'use client';
+
+import { useMemo, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import FullCalendar from '@fullcalendar/react';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import timeGridPlugin from '@fullcalendar/timegrid';
+import listPlugin from '@fullcalendar/list';
+import interactionPlugin from '@fullcalendar/interaction';
+import type { EventClickArg, DateSelectArg, DatesSetArg } from '@fullcalendar/core';
+import { Icon } from '@/components/icons';
+import { Button, Dialog, Field, Input, Textarea, SegmentedToggle } from '@/components/ui';
+import { getCalendarEventsForRange } from '@/lib/actions/calendar';
+import {
+  createPersonalCalendarEvent,
+  updatePersonalCalendarEvent,
+  deletePersonalCalendarEvent,
+  type ActionResult,
+} from '@/lib/actions/personalCalendarEvents';
+import type { CalendarEvent, CalendarEventSource } from '@/lib/data/calendar';
+
+const SOURCE_LABEL: Record<CalendarEventSource, string> = {
+  SESSION: 'Class',
+  APPOINTMENT: 'Appointment',
+  DEADLINE: 'Deadline',
+  PERSONAL: 'Personal',
+};
+
+const SOURCE_TAG_STYLE: Record<CalendarEventSource, { bg: string; ink: string }> = {
+  SESSION: { bg: 'var(--cal-class-bg)', ink: 'var(--cal-class-ink)' },
+  APPOINTMENT: { bg: 'var(--cal-appt-bg)', ink: 'var(--cal-appt-ink)' },
+  DEADLINE: { bg: 'var(--cal-deadline-bg)', ink: 'var(--cal-deadline-ink)' },
+  PERSONAL: { bg: 'var(--cal-personal-bg)', ink: 'var(--cal-personal-ink)' },
+};
+
+function formatDay(d: Date) {
+  return {
+    mon: d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
+    day: d.toLocaleDateString('en-US', { day: 'numeric' }),
+  };
+}
+
+function formatTimeRange(event: CalendarEvent) {
+  if (event.allDay) return 'All day';
+  const start = event.startsAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (!event.endsAt) return start;
+  const end = event.endsAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return `${start} – ${end}`;
+}
+
+function toLocalInputValue(d: Date | null): string {
+  if (!d) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+type PersonalEventDialogState =
+  { mode: 'add'; startsAt?: Date } | { mode: 'edit'; event: CalendarEvent };
+
+export function CalendarView({
+  initialEvents,
+  initialFrom,
+  initialTo,
+}: {
+  initialEvents: CalendarEvent[];
+  initialFrom: Date;
+  initialTo: Date;
+}) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const [view, setView] = useState<'list' | 'grid'>('list');
+  const [events, setEvents] = useState(initialEvents);
+  const [loadedRange, setLoadedRange] = useState({ from: initialFrom, to: initialTo });
+  const [personalDialog, setPersonalDialog] = useState<PersonalEventDialogState | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const upcoming = useMemo(() => {
+    const now = new Date();
+    return events.filter((e) => e.startsAt >= now).slice(0, 10);
+  }, [events]);
+
+  function runAction(action: Promise<ActionResult>, successMessage: string, onDone?: () => void) {
+    startTransition(async () => {
+      const result = await action;
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(successMessage);
+      router.refresh();
+      onDone?.();
+    });
+  }
+
+  function handleEventClick(arg: EventClickArg) {
+    const id = arg.event.id;
+    const event = events.find((e) => e.id === id);
+    if (!event) return;
+    if (event.editable) {
+      setPersonalDialog({ mode: 'edit', event });
+      return;
+    }
+    if (event.meetingLink) {
+      window.open(event.meetingLink, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (event.href) router.push(event.href);
+  }
+
+  function handleDateSelect(arg: DateSelectArg) {
+    setPersonalDialog({ mode: 'add', startsAt: arg.start });
+  }
+
+  function handleDatesSet(arg: DatesSetArg) {
+    if (arg.start >= loadedRange.from && arg.end <= loadedRange.to) return;
+    startTransition(async () => {
+      const fresh = await getCalendarEventsForRange(arg.start, arg.end);
+      setEvents(fresh);
+      setLoadedRange({ from: arg.start, to: arg.end });
+    });
+  }
+
+  const fcEvents = events.map((e) => ({
+    id: e.id,
+    title: e.title,
+    start: e.startsAt,
+    end: e.endsAt ?? undefined,
+    allDay: e.allDay,
+    classNames: [`cal-evt-${e.source.toLowerCase()}`],
+  }));
+
+  return (
+    <div style={{ maxWidth: 1040, margin: '0 auto', display: 'flex', flexDirection: 'column' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'space-between',
+          gap: 16,
+          marginBottom: 24,
+        }}
+      >
+        <div>
+          <div
+            style={{
+              fontSize: 26,
+              fontWeight: 700,
+              fontFamily: 'var(--font-display)',
+              letterSpacing: '-0.01em',
+            }}
+          >
+            Calendar
+          </div>
+          <div style={{ fontSize: 13.5, color: 'var(--ink-muted)', marginTop: 4 }}>
+            Classes, WIOA appointments, deadlines, and your own reminders — in one place.
+          </div>
+        </div>
+        <Button onClick={() => setPersonalDialog({ mode: 'add' })}>
+          <Icon name="plus" className="size-4" />
+          Add event
+        </Button>
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 20,
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
+        <SegmentedToggle
+          options={[
+            { value: 'list', label: 'Upcoming list' },
+            { value: 'grid', label: 'Full calendar' },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+        <div className="cal-legend">
+          {(['SESSION', 'APPOINTMENT', 'DEADLINE', 'PERSONAL'] as const).map((source) => (
+            <span key={source}>
+              <span className="dot" style={{ background: SOURCE_TAG_STYLE[source].ink }} />
+              {SOURCE_LABEL[source]}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {view === 'list' ? (
+        <div className="panel">
+          <div className="cardhead">
+            <div className="cardhead-title">
+              <Icon name="calendar" className="size-4" />
+              Upcoming
+            </div>
+          </div>
+          {upcoming.length === 0 ? (
+            <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', padding: '12px 4px' }}>
+              Nothing coming up.
+            </p>
+          ) : (
+            upcoming.map((event) => {
+              const { mon, day } = formatDay(event.startsAt);
+              const tag = SOURCE_TAG_STYLE[event.source];
+              return (
+                <div className="calrow" key={event.id}>
+                  <div className="caldate">
+                    <div className="mon">{mon}</div>
+                    <div className="day">{day}</div>
+                  </div>
+                  <div className="calbar" style={{ background: tag.ink }} />
+                  <div className="calrow-mid">
+                    <div className="calrow-title">{event.title}</div>
+                    <div className="calrow-sub">
+                      <Icon name="clock" className="size-3" />
+                      {formatTimeRange(event)}
+                    </div>
+                  </div>
+                  <span className="srctag" style={{ background: tag.bg, color: tag.ink }}>
+                    {SOURCE_LABEL[event.source]}
+                  </span>
+                  {event.meetingLink && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        window.open(event.meetingLink!, '_blank', 'noopener,noreferrer')
+                      }
+                    >
+                      Join link
+                    </Button>
+                  )}
+                  {!event.meetingLink && event.href && (
+                    <Button variant="secondary" size="sm" onClick={() => router.push(event.href!)}>
+                      View
+                    </Button>
+                  )}
+                  {event.editable && (
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      <button
+                        type="button"
+                        aria-label="Edit"
+                        className="iconbtn-sm"
+                        onClick={() => setPersonalDialog({ mode: 'edit', event })}
+                      >
+                        <Icon name="edit" className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Delete"
+                        className="iconbtn-sm"
+                        onClick={() => setConfirmDeleteId(event.id)}
+                      >
+                        <Icon name="trash" className="size-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
+          <FullCalendar
+            plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
+            initialView="timeGridWeek"
+            headerToolbar={{
+              left: 'prev,next today',
+              center: 'title',
+              right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek',
+            }}
+            events={fcEvents}
+            selectable
+            select={handleDateSelect}
+            eventClick={handleEventClick}
+            datesSet={handleDatesSet}
+            height="auto"
+          />
+        </div>
+      )}
+
+      <PersonalEventDialog
+        state={personalDialog}
+        onClose={() => setPersonalDialog(null)}
+        onCreate={(input) =>
+          runAction(createPersonalCalendarEvent(input), 'Event added', () =>
+            setPersonalDialog(null),
+          )
+        }
+        onUpdate={(id, input) =>
+          runAction(updatePersonalCalendarEvent(id, input), 'Event updated', () =>
+            setPersonalDialog(null),
+          )
+        }
+      />
+
+      <Dialog
+        open={confirmDeleteId !== null}
+        onClose={() => setConfirmDeleteId(null)}
+        title="Delete event?"
+        description="This personal event will be permanently removed."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmDeleteId(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() =>
+                confirmDeleteId &&
+                runAction(
+                  deletePersonalCalendarEvent(confirmDeleteId.replace('personal-', '')),
+                  'Event deleted',
+                  () => setConfirmDeleteId(null),
+                )
+              }
+            >
+              Delete
+            </Button>
+          </>
+        }
+      />
+    </div>
+  );
+}
+
+function PersonalEventDialog({
+  state,
+  onClose,
+  onCreate,
+  onUpdate,
+}: {
+  state: PersonalEventDialogState | null;
+  onClose: () => void;
+  onCreate: (input: {
+    title: string;
+    startsAt: string;
+    endsAt: string | null;
+    notes: string | null;
+  }) => void;
+  onUpdate: (
+    id: string,
+    input: { title: string; startsAt: string; endsAt: string | null; notes: string | null },
+  ) => void;
+}) {
+  const editing = state?.mode === 'edit' ? state.event : null;
+  const defaultStart =
+    state?.mode === 'add' ? (state.startsAt ?? null) : (editing?.startsAt ?? null);
+
+  return (
+    <Dialog
+      key={editing?.id ?? (state?.mode === 'add' ? 'add' : 'closed')}
+      open={state !== null}
+      onClose={onClose}
+      title={editing ? 'Edit personal event' : 'Add personal event'}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          const input = {
+            title: String(form.get('title') ?? ''),
+            startsAt: String(form.get('startsAt') ?? ''),
+            endsAt: form.get('endsAt') ? String(form.get('endsAt')) : null,
+            notes: form.get('notes') ? String(form.get('notes')) : null,
+          };
+          if (editing) onUpdate(editing.id.replace('personal-', ''), input);
+          else onCreate(input);
+        }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+      >
+        <Field label="Title" htmlFor="pce-title">
+          <Input id="pce-title" name="title" defaultValue={editing?.title} required />
+        </Field>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <Field label="Start" htmlFor="pce-start" className="flex-1">
+            <Input
+              id="pce-start"
+              name="startsAt"
+              type="datetime-local"
+              defaultValue={toLocalInputValue(defaultStart)}
+              required
+            />
+          </Field>
+          <Field label="End (optional)" htmlFor="pce-end" className="flex-1">
+            <Input
+              id="pce-end"
+              name="endsAt"
+              type="datetime-local"
+              defaultValue={toLocalInputValue(editing?.endsAt ?? null)}
+            />
+          </Field>
+        </div>
+        <Field label="Notes (optional)" htmlFor="pce-notes">
+          <Textarea id="pce-notes" name="notes" rows={3} defaultValue={editing?.notes ?? ''} />
+        </Field>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit">Save event</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

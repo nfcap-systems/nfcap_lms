@@ -4,6 +4,8 @@ import { Badge } from '@/components/ui';
 import { CurriculumBuilderView } from '@/components/admin/CurriculumBuilderView';
 import { getAssessmentCriteria, getCourseBySlug } from '@/lib/data/courses';
 import { getAllBankQuestions } from '@/lib/data/quiz-bank';
+import { getUpcomingCourseSessions } from '@/lib/data/calendar';
+import { getCohortOptions } from '@/lib/data/cohorts';
 
 export default async function CurriculumBuilderPage({
   params,
@@ -11,10 +13,12 @@ export default async function CurriculumBuilderPage({
   params: Promise<{ courseId: string }>;
 }) {
   const { courseId } = await params;
-  const [course, criteria, bankQuestions] = await Promise.all([
+  const [course, criteria, bankQuestions, sessions, cohortOptions] = await Promise.all([
     getCourseBySlug(courseId),
     getAssessmentCriteria(courseId),
     getAllBankQuestions(),
+    getUpcomingCourseSessions(courseId),
+    getCohortOptions(),
   ]);
 
   if (!course) {
@@ -58,7 +62,13 @@ export default async function CurriculumBuilderPage({
           Preview as Learner
         </Link>
       </div>
-      <CurriculumBuilderView course={course} criteria={criteria} bankQuestions={bankQuestions} />
+      <CurriculumBuilderView
+        course={course}
+        criteria={criteria}
+        bankQuestions={bankQuestions}
+        sessions={sessions}
+        cohortOptions={cohortOptions}
+      />
     </div>
   );
 }

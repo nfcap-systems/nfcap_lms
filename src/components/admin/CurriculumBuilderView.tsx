@@ -34,6 +34,9 @@ import {
   updateQuestion,
   updateSection,
 } from '@/lib/actions/curriculum';
+import { createCourseSession, cancelCourseSession } from '@/lib/actions/courseSessions';
+import type { CourseSessionForAdmin } from '@/lib/data/calendar';
+import type { CohortOption } from '@/lib/data/cohorts';
 import type {
   AssessmentCriterion,
   Course,
@@ -49,7 +52,8 @@ type RailSelection =
   | { type: 'general' }
   | { type: 'section'; sectionId: string }
   | { type: 'assessment' }
-  | { type: 'criteria' };
+  | { type: 'criteria' }
+  | { type: 'sessions' };
 
 type LessonEditorTarget =
   | { mode: 'add'; sectionId: string; sectionTitle: string }
@@ -91,10 +95,14 @@ export function CurriculumBuilderView({
   course,
   criteria,
   bankQuestions,
+  sessions,
+  cohortOptions,
 }: {
   course: Course;
   criteria: AssessmentCriterion[];
   bankQuestions: BankQuestion[];
+  sessions: CourseSessionForAdmin[];
+  cohortOptions: CohortOption[];
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -104,6 +112,7 @@ export function CurriculumBuilderView({
   const [questionEditor, setQuestionEditor] = useState<QuestionEditorTarget | null>(null);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<ConfirmDeleteState | null>(null);
+  const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
 
   function runAndRefresh(action: Promise<void>, successMessage?: string) {
     startTransition(async () => {
@@ -114,6 +123,23 @@ export function CurriculumBuilderView({
       } catch (e) {
         toast.error(e instanceof Error ? e.message : 'Something went wrong.');
       }
+    });
+  }
+
+  function runResultAndRefresh(
+    action: Promise<{ ok: true } | { ok: false; error: string }>,
+    successMessage: string,
+    onDone?: () => void,
+  ) {
+    startTransition(async () => {
+      const result = await action;
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(successMessage);
+      router.refresh();
+      onDone?.();
     });
   }
 
@@ -157,6 +183,26 @@ export function CurriculumBuilderView({
 
         {railSelection.type === 'criteria' && (
           <CriteriaPanel courseId={course.id} criteria={criteria} />
+        )}
+
+        {railSelection.type === 'sessions' && (
+          <SessionsPanel
+            sessions={sessions}
+            onSchedule={() => setScheduleDialogOpen(true)}
+            onCancel={(sessionId) =>
+              setConfirmDelete({
+                title: 'Cancel this session?',
+                description: 'Enrolled learners will no longer see it on their calendar.',
+                onConfirm: () => {
+                  runResultAndRefresh(
+                    cancelCourseSession(sessionId, course.id),
+                    'Session canceled',
+                  );
+                  setConfirmDelete(null);
+                },
+              })
+            }
+          />
         )}
 
         {railSelection.type === 'section' &&
@@ -274,6 +320,20 @@ export function CurriculumBuilderView({
             );
             setBankPickerOpen(false);
           }}
+        />
+      )}
+
+      {scheduleDialogOpen && (
+        <ScheduleSessionDialog
+          cohortOptions={cohortOptions}
+          onClose={() => setScheduleDialogOpen(false)}
+          onSubmit={(input) =>
+            runResultAndRefresh(
+              createCourseSession({ ...input, courseSlug: course.id }),
+              'Session scheduled',
+              () => setScheduleDialogOpen(false),
+            )
+          }
         />
       )}
 
@@ -415,6 +475,17 @@ function LeftRail({
             onClick={() => onSelect({ type: 'criteria' })}
             icon="list"
             label="Assessment Criteria"
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <RailButton
+            active={selection.type === 'sessions'}
+            onClick={() => onSelect({ type: 'sessions' })}
+            icon="calendar"
+            label="Sessions"
           />
         </CardContent>
       </Card>
@@ -743,6 +814,187 @@ function CriteriaPanel({
         />
       </div>
     </div>
+  );
+}
+
+function SessionsPanel({
+  sessions,
+  onSchedule,
+  onCancel,
+}: {
+  sessions: CourseSessionForAdmin[];
+  onSchedule: () => void;
+  onCancel: (sessionId: string) => void;
+}) {
+  return (
+    <div className="panel">
+      <div className="flex items-center justify-between" style={{ marginBottom: 14 }}>
+        <div>
+          <div style={{ fontWeight: 600, fontSize: 14.5 }}>Upcoming sessions</div>
+          <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+            Virtual classes scheduled for this course. Enrolled learners see these on their own
+            Calendar.
+          </div>
+        </div>
+        <Button onClick={onSchedule}>
+          <Icon name="plus" className="size-4" />
+          Schedule session
+        </Button>
+      </div>
+      {sessions.length === 0 ? (
+        <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+          No sessions scheduled yet.
+        </p>
+      ) : (
+        sessions.map((session) => (
+          <div
+            key={session.id}
+            className="flex items-center gap-3"
+            style={{ padding: '10px 0', borderTop: '1px solid var(--nfcap-border)' }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 13.5 }}>{session.title}</div>
+              <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                {session.startsAt.toLocaleString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
+                {session.cohortName ? ` · ${session.cohortName}` : ' · All enrolled learners'}
+                {session.recurrenceGroupId ? ' · weekly series' : ''}
+              </div>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => onCancel(session.id)}>
+              Cancel
+            </Button>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function ScheduleSessionDialog({
+  cohortOptions,
+  onClose,
+  onSubmit,
+}: {
+  cohortOptions: CohortOption[];
+  onClose: () => void;
+  onSubmit: (input: {
+    cohortId: string | null;
+    type: 'VIRTUAL_CLASS';
+    title: string;
+    startsAt: string;
+    durationMinutes: number;
+    timezone: string;
+    meetingLink: string;
+    repeatWeeks: number | null;
+  }) => void;
+}) {
+  const [repeatEnabled, setRepeatEnabled] = useState(false);
+  const [cohortId, setCohortId] = useState('');
+
+  return (
+    <Dialog open onClose={onClose} title="Schedule a virtual class">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          onSubmit({
+            cohortId: cohortId && cohortId !== 'all' ? cohortId : null,
+            type: 'VIRTUAL_CLASS',
+            title: String(form.get('title') ?? ''),
+            startsAt: String(form.get('startsAt') ?? ''),
+            durationMinutes: Number(form.get('durationMinutes') ?? 0),
+            timezone: String(
+              form.get('timezone') ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+            ),
+            meetingLink: String(form.get('meetingLink') ?? ''),
+            repeatWeeks: repeatEnabled ? Number(form.get('repeatWeeks') ?? 0) : null,
+          });
+        }}
+        className="flex flex-col gap-4"
+      >
+        <LabeledField label="Cohort">
+          <Select value={cohortId} onValueChange={setCohortId}>
+            <SelectTrigger>
+              <SelectValue placeholder="All enrolled learners" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All enrolled learners</SelectItem>
+              {cohortOptions.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </LabeledField>
+        <LabeledField label="Title" htmlFor="sess-title">
+          <Input id="sess-title" name="title" required />
+        </LabeledField>
+        <div className="flex gap-3">
+          <LabeledField label="Date & time" htmlFor="sess-start">
+            <Input id="sess-start" name="startsAt" type="datetime-local" required />
+          </LabeledField>
+          <LabeledField label="Duration (minutes)" htmlFor="sess-duration">
+            <Input
+              id="sess-duration"
+              name="durationMinutes"
+              type="number"
+              min={1}
+              defaultValue={60}
+              required
+            />
+          </LabeledField>
+        </div>
+        <LabeledField label="Timezone" htmlFor="sess-tz">
+          <Input
+            id="sess-tz"
+            name="timezone"
+            defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone}
+            required
+          />
+        </LabeledField>
+        <LabeledField
+          label="Meeting link"
+          htmlFor="sess-link"
+          hint="Plain URL — no provider integration in this version."
+        >
+          <Input id="sess-link" name="meetingLink" type="url" required />
+        </LabeledField>
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={repeatEnabled}
+              onChange={(e) => setRepeatEnabled(e.target.checked)}
+            />
+            Repeat weekly
+          </label>
+          {repeatEnabled && (
+            <LabeledField label="For how many weeks" htmlFor="sess-repeat">
+              <Input
+                id="sess-repeat"
+                name="repeatWeeks"
+                type="number"
+                min={2}
+                max={52}
+                defaultValue={6}
+              />
+            </LabeledField>
+          )}
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit">Schedule</Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
