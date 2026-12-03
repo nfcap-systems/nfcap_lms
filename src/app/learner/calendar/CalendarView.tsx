@@ -75,6 +75,19 @@ export function CalendarView({
   const [personalDialog, setPersonalDialog] = useState<PersonalEventDialogState | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  // `useState(initialEvents)` only seeds state on first mount — `router.refresh()` re-runs the
+  // server page and passes a new `initialEvents` array, but a mounted client component never
+  // re-reads its own initial useState value from a changed prop. Without this, an add/edit/delete
+  // of a personal event would never show up in the list until a hard reload. Adjusting state
+  // during render (React's documented pattern for this) rather than in an effect, which would
+  // cause an extra render pass.
+  const [prevInitialEvents, setPrevInitialEvents] = useState(initialEvents);
+  if (initialEvents !== prevInitialEvents) {
+    setPrevInitialEvents(initialEvents);
+    setEvents(initialEvents);
+    setLoadedRange({ from: initialFrom, to: initialTo });
+  }
+
   const upcoming = useMemo(() => {
     const now = new Date();
     return events.filter((e) => e.startsAt >= now).slice(0, 10);

@@ -30,7 +30,9 @@ test.describe('learner calendar', () => {
           startsAt: soon,
           endsAt: new Date(soon.getTime() + 3600_000),
           timezone: 'America/Denver',
-          meetingLink: 'https://example.test/meet',
+          // example.com (not example.test — the .test TLD is reserved to never resolve, so a
+          // real browser popup navigation to it lands on a DNS error page in CI).
+          meetingLink: 'https://example.com/meet',
           createdBy: fakeUserId(),
         },
       });
@@ -51,7 +53,7 @@ test.describe('learner calendar', () => {
         page.waitForEvent('popup'),
         page.getByRole('button', { name: 'Join link' }).click(),
       ]);
-      expect(popup.url()).toContain('example.test');
+      expect(popup.url()).toContain('example.com');
       await popup.close();
 
       await page.getByRole('button', { name: 'View' }).click();
