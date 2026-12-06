@@ -8,7 +8,7 @@ import {
   getFundingStatusForLearners,
   getFundedCaseCount,
 } from '@/lib/data/wioa';
-import { DashboardView } from './DashboardView';
+import { DashboardRealtimeView } from './DashboardRealtimeView';
 
 export default async function AdminDashboardPage() {
   // Learner roster comes from Supabase Auth directly (src/lib/data/learners.ts) — a new signup
@@ -44,7 +44,8 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <DashboardView
+      <DashboardRealtimeView
+        userId={admin.id}
         courses={courses}
         learners={learners}
         progressByLearner={progressByLearner}

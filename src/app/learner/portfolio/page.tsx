@@ -3,7 +3,7 @@ import { getCredentialsForLearner, type Credential } from '@/lib/data/credential
 import { getPortfolioShareToken } from '@/lib/data/learners';
 import { getLearnerProgressMap, type CourseProgress } from '@/lib/data/progress';
 import { getAuthUser } from '@/lib/supabase/server';
-import { PortfolioView } from './PortfolioView';
+import { PortfolioRealtimeView } from './PortfolioRealtimeView';
 
 export default async function PortfolioPage() {
   const user = await getAuthUser();
@@ -13,14 +13,12 @@ export default async function PortfolioPage() {
     user ? getLearnerProgressMap(user.id) : Promise.resolve<Record<string, CourseProgress>>({}),
     user ? getPortfolioShareToken(user.id) : Promise.resolve<string | null>(null),
   ]);
-  const awaitingReview = Object.values(progressMap).filter(
-    (p) => p.evidence?.status === 'pending',
-  ).length;
 
   return (
-    <PortfolioView
+    <PortfolioRealtimeView
+      userId={user?.id ?? null}
       credentials={credentials}
-      awaitingReview={awaitingReview}
+      progressMap={progressMap}
       shareToken={shareToken}
     />
   );

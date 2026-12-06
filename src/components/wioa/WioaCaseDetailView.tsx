@@ -29,6 +29,7 @@ import {
   updateWioaFunding,
   markWioaEtplInterestDeclared,
   addAdHocWioaDocumentRequirement,
+  rescheduleOrientationAppointment,
   type WioaFundingFields,
   type WioaDocumentVersionRecord,
 } from '@/lib/actions/wioa';
@@ -201,6 +202,7 @@ export function WioaCaseDetailView({
               {!phase.isClosed && (
                 <EligibilityPhaseBody
                   wioaCase={wioaCase}
+                  selectedPhase={phase.selectedPhase}
                   isCurrentPhase={phase.selectedPhase === phase.currentPhase}
                   isCoordinator={isCoordinator}
                   onReturnToCurrent={() =>
@@ -365,11 +367,8 @@ function EligibilityTabsHeader({
       <div className="sect-h">
         Eligibility — one per learner{!isClosed && ', click a completed phase to review it'}
       </div>
-      {isClosed && isCoordinator ? (
-        // The page-level `.case-banner` (WioaCaseDetailView's main return) already covers this
-        // for the coordinator path — nothing further to render here.
-        null
-      ) : isClosed ? (
+      {isClosed && isCoordinator ? // for the coordinator path — nothing further to render here. // The page-level `.case-banner` (WioaCaseDetailView's main return) already covers this
+      null : isClosed ? (
         <div className="path-terminal">
           <span>✕</span>
           <span>{WIOA_STATUS_LABEL.CLOSED_INELIGIBLE}</span>
@@ -481,6 +480,7 @@ function EligibilityStepRow({
  * grid's own comment), unlike the step row above it, which stays full width. */
 function EligibilityPhaseBody({
   wioaCase,
+  selectedPhase,
   isCurrentPhase,
   isCoordinator,
   onReturnToCurrent,
@@ -488,6 +488,7 @@ function EligibilityPhaseBody({
   onGoBack,
 }: {
   wioaCase: WioaCaseDetail;
+  selectedPhase: (typeof WIOA_UI_PHASES)[number];
   isCurrentPhase: boolean;
   isCoordinator: boolean;
   onReturnToCurrent: () => void;
@@ -515,14 +516,72 @@ function EligibilityPhaseBody({
           />
         )
       ) : (
-        <p className="elig-readback-note">
-          Reviewing a past phase — this doesn&apos;t move the case.{' '}
-          <button type="button" className="elig-link" onClick={onReturnToCurrent}>
-            Return to where it actually stands →
-          </button>
-        </p>
+        <PastPhaseReadback
+          wioaCase={wioaCase}
+          phase={selectedPhase}
+          onReturnToCurrent={onReturnToCurrent}
+        />
       )}
     </div>
+  );
+}
+
+/** 2026-12-04 fix: clicking "Back" used to collapse this whole card down to one generic sentence
+ * with no actual content from the phase being reviewed — the step row above still showed dates,
+ * but nothing here showed *what was recorded*. Shows whatever fields were actually captured for
+ * the selected past phase (straight off `wioaCase`, same read-only data the live card writes),
+ * instead of just a placeholder. A phase with nothing recorded (Registration/Matching/Contact
+ * today) still falls back to the note alone — the step row above already carries their only
+ * content (reached/not-reached + date). */
+function PastPhaseReadback({
+  wioaCase,
+  phase,
+  onReturnToCurrent,
+}: {
+  wioaCase: WioaCaseDetail;
+  phase: (typeof WIOA_UI_PHASES)[number];
+  onReturnToCurrent: () => void;
+}) {
+  const rows: { label: string; value: string }[] = [];
+  if (phase === 'Eligibility Process') {
+    if (wioaCase.orientationOutcome) {
+      rows.push({ label: 'Orientation outcome', value: wioaCase.orientationOutcome });
+    }
+    if (wioaCase.calJobsAccountId) {
+      rows.push({ label: 'CalJOBS account ID', value: wioaCase.calJobsAccountId });
+    }
+  }
+  if (phase === 'Eligibility Review') {
+    if (wioaCase.eligibilityDeterminationNotes) {
+      rows.push({
+        label: 'Eligibility determination notes',
+        value: wioaCase.eligibilityDeterminationNotes,
+      });
+    }
+    if (wioaCase.closureReason) {
+      rows.push({ label: 'Closure reason', value: wioaCase.closureReason });
+    }
+  }
+
+  return (
+    <>
+      <p className="elig-readback-note">
+        Reviewing a past phase — this doesn&apos;t move the case.{' '}
+        <button type="button" className="elig-link" onClick={onReturnToCurrent}>
+          Return to where it actually stands →
+        </button>
+      </p>
+      {rows.length > 0 && (
+        <div className="flex flex-col gap-2" style={{ marginTop: 10 }}>
+          {rows.map((r) => (
+            <div key={r.label} className="flex items-center justify-between text-sm gap-3">
+              <span className="text-[var(--ink-muted)]">{r.label}</span>
+              <span className="text-[var(--ink)] font-medium">{r.value}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -1904,8 +1963,13 @@ function GatedField({
   className?: string;
 }) {
   const [forceOpen, setForceOpen] = useState(false);
+  // 2026-12-04 fix: collapse only for a value the field already had when the form opened (e.g. a
+  // value carried over from an earlier session) — not for one the user is typing right now. Without
+  // this, `value` turns truthy on the very first keystroke and the input collapses to the read-only
+  // row mid-type, every time, for any field that starts empty.
+  const [hadValueOnMount] = useState(() => Boolean(value));
 
-  if (value && !forceOpen) {
+  if (hadValueOnMount && value && !forceOpen) {
     return (
       <div className={cn('flex items-center justify-between text-sm gap-3', className)}>
         <span className="text-[var(--ink-muted)]">{label}</span>
@@ -2362,6 +2426,82 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
   );
 }
 
+/** 2026-12-04 gap fix — picking "Rescheduled" above used to be a dead end: the Continue button
+ * stays blocked (correctly — the learner hasn't attended yet) but nothing else happened, so no new
+ * time was ever captured and the learner's Appointments view kept showing the original, now-missed
+ * time. Rendered right under the outcome dropdown in both the coordinator and partner forms (same
+ * component, not duplicated JSX) — its own save action, independent of the blocked Continue
+ * button, calling `rescheduleOrientationAppointment` directly. */
+function RescheduleOrientationField({
+  wioaCaseId,
+  idPrefix,
+  onSaved,
+}: {
+  wioaCaseId: string;
+  idPrefix: string;
+  onSaved: () => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState('');
+
+  function save() {
+    if (!scheduledAt) return;
+    setError('');
+    startTransition(async () => {
+      const result = await rescheduleOrientationAppointment(
+        wioaCaseId,
+        scheduledAt,
+        notes || undefined,
+      );
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast.success('Orientation rescheduled');
+      onSaved();
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2" style={{ marginTop: -6 }}>
+      <div className="flex gap-4 items-start flex-wrap">
+        <Field label="New date/time" htmlFor={`${idPrefix}RescheduleAt`} className="w-64 flex-none">
+          <Input
+            id={`${idPrefix}RescheduleAt`}
+            type="datetime-local"
+            value={scheduledAt}
+            onChange={(e) => setScheduledAt(e.target.value)}
+          />
+        </Field>
+        <Field
+          label="Notes (optional)"
+          htmlFor={`${idPrefix}RescheduleNotes`}
+          className="flex-1 min-w-[200px]"
+        >
+          <Textarea
+            id={`${idPrefix}RescheduleNotes`}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={2}
+          />
+        </Field>
+      </div>
+      {error && (
+        <p className="text-sm" style={{ color: 'var(--ink-error, #b91c1c)' }}>
+          {error}
+        </p>
+      )}
+      <Button size="sm" disabled={!scheduledAt || pending} onClick={save} className="w-fit">
+        {pending ? 'Saving…' : 'Save new time'}
+      </Button>
+    </div>
+  );
+}
+
 /** DEMO-1 item 3 — the eligibility advance control, docked directly with the path it drives
  * instead of living in the old Status history tab. */
 /** The live "you are here" card docked under the current phase's step row
@@ -2472,7 +2612,8 @@ function CurrentStatusCard({
     callAdvance(
       targetStatus,
       {
-        orientationOutcome: targetStatus === 'ORIENTATION_COMPLETED' ? orientationOutcome : undefined,
+        orientationOutcome:
+          targetStatus === 'ORIENTATION_COMPLETED' ? orientationOutcome : undefined,
         calJobsAccountId: targetStatus === 'CALJOBS_COMPLETED' ? calJobsAccountId : undefined,
         eligibilityDeterminationNotes: targetStatus === 'WIOA_ELIGIBLE' ? eligNotes : undefined,
         closureReason: targetStatus === 'CLOSED_INELIGIBLE' ? closureReason : undefined,
@@ -2570,6 +2711,13 @@ function CurrentStatusCard({
                 </SelectContent>
               </Select>
             </Field>
+          )}
+          {forward === 'ORIENTATION_COMPLETED' && orientationOutcome === 'Rescheduled' && (
+            <RescheduleOrientationField
+              wioaCaseId={wioaCase.id}
+              idPrefix="pc"
+              onSaved={() => setOrientationOutcome('')}
+            />
           )}
 
           {forward === 'CALJOBS_COMPLETED' && (
@@ -2793,6 +2941,13 @@ function CurrentStatusCard({
                 </SelectContent>
               </Select>
             </Field>
+          )}
+          {nextStatus === 'ORIENTATION_COMPLETED' && orientationOutcome === 'Rescheduled' && (
+            <RescheduleOrientationField
+              wioaCaseId={wioaCase.id}
+              idPrefix="partner"
+              onSaved={() => setOrientationOutcome('')}
+            />
           )}
 
           {nextStatus === 'CALJOBS_COMPLETED' && (

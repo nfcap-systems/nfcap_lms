@@ -1,6 +1,6 @@
 import { requirePartnerStaff } from '@/lib/actions/guard';
 import { getWioaReportingSummary } from '@/lib/data/wioa';
-import { WioaReportsView } from '@/components/wioa/WioaReportsView';
+import { WioaReportsRealtimeView } from '@/components/wioa/WioaReportsRealtimeView';
 
 export default async function PartnerReportsPage() {
   const user = await requirePartnerStaff();
@@ -9,5 +9,5 @@ export default async function PartnerReportsPage() {
     { assignedPartnerStaffId: user.id },
   );
 
-  return <WioaReportsView summary={summary} basePath="/partner" />;
+  return <WioaReportsRealtimeView userId={user.id} initialSummary={summary} basePath="/partner" />;
 }

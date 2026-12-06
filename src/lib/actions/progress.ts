@@ -10,9 +10,31 @@ import { containsSsnPattern } from '@/lib/pii';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { uploadEvidenceFile, getEvidenceFileSignedUrl } from '@/lib/supabase/evidence-storage';
 import { emitNotification } from '@/lib/notifications/emit';
-import { getCourseProgress, type EvidenceSubmission } from '@/lib/data/progress';
+import {
+  getCourseProgress,
+  getLearnerProgressMap,
+  getCourseUnlocksForLearner,
+  getProgressByLearner,
+  type EvidenceSubmission,
+  type CourseProgress,
+  type CourseUnlockRecord,
+} from '@/lib/data/progress';
 import { getCriterionReview, type CriterionVerdict } from '@/lib/data/criterionReview';
 import { getResubmissionContext, type ResubmissionContext } from '@/lib/data/criterionAttempts';
+import {
+  getFundingStatusForLearners,
+  getFundedCaseCount,
+  getUpcomingWioaAppointments,
+  getWioaCasesForLearner,
+  getLearnerProfile,
+  type LearnerFundingStatus,
+  type UpcomingAppointment,
+  type WioaCaseRecord,
+  type LearnerProfile,
+} from '@/lib/data/wioa';
+import { getAllCourses, getCriteriaCountsByCourseSlug, type AdminCourse } from '@/lib/data/courses';
+import { getCourseStatus } from '@/lib/course-status';
+import { getCredentialsForLearner, type Credential } from '@/lib/data/credentials';
 
 /** Expected validation/business-rule failures are returned, not thrown — the same reasoning as
  * WioaActionResult in src/lib/actions/wioa.ts (CLAUDE.md's "Error handling convention",
@@ -620,5 +642,134 @@ export async function fetchEvidenceDataForLearner(courseSlug: string): Promise<{
     evidence: progress?.evidence,
     criterionVerdicts: criterionReview?.criteria,
     resubmission,
+  };
+}
+
+/** Realtime rollout, Batch 3 (`docs/plans/realtime-sync-architecture-kickoff.md`) — refetch path
+ * for `/learner` (Home) and `/learner/my-learning`'s live-synced progress/unlock state. Mirrors
+ * exactly what those pages' own server-side initial render already computes from
+ * `src/lib/data/progress.ts`, so a client-triggered refetch stays on the same authorized data
+ * path as the SSR one. */
+export async function fetchLearnerProgressData(): Promise<{
+  progressMap: Record<string, CourseProgress>;
+  courseUnlocks: Record<string, CourseUnlockRecord>;
+}> {
+  const user = await requireUser();
+  const [progressMap, courseUnlocks] = await Promise.all([
+    getLearnerProgressMap(user.id),
+    getCourseUnlocksForLearner(user.id),
+  ]);
+  return { progressMap, courseUnlocks };
+}
+
+/** Batch 6 (`docs/plans/realtime-sync-architecture-kickoff.md`) — refetch path for
+ * `/learner/portfolio`, `/learner/certificates` and `/learner/profile`'s live-synced credentials.
+ * Mirrors what those pages' own server-side initial render computes from
+ * `src/lib/data/credentials.ts`/`src/lib/data/progress.ts`. `unlockedCourseSlugs` is only read by
+ * Certificates, but it's cheap alongside the other two and lets all three pages share one query
+ * key/action instead of three near-identical ones. */
+export async function fetchLearnerCredentialsData(): Promise<{
+  progressMap: Record<string, CourseProgress>;
+  credentials: Credential[];
+  unlockedCourseSlugs: string[];
+}> {
+  const user = await requireUser();
+  const courses = await getAllCourses();
+  const [progressMap, credentials, courseUnlocks] = await Promise.all([
+    getLearnerProgressMap(user.id),
+    getCredentialsForLearner(user.id, courses),
+    getCourseUnlocksForLearner(user.id),
+  ]);
+  return { progressMap, credentials, unlockedCourseSlugs: Object.keys(courseUnlocks) };
+}
+
+/** Same batch extension, `/admin/learners` — the one piece of that roster that changes from
+ * Enrollment/CourseUnlock writes. `learnerIds` is fixed at render time (roster membership itself
+ * isn't in this batch's scope, only each listed learner's progress). */
+export async function fetchLearnerRosterProgressData(
+  learnerIds: string[],
+): Promise<Record<string, Record<string, CourseProgress>>> {
+  await requireAdmin();
+  return getProgressByLearner(learnerIds);
+}
+
+/** Batch extension of the Realtime rollout, `/admin` (Dashboard) — mirrors exactly what that
+ * page's own server-side initial render computes beyond the static roster/course catalog
+ * (`src/app/admin/page.tsx`). Learner ids are fixed at render time, same as
+ * `fetchLearnerRosterProgressData`. */
+export async function fetchAdminDashboardLiveData(learnerIds: string[]): Promise<{
+  progressByLearner: Record<string, Record<string, CourseProgress>>;
+  fundingStatusByLearner: Record<string, LearnerFundingStatus>;
+  upcomingAppointments: UpcomingAppointment[];
+  fundedCaseCount: number;
+}> {
+  const admin = await requireAdmin();
+  const viewer = { userId: admin.id, role: 'ADMIN' as const };
+  const [progressByLearner, fundingStatusByLearner, upcomingAppointments, fundedCaseCount] =
+    await Promise.all([
+      getProgressByLearner(learnerIds),
+      getFundingStatusForLearners(viewer, learnerIds),
+      getUpcomingWioaAppointments(viewer),
+      getFundedCaseCount(viewer),
+    ]);
+  return { progressByLearner, fundingStatusByLearner, upcomingAppointments, fundedCaseCount };
+}
+
+/** Batch extension of the Realtime rollout, `/admin/learners/[learnerId]` — mirrors exactly what
+ * that page's own server-side initial render computes from live-changing tables
+ * (`src/app/admin/learners/[learnerId]/page.tsx`): course catalog/criteria counts are refetched
+ * too (cheap, static) only because `currentCourse` has to be re-derived from live progress the
+ * same way the page does, not because the catalog itself is expected to change from a Broadcast
+ * event. Cohort membership, credentials and the learner's own auth record stay the page's static
+ * server render — this batch's scope is progress/evidence/WIOA, same as the Dashboard/Review
+ * Queue actions above. */
+export async function fetchAdminLearnerDetailLiveData(learnerId: string): Promise<{
+  progress: Record<string, CourseProgress>;
+  courseUnlocks: Record<string, CourseUnlockRecord>;
+  fundingStatus: LearnerFundingStatus;
+  wioaCases: WioaCaseRecord[];
+  learnerProfile: LearnerProfile | null;
+  currentCourse: AdminCourse | null;
+  currentCourseCriteriaReview: Awaited<ReturnType<typeof getCriterionReview>> | undefined;
+}> {
+  const admin = await requireAdmin();
+  const viewer = { userId: admin.id, role: 'ADMIN' as const };
+
+  const [
+    courses,
+    progress,
+    courseUnlocks,
+    criteriaCounts,
+    fundingStatusByLearner,
+    wioaCases,
+    profile,
+  ] = await Promise.all([
+    getAllCourses(),
+    getLearnerProgressMap(learnerId),
+    getCourseUnlocksForLearner(learnerId),
+    getCriteriaCountsByCourseSlug(),
+    getFundingStatusForLearners(viewer, [learnerId]),
+    getWioaCasesForLearner(viewer, learnerId),
+    getLearnerProfile(viewer, learnerId),
+  ]);
+
+  const enrolledCourses = courses.filter((c) => progress[c.id]?.enrolled);
+  const currentCourse =
+    enrolledCourses.find((c) => getCourseStatus(c, progress[c.id]) !== 'verified') ??
+    enrolledCourses[0] ??
+    null;
+  const currentCourseCriteriaReview =
+    currentCourse && (criteriaCounts[currentCourse.id] ?? 0) > 0
+      ? await getCriterionReview(learnerId, currentCourse.id)
+      : undefined;
+
+  return {
+    progress,
+    courseUnlocks,
+    fundingStatus: fundingStatusByLearner[learnerId] ?? 'self_pay',
+    wioaCases,
+    learnerProfile: profile,
+    currentCourse,
+    currentCourseCriteriaReview,
   };
 }

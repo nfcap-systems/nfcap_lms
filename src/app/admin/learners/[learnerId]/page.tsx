@@ -12,7 +12,7 @@ import {
 import { getCredentialsForLearner } from '@/lib/data/credentials';
 import { getCriterionReview } from '@/lib/data/criterionReview';
 import { getCourseStatus } from '@/lib/course-status';
-import { LearnerProfileView } from '@/components/admin/LearnerProfileView';
+import { LearnerProfileRealtimeView } from './LearnerProfileRealtimeView';
 
 export default async function AdminLearnerProfilePage({
   params,
@@ -65,7 +65,8 @@ export default async function AdminLearnerProfilePage({
       : undefined;
 
   return (
-    <LearnerProfileView
+    <LearnerProfileRealtimeView
+      userId={admin.id}
       learner={learner}
       courses={courses}
       progress={progress}

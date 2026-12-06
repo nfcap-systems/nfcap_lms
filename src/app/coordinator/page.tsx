@@ -3,7 +3,7 @@ import { getWioaCases } from '@/lib/data/wioa';
 import { getPartnerStaffRoster } from '@/lib/data/learners';
 import { getActiveAnnouncementsForViewer } from '@/lib/data/announcements';
 import { requireCoordinator } from '@/lib/actions/guard';
-import { WioaCaseListView } from '@/components/wioa/WioaCaseListView';
+import { CoordinatorCaseListRealtimeView } from '@/components/wioa/CoordinatorCaseListRealtimeView';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 
 export default async function CoordinatorPage() {
@@ -32,9 +32,9 @@ export default async function CoordinatorPage() {
 
       <AnnouncementBanner announcements={announcements} />
 
-      <WioaCaseListView
-        cases={cases}
-        basePath="/coordinator"
+      <CoordinatorCaseListRealtimeView
+        userId={coordinator.id}
+        initialCases={cases}
         partnerStaffRoster={partnerStaffRoster}
       />
     </div>

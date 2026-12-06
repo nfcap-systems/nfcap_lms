@@ -33,9 +33,41 @@ export function useWioaCaseRealtime(
     const matches =
       (event.resourceType === 'WioaCase' && event.id === caseId) ||
       event.resourceType === 'WioaCourseCase' ||
-      event.resourceType === 'WioaDocument';
+      event.resourceType === 'WioaDocument' ||
+      // Batch 2 (2026-12-04): WioaCaseDetailView already renders `wioaCase.appointments` — this
+      // table just never had a trigger. Matched by resourceType alone, same accepted tradeoff as
+      // WioaCourseCase/WioaDocument above.
+      event.resourceType === 'Appointment';
     if (matches) {
       queryClient.invalidateQueries({ queryKey: ['wioaCaseDetail', caseId] });
+    }
+  });
+}
+
+/** List-level counterpart for a roster/queue view (no single `caseId` to match against) — a
+ * Coordinator's "All Cases", "Stalled Cases", or a Partner Staff member's "My Cases" list. Reuses
+ * the exact same triggers/topic as `useWioaCaseRealtime`; there is no new migration here. Matches
+ * by `resourceType` alone, same accepted tradeoff as that hook's own `WioaCourseCase`/
+ * `WioaDocument` branch — the payload never carries enough to filter further, and the recipient
+ * list is already role/assignment-scoped at emission time, so an extra invalidation is harmless. */
+export function useWioaCaseListRealtime(
+  userId: string | null,
+  queryKey: readonly unknown[],
+): RealtimeConnectionStatus {
+  const queryClient = useQueryClient();
+
+  return useRealtimeChannel(userId, (event: RealtimeResourceEvent) => {
+    if (
+      event.resourceType === 'WioaCase' ||
+      event.resourceType === 'WioaCourseCase' ||
+      event.resourceType === 'WioaDocument' ||
+      // Batch 5 (realtime-sync-architecture-kickoff.md): /coordinator/reports and /partner/reports
+      // both read each case's next-appointment (`appointments: { where: { completedAt: null } }`
+      // in getWioaReportingSummary) — same gap useWioaCaseRealtime's own Appointment branch fixed
+      // for case detail.
+      event.resourceType === 'Appointment'
+    ) {
+      queryClient.invalidateQueries({ queryKey });
     }
   });
 }

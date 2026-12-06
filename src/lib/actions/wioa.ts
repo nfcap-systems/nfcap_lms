@@ -9,7 +9,7 @@ import type {
   AppointmentType,
   WioaDocumentStatus,
 } from '@/generated/prisma/enums';
-import { requireUser, requireCoordinator } from './guard';
+import { requireUser, requireCoordinator, requirePartnerStaff } from './guard';
 import { getRole } from '@/lib/supabase/server';
 import { matchWorkforceOffice } from '@/lib/wioa/matching';
 import { filterApplicableRequirements } from '@/lib/wioa/documents';
@@ -25,19 +25,32 @@ import { uploadWioaDocumentFile, getWioaDocumentSignedUrl } from '@/lib/supabase
 import { logAuditEvent } from './audit';
 import { containsSsnPattern } from '@/lib/pii';
 import { enforceRateLimit } from '@/lib/rate-limit';
+import { emitNotification } from '@/lib/notifications/emit';
 import { withRlsContext } from '@/lib/db/rls';
 import type { PrismaClient } from '@/generated/prisma/client';
 import { getLearnerById, getPartnerStaffRoster } from '@/lib/data/learners';
 import {
   getWioaCaseDetail,
+  getWioaCases,
   getWioaCasesForLearner,
   getWioaCourseFundingForLearner,
+  getWioaCommunications,
+  getStalledCases,
+  getWioaReportingSummary,
   type WioaCaseDetail,
   type WioaCaseRecord,
+  type WioaCaseSummary,
   type WioaCourseFundingRecord,
+  type WioaCommunicationRecord,
+  type StalledCase,
+  type WioaReportingSummary,
 } from '@/lib/data/wioa';
+import { getCoursePathwayList } from '@/lib/data/courses';
+import { getProgressByLearner } from '@/lib/data/progress';
+import { getCohortMembershipsForLearners } from '@/lib/data/cohorts';
 import { sendEmail } from '@/lib/email';
 import { effectiveUploadLimit } from '@/lib/wioa/constants';
+import type { PartnerRosterRow } from '@/components/wioa/PartnerRosterView';
 
 /** Master-case-level authorization for staff actions on eligibility data (documents, status,
  * appointments, assignment) — Coordinator for any case, Partner Staff only for their assigned
@@ -955,6 +968,105 @@ export async function advanceWioaEligibilityStatus(
   return { ok: true };
 }
 
+/** 2026-12-04 gap fix — picking "Rescheduled" in the orientation-outcome dropdown (`CurrentStatusCard`)
+ * previously saved nothing at all: the outcome isn't in `ORIENTATION_ATTENDED_OUTCOMES`, so
+ * `advanceWioaEligibilityStatus` always refuses it, and there was no other way to capture a new
+ * time. The learner's Appointments view kept showing the original (now-missed) time forever. This
+ * is a separate action, not a status transition — the case stays at ORIENTATION_SCHEDULED, only
+ * the appointment and the outcome label change. The existing open ORIENTATION appointment is
+ * marked `supersededAt` rather than edited or deleted, and a new row carries the new time, so the
+ * original stays visible as history (same append-only pattern as WioaStatusHistory). */
+export async function rescheduleOrientationAppointment(
+  masterCaseId: string,
+  newScheduledAt: string,
+  notes?: string,
+): Promise<WioaActionResult> {
+  const staff = await requireMasterCaseAccess(masterCaseId);
+  const trimmedNotes = notes?.trim() || undefined;
+  if (trimmedNotes && containsSsnPattern(trimmedNotes)) {
+    return { ok: false, error: 'Appointment notes cannot contain a Social Security Number.' };
+  }
+  if (!newScheduledAt || Number.isNaN(new Date(newScheduledAt).getTime())) {
+    return { ok: false, error: 'A valid new date/time is required to reschedule.' };
+  }
+
+  let learnerId: string;
+  try {
+    learnerId = await withRlsContext(
+      { userId: staff.id, role: getRole(staff) ?? '' },
+      async (tx) => {
+        const current = await tx.wioaCase.findUniqueOrThrow({
+          where: { id: masterCaseId },
+          select: { status: true, learnerId: true },
+        });
+        if (current.status !== 'ORIENTATION_SCHEDULED') {
+          throw new Error(
+            `This case is at "${WIOA_STATUS_LABEL[current.status]}" — orientation can only be ` +
+              `rescheduled while awaiting it. Refresh to see its current status.`,
+          );
+        }
+
+        const open = await tx.appointment.findFirst({
+          where: { masterCaseId, type: 'ORIENTATION', completedAt: null, supersededAt: null },
+          orderBy: { scheduledAt: 'desc' },
+        });
+        if (open) {
+          await tx.appointment.update({
+            where: { id: open.id },
+            data: { supersededAt: new Date() },
+          });
+        }
+
+        await tx.appointment.create({
+          data: {
+            masterCaseId,
+            type: 'ORIENTATION',
+            scheduledAt: new Date(newScheduledAt),
+            notes: trimmedNotes,
+          },
+        });
+
+        await tx.wioaCase.update({
+          where: { id: masterCaseId },
+          data: { orientationOutcome: 'Rescheduled' },
+        });
+
+        return current.learnerId;
+      },
+    );
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not reschedule this appointment.',
+    };
+  }
+
+  await logAuditEvent({
+    actor: staff,
+    action: 'RESCHEDULE_WIOA_ORIENTATION',
+    targetType: 'WioaCase',
+    targetId: masterCaseId,
+    metadata: { newScheduledAt },
+  });
+
+  updateTag('wioa-upcoming-appointments');
+  revalidatePath('/coordinator');
+  revalidatePath(`/coordinator/${masterCaseId}`);
+  revalidatePath('/partner');
+  revalidatePath(`/partner/${masterCaseId}`);
+  revalidatePath('/learner/funding');
+
+  await emitNotification({
+    userId: learnerId,
+    type: 'APPOINTMENT_RESCHEDULED',
+    title: 'Orientation rescheduled',
+    body: `Your orientation has been rescheduled to ${new Date(newScheduledAt).toLocaleString()}.`,
+    link: `/learner/funding/appointments/${masterCaseId}`,
+  });
+
+  return { ok: true };
+}
+
 /** Q9c (docs/plans/wioa-spec-alignment-kickoff.md #9) — marks the scripted "I am interested in
  * ETPL training" moment, which only ever happens verbally between the learner and their case
  * manager. A one-way, idempotent milestone timestamp, not a pipeline status — staff set it once
@@ -1512,12 +1624,97 @@ export async function fetchWioaCaseDetailForCoordinator(
 export async function fetchWioaFundingDataForLearner(): Promise<{
   cases: WioaCaseRecord[];
   fundingRequests: WioaCourseFundingRecord[];
+  communications: WioaCommunicationRecord[];
 }> {
   const user = await requireUser();
   const viewer = { userId: user.id, role: getRole(user) ?? 'LEARNER' };
-  const [cases, fundingRequests] = await Promise.all([
+  const [cases, fundingRequests, communications] = await Promise.all([
     getWioaCasesForLearner(viewer, user.id),
     getWioaCourseFundingForLearner(viewer, user.id),
+    // Batch 2 (2026-12-04): WioaCommunication now has a trigger
+    // (20261204120000_add_appointment_communication_realtime_broadcast) — folded into this
+    // view's query instead of staying a static prop, same as cases/fundingRequests.
+    getWioaCommunications(viewer, user.id),
   ]);
-  return { cases, fundingRequests };
+  return { cases, fundingRequests, communications };
+}
+
+/** Batch extension of the Realtime rollout to the list/roster pages the original Event Ownership
+ * Matrix never covered (`docs/plans/realtime-sync-architecture-kickoff.md`) — reuses the same
+ * `WioaCase`/`WioaCourseCase`/`WioaDocument` triggers and `user:<userId>` topic as every detail
+ * view above; no new migration. Mirrors `/coordinator`'s own server-side fetch exactly. */
+export async function fetchWioaCasesForCoordinatorList(): Promise<WioaCaseSummary[]> {
+  const coordinator = await requireCoordinator();
+  return getWioaCases({ userId: coordinator.id, role: 'WIOA_COORDINATOR' });
+}
+
+/** Same batch extension, `/coordinator/stalled`. */
+export async function fetchStalledCasesForCoordinator(): Promise<{
+  stalled: StalledCase[];
+  totalCaseCount: number;
+}> {
+  const coordinator = await requireCoordinator();
+  const viewer = { userId: coordinator.id, role: 'WIOA_COORDINATOR' as const };
+  const [stalled, allCases] = await Promise.all([getStalledCases(viewer), getWioaCases(viewer)]);
+  return { stalled, totalCaseCount: allCases.length };
+}
+
+/** Same batch extension, `/partner` — mirrors that page's own row-building (cases + per-learner
+ * progress + cohort membership) exactly, since `PartnerRosterRow` isn't a plain data-layer type. */
+export async function fetchWioaRosterForPartner(): Promise<{
+  rows: PartnerRosterRow[];
+  followUpQueue: Awaited<ReturnType<typeof getWioaReportingSummary>>['followUpQueue'];
+  phaseCounts: Awaited<ReturnType<typeof getWioaReportingSummary>>['phaseCounts'];
+  documentReadiness: Awaited<ReturnType<typeof getWioaReportingSummary>>['documentReadiness'];
+}> {
+  const user = await requirePartnerStaff();
+  const viewer = { userId: user.id, role: 'PARTNER_STAFF' as const };
+
+  const [cases, pathwayCourses, summary] = await Promise.all([
+    getWioaCases(viewer, { assignedPartnerStaffId: user.id }),
+    getCoursePathwayList(),
+    getWioaReportingSummary(viewer, { assignedPartnerStaffId: user.id, includeFunding: false }),
+  ]);
+
+  const [progressByLearner, cohortMembershipByLearner] = await Promise.all([
+    getProgressByLearner(cases.map((c) => c.learnerId)),
+    getCohortMembershipsForLearners(cases.map((c) => c.learnerId)),
+  ]);
+
+  const rows: PartnerRosterRow[] = cases.map((c) => {
+    const progress = progressByLearner[c.learnerId] ?? {};
+    const enrolledCount = pathwayCourses.filter((course) => progress[course.id]?.enrolled).length;
+    return {
+      ...c,
+      enrolledCount,
+      totalCourseCount: pathwayCourses.length,
+      cohortName: cohortMembershipByLearner.get(c.learnerId)?.cohortName ?? null,
+    };
+  });
+
+  return {
+    rows,
+    followUpQueue: summary.followUpQueue,
+    phaseCounts: summary.phaseCounts,
+    documentReadiness: summary.documentReadiness,
+  };
+}
+
+/** Realtime rollout, Batch 5 (`docs/plans/realtime-sync-architecture-kickoff.md`) —
+ * `/coordinator/reports`'s own data, unchanged from that page's server-side render. */
+export async function fetchWioaReportingSummaryForCoordinator(): Promise<WioaReportingSummary> {
+  const coordinator = await requireCoordinator();
+  return getWioaReportingSummary(
+    { userId: coordinator.id, role: 'WIOA_COORDINATOR' },
+    { includeFunding: true },
+  );
+}
+
+/** Same batch extension, `/partner/reports`. */
+export async function fetchWioaReportingSummaryForPartner(): Promise<WioaReportingSummary> {
+  const user = await requirePartnerStaff();
+  return getWioaReportingSummary(
+    { userId: user.id, role: 'PARTNER_STAFF' },
+    { assignedPartnerStaffId: user.id },
+  );
 }

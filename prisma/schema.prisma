@@ -717,6 +717,14 @@ model Appointment {
   completedAt  DateTime?
   notes        String?
   createdAt    DateTime        @default(now())
+  /// Set when a coordinator reschedules this appointment (orientation outcome "Rescheduled") — the
+  /// row is kept, not edited in place or deleted, so the original time stays visible as history,
+  /// same append-only pattern as WioaStatusHistory. A new Appointment row (same type) carries the
+  /// new time. Every "what's upcoming" read already filters to future/not-completed, which also
+  /// excludes a superseded row in practice (its own scheduledAt is in the past by the time it's
+  /// superseded) — this column exists for the one place that needs to say so explicitly rather
+  /// than rely on that side effect: `getUpcomingWioaAppointments`.
+  supersededAt DateTime?
 
   @@index([masterCaseId])
   @@index([courseCaseId])
@@ -1025,6 +1033,10 @@ enum NotificationType {
   /// CASE_STATUS_CHANGED: none of these are a status transition, they're a staleness/attention
   /// flag raised while the status stays put.
   WIOA_FOLLOW_UP_NEEDED
+  /// 2026-12-04: a coordinator rescheduled the learner's orientation (`rescheduleOrientationAppointment`,
+  /// src/lib/actions/wioa.ts) — a concrete time change, not a status transition or a staleness flag,
+  /// so neither CASE_STATUS_CHANGED nor WIOA_FOLLOW_UP_NEEDED fits.
+  APPOINTMENT_RESCHEDULED
 }
 
 /// Notification Coverage Completion (Phase 6). One row per recipient per event — not broadcast,

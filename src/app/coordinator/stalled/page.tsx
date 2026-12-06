@@ -1,7 +1,7 @@
 import { connection } from 'next/server';
 import { requireCoordinator } from '@/lib/actions/guard';
 import { getStalledCases, getWioaCases } from '@/lib/data/wioa';
-import { StalledCasesView } from '@/components/wioa/StalledCasesView';
+import { StalledCasesRealtimeView } from '@/components/wioa/StalledCasesRealtimeView';
 
 export default async function CoordinatorStalledCasesPage() {
   await connection();
@@ -21,7 +21,11 @@ export default async function CoordinatorStalledCasesPage() {
           </p>
         </div>
       </div>
-      <StalledCasesView cases={stalled} totalCaseCount={allCases.length} />
+      <StalledCasesRealtimeView
+        userId={coordinator.id}
+        initialStalled={stalled}
+        initialTotalCaseCount={allCases.length}
+      />
     </div>
   );
 }

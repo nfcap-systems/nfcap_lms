@@ -2,7 +2,7 @@ import { getAllCourses } from '@/lib/data/courses';
 import { getLearnerProgressMap } from '@/lib/data/progress';
 import { getCredentialsForLearner } from '@/lib/data/credentials';
 import { getAuthUser } from '@/lib/supabase/server';
-import { ProfileView } from './ProfileView';
+import { ProfileRealtimeView } from './ProfileRealtimeView';
 
 export default async function LearnerProfilePage() {
   const user = await getAuthUser();
@@ -29,7 +29,8 @@ export default async function LearnerProfilePage() {
         <p className="mt-1 text-sm text-[var(--ink-muted)]">Your account and training summary.</p>
       </div>
 
-      <ProfileView
+      <ProfileRealtimeView
+        userId={user?.id ?? null}
         courses={courses}
         progressMap={progressMap}
         credentials={credentials}

@@ -9,6 +9,7 @@ import { getLearnerRoster } from '@/lib/data/learners';
 import { getProgressByLearner } from '@/lib/data/progress';
 import { getAllUsersWithRoles } from '@/lib/data/users';
 import { getWioaCases } from '@/lib/data/wioa';
+import { sendEmail } from '@/lib/email';
 
 /** ADM15-DataInOut — no backend existed for this board at all (docs/MOCKUP-INDEX.md's routing-gaps
  * list). Exports are read-only CSV generation over existing data; bulk-enroll only enrolls
@@ -112,12 +113,20 @@ export type BulkEnrollResult = {
   outcomes: BulkEnrollOutcome[];
   enrolledCount: number;
   notFoundCount: number;
+  notifiedCount: number;
 };
 
 /** One batched createMany for every matched-learner × open-course pair, not a query per row
  * (CLAUDE.md performance conventions — "no per-entity queries in a loop"), which matters once a
- * CSV has up to the board's stated 500-row cap. */
-export async function bulkEnrollLearners(rows: BulkEnrollRow[]): Promise<BulkEnrollResult> {
+ * CSV has up to the board's stated 500-row cap.
+ *
+ * `notify`: sends a "you've been enrolled" email to each matched learner. Off by default — a CSV
+ * can hold up to 500 rows and nobody should get spammed by accident. Email failures (bad address,
+ * Resend outage) are caught per-learner and counted, never allowed to fail the import itself. */
+export async function bulkEnrollLearners(
+  rows: BulkEnrollRow[],
+  options?: { notify?: boolean },
+): Promise<BulkEnrollResult> {
   const admin = await requireAdmin();
   const [roster, openCourses] = await Promise.all([
     getLearnerRoster(),
@@ -145,11 +154,28 @@ export async function bulkEnrollLearners(rows: BulkEnrollRow[]): Promise<BulkEnr
   }
 
   const enrolledCount = outcomes.filter((o) => o.status === 'enrolled').length;
+
+  let notifiedCount = 0;
+  if (options?.notify) {
+    const sent = await Promise.allSettled(
+      outcomes
+        .filter((o) => o.status === 'enrolled')
+        .map((o) =>
+          sendEmail({
+            to: o.email,
+            subject: "You've been enrolled in new courses — NFCAP",
+            html: `<p>Hi ${o.name || 'there'},</p><p>You've been enrolled in new courses on the NFCAP learning platform. Sign in to get started.</p>`,
+          }),
+        ),
+    );
+    notifiedCount = sent.filter((r) => r.status === 'fulfilled').length;
+  }
+
   await logAuditEvent({
     actor: admin,
     action: 'BULK_ENROLL',
     targetType: 'Enrollment',
-    metadata: { rowCount: rows.length, enrolledCount },
+    metadata: { rowCount: rows.length, enrolledCount, notifiedCount },
   });
   revalidatePath('/admin/learners');
 
@@ -157,5 +183,6 @@ export async function bulkEnrollLearners(rows: BulkEnrollRow[]): Promise<BulkEnr
     outcomes,
     enrolledCount,
     notFoundCount: outcomes.length - enrolledCount,
+    notifiedCount,
   };
 }
