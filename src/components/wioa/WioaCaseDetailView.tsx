@@ -126,8 +126,6 @@ function wrapLabel(label: string) {
   );
 }
 
-type View = 'overview' | 'documents';
-
 export function WioaCaseDetailView({
   wioaCase,
   basePath = '/coordinator',
@@ -141,18 +139,12 @@ export function WioaCaseDetailView({
   partnerStaffRoster?: LearnerRecord[];
 }) {
   const [, startTransition] = useTransition();
-  const [view, setView] = useState<View>('overview');
   const isCoordinator = basePath === '/coordinator';
   const phase = useEligibilityPhase(wioaCase);
 
   return (
     <div className="flex flex-col gap-5">
-      <CaseCrumb
-        wioaCase={wioaCase}
-        basePath={basePath}
-        view={view}
-        onBack={() => setView('overview')}
-      />
+      <CaseCrumb wioaCase={wioaCase} basePath={basePath} />
 
       {/* Page-level closed-case banner (coordinator only) — visible regardless of which tab is
           open, replacing the inline `.path-terminal` render that used to live only inside
@@ -168,80 +160,72 @@ export function WioaCaseDetailView({
 
       <CaseHeader wioaCase={wioaCase} />
 
-      {view === 'documents' && (
-        <DocumentsView wioaCase={wioaCase} startTransition={startTransition} />
+      {/* Full width, above the grid (2026-12-01) — matches the width this has always had.
+          The step row is here too, not the card below it (see .bodygrid's comment): only the
+          card/readback-note moved into the grid, which is what the step row's own height
+          otherwise prevented. */}
+      <EligibilityTabsHeader isCoordinator={isCoordinator} phase={phase} />
+      {!phase.isClosed && (
+        <EligibilityStepRow
+          wioaCase={wioaCase}
+          phase={phase.selectedPhase}
+          isCurrentPhase={phase.selectedPhase === phase.currentPhase}
+        />
       )}
 
-      {view === 'overview' && (
-        <>
-          {/* Full width, above the grid (2026-12-01) — matches the width this has always had.
-              The step row is here too, not the card below it (see .bodygrid's comment): only the
-              card/readback-note moved into the grid, which is what the step row's own height
-              otherwise prevented. */}
-          <EligibilityTabsHeader isCoordinator={isCoordinator} phase={phase} />
+      {/* One shared grid for the rest of the overview (2026-12-01 — previously the eligibility
+          card and its rail were their own single-row grid above this one; when the rail (Case
+          details + Activity) ran taller than the card, which it usually does, "Course funding"
+          below had to wait for the taller rail before it could start, leaving a large dead gap
+          under the shorter card. One grid lets the left column (eligibility card → funding
+          cards) and right column (eligibility rail panels → the rest of the rail) each flow at
+          their own height instead of being forced to match row-for-row — and since the tab
+          strip + step row above are now outside this grid entirely, the grid's top edge is the
+          "You are here" card's own top edge, which is what lines it up with the right rail's
+          first panel instead of the rail starting well above the card. */}
+      <div className="bodygrid">
+        <div>
           {!phase.isClosed && (
-            <EligibilityStepRow
+            <EligibilityPhaseBody
               wioaCase={wioaCase}
-              phase={phase.selectedPhase}
+              selectedPhase={phase.selectedPhase}
               isCurrentPhase={phase.selectedPhase === phase.currentPhase}
+              isCoordinator={isCoordinator}
+              onReturnToCurrent={() =>
+                phase.currentPhaseIndex >= 0 &&
+                phase.setSelectedPhase(phase.currentPhase as (typeof WIOA_UI_PHASES)[number])
+              }
+              canGoBack={phase.currentPhaseIndex > 0}
+              onGoBack={() =>
+                phase.currentPhaseIndex > 0 &&
+                phase.setSelectedPhase(WIOA_UI_PHASES[phase.currentPhaseIndex - 1])
+              }
             />
           )}
 
-          {/* One shared grid for the rest of the overview (2026-12-01 — previously the eligibility
-              card and its rail were their own single-row grid above this one; when the rail (Case
-              details + Activity) ran taller than the card, which it usually does, "Course funding"
-              below had to wait for the taller rail before it could start, leaving a large dead gap
-              under the shorter card. One grid lets the left column (eligibility card → funding
-              cards) and right column (eligibility rail panels → the rest of the rail) each flow at
-              their own height instead of being forced to match row-for-row — and since the tab
-              strip + step row above are now outside this grid entirely, the grid's top edge is the
-              "You are here" card's own top edge, which is what lines it up with the right rail's
-              first panel instead of the rail starting well above the card. */}
-          <div className="bodygrid">
-            <div>
-              {!phase.isClosed && (
-                <EligibilityPhaseBody
-                  wioaCase={wioaCase}
-                  selectedPhase={phase.selectedPhase}
-                  isCurrentPhase={phase.selectedPhase === phase.currentPhase}
-                  isCoordinator={isCoordinator}
-                  onReturnToCurrent={() =>
-                    phase.currentPhaseIndex >= 0 &&
-                    phase.setSelectedPhase(phase.currentPhase as (typeof WIOA_UI_PHASES)[number])
-                  }
-                  canGoBack={phase.currentPhaseIndex > 0}
-                  onGoBack={() =>
-                    phase.currentPhaseIndex > 0 &&
-                    phase.setSelectedPhase(WIOA_UI_PHASES[phase.currentPhaseIndex - 1])
-                  }
-                />
-              )}
+          <div className="sect-h">Course funding — one per course, independently advanceable</div>
+          {!wioaCase.fundingRequests || wioaCase.fundingRequests.length === 0 ? (
+            <EmptyFundingCard wioaCase={wioaCase} />
+          ) : (
+            wioaCase.fundingRequests.map((fr) => <FundingSection key={fr.id} courseCase={fr} />)
+          )}
 
-              <div className="sect-h">
-                Course funding — one per course, independently advanceable
-              </div>
-              {!wioaCase.fundingRequests || wioaCase.fundingRequests.length === 0 ? (
-                <>
-                  <EmptyFundingCard wioaCase={wioaCase} />
-                  <DocumentsInlineCard wioaCase={wioaCase} startTransition={startTransition} />
-                </>
-              ) : (
-                wioaCase.fundingRequests.map((fr) => <FundingSection key={fr.id} courseCase={fr} />)
-              )}
-            </div>
+          {/* Documents is one rendering, always here, regardless of funding-request state
+              (D-14, 2026-12-03) — it used to also live as a collapsed right-rail summary once a
+              funding request existed, which opened a third, separate breadcrumbed view
+              (`DocumentsView`) on click and left this column's funding card(s) sitting beside a
+              lot of empty space. Document review is a real, always-usable action independent of
+              eligibility/funding status, so one full list in one place is simpler than three
+              different renderings of the same data. */}
+          <DocumentsInlineCard wioaCase={wioaCase} startTransition={startTransition} />
+        </div>
 
-            <RightRail
-              wioaCase={wioaCase}
-              partnerStaffRoster={partnerStaffRoster}
-              hideDocumentsPanel={
-                !wioaCase.fundingRequests || wioaCase.fundingRequests.length === 0
-              }
-              onOpenDocuments={() => setView('documents')}
-              showEligibilityPanels={isCoordinator && !phase.isClosed}
-            />
-          </div>
-        </>
-      )}
+        <RightRail
+          wioaCase={wioaCase}
+          partnerStaffRoster={partnerStaffRoster}
+          showEligibilityPanels={isCoordinator && !phase.isClosed}
+        />
+      </div>
     </div>
   );
 }
@@ -249,13 +233,9 @@ export function WioaCaseDetailView({
 function CaseCrumb({
   wioaCase,
   basePath,
-  view,
-  onBack,
 }: {
   wioaCase: WioaCaseDetail;
   basePath: '/coordinator' | '/partner';
-  view: View;
-  onBack: () => void;
 }) {
   return (
     <div className="crumbrow">
@@ -263,28 +243,7 @@ function CaseCrumb({
         {basePath === '/partner' ? 'My Cases' : 'All Cases'}
       </Link>
       <span className="sep">/</span>
-      {view === 'overview' ? (
-        <span className="cur">{wioaCase.learnerName}</span>
-      ) : (
-        <>
-          <button
-            type="button"
-            onClick={onBack}
-            style={{
-              background: 'none',
-              border: 'none',
-              padding: 0,
-              font: 'inherit',
-              color: 'inherit',
-              cursor: 'pointer',
-            }}
-          >
-            {wioaCase.learnerName}
-          </button>
-          <span className="sep">/</span>
-          <span className="cur">Document review</span>
-        </>
-      )}
+      <span className="cur">{wioaCase.learnerName}</span>
     </div>
   );
 }
@@ -367,8 +326,7 @@ function EligibilityTabsHeader({
       <div className="sect-h">
         Eligibility — one per learner{!isClosed && ', click a completed phase to review it'}
       </div>
-      {isClosed && isCoordinator ? // for the coordinator path — nothing further to render here. // The page-level `.case-banner` (WioaCaseDetailView's main return) already covers this
-      null : isClosed ? (
+      {isClosed && isCoordinator ? null : isClosed ? ( // for the coordinator path — nothing further to render here. // The page-level `.case-banner` (WioaCaseDetailView's main return) already covers this
         <div className="path-terminal">
           <span>✕</span>
           <span>{WIOA_STATUS_LABEL.CLOSED_INELIGIBLE}</span>
@@ -588,16 +546,10 @@ function PastPhaseReadback({
 function RightRail({
   wioaCase,
   partnerStaffRoster,
-  hideDocumentsPanel,
-  onOpenDocuments,
   showEligibilityPanels,
 }: {
   wioaCase: WioaCaseDetail;
   partnerStaffRoster?: LearnerRecord[];
-  /** The left column already shows a live DocumentsInlineCard while there's no funding request
-   * yet — showing this panel too would duplicate the same count/review action twice on one
-   * screen. */
-  hideDocumentsPanel?: boolean;
   /** Prepends the "Case details" panel that used to live in its own rail beside the eligibility
    * card (2026-12-01 — merged here so the page has one continuous right column instead of two
    * stacked grids that each forced their row to match their taller side, leaving a dead gap under
@@ -605,15 +557,10 @@ function RightRail({
    * old `EligibilityRightRail` had), and not once the case is closed — the page-level
    * `.case-banner` covers that state instead. */
   showEligibilityPanels?: boolean;
-  onOpenDocuments: () => void;
 }) {
   const nextAppointment = wioaCase.appointments.find(
     (a) => !a.completedAt && new Date(a.scheduledAt) >= new Date(),
   );
-  const docsAwaiting = wioaCase.documents.filter(
-    (d) => d.status === 'UPLOADED' || d.status === 'UNDER_REVIEW',
-  ).length;
-  const docsAccepted = wioaCase.documents.filter((d) => d.status === 'ACCEPTED').length;
 
   // Appended rather than interleaved by real timestamp — this list's job is "what moved
   // recently," not a perfectly merged timeline across every field this case tracks.
@@ -696,26 +643,6 @@ function RightRail({
         </div>
       )}
 
-      {!hideDocumentsPanel && (
-        <div className="rpanel">
-          <div className="rpanel-h">
-            <span className="left">
-              Documents <span className="cnt">{wioaCase.documents.length}</span>
-            </span>
-          </div>
-          <div className="rpanel-b">
-            {wioaCase.documents.length === 0
-              ? 'No documents required for this case.'
-              : `${docsAccepted} accepted${docsAwaiting > 0 ? `, ${docsAwaiting} awaiting review` : ''}.`}
-            <div style={{ marginTop: 9 }}>
-              <Button size="sm" variant="outline" onClick={onOpenDocuments}>
-                Review documents
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
       <div className="rpanel">
         <div className="rpanel-h">
           <span className="left">
@@ -790,48 +717,6 @@ function RightRail({
                 </div>
               ))}
         </div>
-      </div>
-    </div>
-  );
-}
-
-function DocumentsView({
-  wioaCase,
-  startTransition,
-}: {
-  wioaCase: WioaCaseDetail;
-  startTransition: ReturnType<typeof useTransition>[1];
-}) {
-  return (
-    <div style={{ paddingTop: 4 }}>
-      <p className="rhdr-current">
-        Currently <b>{WIOA_STATUS_LABEL[wioaCase.status]}</b>
-        {wioaCase.boardName && <> · {wioaCase.boardName}</>}
-      </p>
-      <div style={{ paddingTop: 14 }}>
-        <div className="sect-h">Documents</div>
-        <div className="doccard">
-          <div className="doccard-head">
-            <div className="doccard-title">Required documents</div>
-            <div className="doccard-desc">
-              {wioaCase.boardName
-                ? `${wioaCase.boardName}'s standard checklist`
-                : 'Standard checklist'}
-              {wioaCase.documents.length > 0 &&
-                ` — ${wioaCase.documents.length} requirement${wioaCase.documents.length === 1 ? '' : 's'}`}
-            </div>
-          </div>
-          {wioaCase.documents.length === 0 ? (
-            <p className="text-sm text-[var(--ink-muted)]" style={{ padding: '14px 18px' }}>
-              No documents required for this case.
-            </p>
-          ) : (
-            wioaCase.documents.map((doc) => (
-              <DocumentReviewRow key={doc.id} doc={doc} startTransition={startTransition} />
-            ))
-          )}
-        </div>
-        <AddAdHocDocumentRequirement wioaCase={wioaCase} startTransition={startTransition} />
       </div>
     </div>
   );
@@ -1191,9 +1076,13 @@ function toDateInput(value: Date | string | null | undefined): string {
 
 /** Enter-to-submit for a bare field (no `<form>` wrapping these cards, so Enter is otherwise a
  * no-op — found 2026-11-29 after the GatedField edit-pencil fix: a coordinator who fixes a field
- * inline expects Enter to save it, same as any normal form). Shared by every input in
- * `FundingPipelineCard` and the per-row editors on `FundingDetailsSection` rather than
- * re-implemented per field. */
+ * inline expects Enter to save it, same as any normal form). Shared by the per-row editors on
+ * `FundingDetailsSection`, which each save only their own field, rather than re-implemented per
+ * field. `FundingPipelineCard` deliberately does NOT wire this to its own `advance` — `advance`
+ * saves every field in the card at once and transitions the funding stage, so firing it from
+ * Enter on a single partially-typed field (e.g. "Requested amount") saved and advanced with no
+ * confirmation step (`docs/build/DEFECTS_AND_HARDENING.md` D-13). That card's explicit "Save &
+ * advance" button is the only way to trigger it. */
 function handleEnterToSubmit(
   // HTMLButtonElement included for Radix's SelectTrigger, which renders a <button> under the
   // hood now that this file's dropdowns are off the native <select>.
@@ -1294,22 +1183,24 @@ function EmptyFundingCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
   );
 }
 
-/** The live counterpart to EmptyFundingCard above — document review is a real, always-usable
- * action independent of the case's eligibility/funding status, so it renders as an ordinary
- * (non-dashed) .rpanel-style card, not inside the locked ghost card. Replaces the right rail's
- * "Documents" panel while there's no funding request yet (RightRail's `hideDocumentsPanel`) so
- * the same count/review action doesn't appear twice on one screen
- * (temp_ss/mockups/crd-course-funding-empty-state-options.html, Option A).
+/** Document review is a real, always-usable action independent of the case's eligibility/funding
+ * status, so it renders unconditionally below the funding card(s) as an ordinary (non-dashed)
+ * .rpanel-style card — not inside the locked ghost card, and not gated on a funding request
+ * existing (temp_ss/mockups/crd-course-funding-empty-state-options.html, Option A).
  *
  * Found 2026-11-30: this used to be a read-only list with no way into the full `DocumentsView`,
  * so `AddAdHocDocumentRequirement` (Q9e) was unreachable for any case still before its first
  * funding request — which is most of a case's life, since that's everything through Eligibility
  * Process. Found again 2026-12-01: routing to the separate `DocumentsView` just to reach that one
  * control duplicated this same list on a second screen for no reason — `AddAdHocDocumentRequirement`
- * now renders directly below the list here instead, so there's no second view for a case in this
- * state at all; this card no longer bails out at zero documents either, since staff need to be
- * able to add the first ad-hoc requirement too, not just review ones the board's standard
- * checklist already created. */
+ * now renders directly below the list here instead. Found again 2026-12-03 (D-14,
+ * docs/build/DEFECTS_AND_HARDENING.md): once a funding request existed, this card stopped
+ * rendering altogether in favor of a collapsed right-rail summary that opened `DocumentsView` on
+ * click — three different renderings of the same data, and the funding card(s) left sitting
+ * beside a lot of empty space in the meantime. This card is now the only Documents rendering, in
+ * every state; `DocumentsView` and the right rail's collapsed panel are gone. This card no longer
+ * bails out at zero documents either, since staff need to be able to add the first ad-hoc
+ * requirement too, not just review ones the board's standard checklist already created. */
 function DocumentsInlineCard({
   wioaCase,
   startTransition,
@@ -1584,7 +1475,6 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                 id={`pcTrainingProgram-${courseCase.id}`}
                 value={trainingProgram}
                 onChange={(e) => setTrainingProgram(e.target.value)}
-                onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
               />
             </Field>
           </GatedField>
@@ -1623,7 +1513,6 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                     step="0.01"
                     value={requestedAmount}
                     onChange={(e) => setRequestedAmount(e.target.value)}
-                    onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
                     style={{ paddingLeft: '28px' }}
                   />
                 </div>
@@ -1646,7 +1535,6 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                   type="datetime-local"
                   value={submittedAt}
                   onChange={(e) => setSubmittedAt(e.target.value)}
-                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
                 />
               </Field>
             </GatedField>
@@ -1674,7 +1562,6 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                   type="datetime-local"
                   value={caseManagerNotifiedAt}
                   onChange={(e) => setCaseManagerNotifiedAt(e.target.value)}
-                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
                 />
               </Field>
             </GatedField>
@@ -1690,10 +1577,7 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                 htmlFor={`pcFundingReviewStatus-${courseCase.id}`}
                 className="flex-1 min-w-[200px]"
               >
-                {/* Radix intercepts Enter to pick the highlighted item while the listbox is open,
-                    so the shared Enter-to-submit behavior only applies once the trigger itself is
-                    focused and the popover is closed; no clean way to also submit mid-selection.
-                    disabled is `pending` only, not `blockReason` — found 2026-12-01: gating this
+                {/* disabled is `pending` only, not `blockReason` — found 2026-12-01: gating this
                     trigger on the same blockReason that requires this field to be filled made it
                     permanently unclickable (the one way to clear the block was disabled by the
                     block itself). blockReason still correctly disables the Continue button below;
@@ -1703,7 +1587,6 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                     id={`pcFundingReviewStatus-${courseCase.id}`}
                     className="w-full"
                     disabled={pending}
-                    onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
                   >
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
@@ -1732,7 +1615,6 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                   type="datetime-local"
                   value={itaIssuedAt}
                   onChange={(e) => setItaIssuedAt(e.target.value)}
-                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
                 />
               </Field>
             </GatedField>
@@ -1758,7 +1640,6 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                     step="0.01"
                     value={approvedAmount}
                     onChange={(e) => setApprovedAmount(e.target.value)}
-                    onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
                     style={{ paddingLeft: '28px' }}
                   />
                 </div>
@@ -1799,7 +1680,6 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                   type="date"
                   value={approvalDate}
                   onChange={(e) => setApprovalDate(e.target.value)}
-                  onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
                 />
               </Field>
             </GatedField>
@@ -1821,14 +1701,12 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                 htmlFor={`pcAuthStatus-${courseCase.id}`}
                 className="flex-1 min-w-[200px]"
               >
-                {/* See fundingReviewStatus above re: Enter-to-submit being on the trigger only,
-                    and re: disabled being `pending` only, not `blockReason`. */}
+                {/* disabled is `pending` only, not `blockReason` — see fundingReviewStatus above. */}
                 <Select value={authorizationStatus} onValueChange={setAuthorizationStatus}>
                   <SelectTrigger
                     id={`pcAuthStatus-${courseCase.id}`}
                     className="w-full"
                     disabled={pending}
-                    onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
                   >
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
@@ -1863,7 +1741,6 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
               type="date"
               value={trainingStartDate}
               onChange={(e) => setTrainingStartDate(e.target.value)}
-              onKeyDown={(e) => handleEnterToSubmit(e, advance, !!blockReason || pending)}
             />
           </Field>
         </GatedField>
@@ -2254,7 +2131,9 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
                 label="Funding review status"
                 htmlFor={`sumFundingReviewStatus-${courseCase.id}`}
               >
-                {/* See fundingReviewStatus above re: Enter-to-submit being on the trigger only. */}
+                {/* Radix intercepts Enter to pick the highlighted item while the listbox is open,
+                    so the shared Enter-to-submit behavior only applies once the trigger itself is
+                    focused and the popover is closed; no clean way to also submit mid-selection. */}
                 <Select value={value} onValueChange={onChange}>
                   <SelectTrigger
                     id={`sumFundingReviewStatus-${courseCase.id}`}

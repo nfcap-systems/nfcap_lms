@@ -4381,3 +4381,153 @@ button.resrow {
   font-size: 11px;
   font-weight: 600;
 }
+
+/* Learner Calendar (LRN16, docs/plans/learner-calendar-kickoff.md) — upcoming-list row and
+ * source-color tagging, shared by the list view and the FullCalendar grid's event tint. */
+:root {
+  --cal-class-bg: #eff6ff;
+  --cal-class-ink: #2563eb;
+  --cal-class-border: #dbeafe;
+  --cal-appt-bg: #f5f3ff;
+  --cal-appt-ink: #7c3aed;
+  --cal-appt-border: #ede9fe;
+  --cal-deadline-bg: var(--status-pending-bg);
+  --cal-deadline-ink: var(--status-pending);
+  --cal-deadline-border: var(--status-pending-border);
+  --cal-personal-bg: #f0fdfa;
+  --cal-personal-ink: #0f766e;
+  --cal-personal-border: #ccfbf1;
+}
+.cardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.cardhead-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15.5px;
+  font-weight: 600;
+  font-family: var(--font-display);
+  color: var(--ink);
+}
+.caldate {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border: 1px solid var(--nfcap-border);
+  border-radius: var(--nfcap-radius-sm);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.caldate .mon {
+  height: 33%;
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--nfcap-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.caldate .day {
+  height: 67%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.calrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px;
+}
+.calrow + .calrow {
+  border-top: 1px solid var(--nfcap-border);
+}
+.calbar {
+  width: 3px;
+  align-self: stretch;
+  border-radius: 3px;
+  flex: none;
+}
+.calrow-mid {
+  flex: 1;
+  min-width: 0;
+}
+.calrow-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.calrow-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.srctag {
+  font-size: 10.5px;
+  font-weight: 700;
+  border-radius: var(--nfcap-radius-sm);
+  padding: 3px 8px;
+  flex: none;
+}
+.cal-legend {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+.cal-legend .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 6px;
+}
+/* Schedule-X grid event tint by source, via each event's `_options.additionalClasses`. */
+.sx-calendar-panel {
+  height: 720px;
+}
+.sx-calendar-panel .sx-react-calendar-wrapper {
+  width: 100%;
+  height: 100%;
+}
+/* Schedule-X events read color via its own --sx-color-* custom properties in an inline style
+   (not literal values), so a plain background/color override loses to that inline style — setting
+   the same custom properties here wins instead, since the cascade resolves var() per-element. */
+.sx-calendar-panel .cal-evt-session {
+  --sx-color-primary: var(--cal-class-ink);
+  --sx-color-primary-container: var(--cal-class-bg);
+  --sx-color-on-primary-container: var(--cal-class-ink);
+}
+.sx-calendar-panel .cal-evt-appointment {
+  --sx-color-primary: var(--cal-appt-ink);
+  --sx-color-primary-container: var(--cal-appt-bg);
+  --sx-color-on-primary-container: var(--cal-appt-ink);
+}
+.sx-calendar-panel .cal-evt-deadline {
+  --sx-color-primary: var(--cal-deadline-ink);
+  --sx-color-primary-container: var(--cal-deadline-bg);
+  --sx-color-on-primary-container: var(--cal-deadline-ink);
+}
+.sx-calendar-panel .cal-evt-personal {
+  --sx-color-primary: var(--cal-personal-ink);
+  --sx-color-primary-container: var(--cal-personal-bg);
+  --sx-color-on-primary-container: var(--cal-personal-ink);
+}

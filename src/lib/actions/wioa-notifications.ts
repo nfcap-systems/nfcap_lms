@@ -142,3 +142,87 @@ export async function runWioaFollowUpNotificationSweep(): Promise<WioaFollowUpSw
     recipientsNotified: recipientsNotified.size,
   };
 }
+
+export type SessionReminderSweepResult = {
+  sessionsEvaluated: number;
+  appointmentsEvaluated: number;
+  notificationsEmitted: number;
+};
+
+/** Learner Calendar reminder (docs/plans/learner-calendar-kickoff.md "Reminder cron") — a
+ * `CourseSession` or `Appointment` starting within the next 24h emits `SESSION_UPCOMING`.
+ * `PersonalCalendarEvent` is deliberately excluded (the learner set the reminder themselves by
+ * creating the event). Same dedupe/trigger shape as `runWioaFollowUpNotificationSweep` above, run
+ * from the same cron route. */
+export async function runSessionReminderSweep(): Promise<SessionReminderSweepResult> {
+  const now = new Date();
+  const in24h = new Date(now.getTime() + 1000 * 60 * 60 * 24);
+  let notificationsEmitted = 0;
+
+  async function notifyIfNew(params: {
+    userId: string;
+    title: string;
+    body: string;
+    link: string;
+  }) {
+    const recentDuplicate = await prisma.notification.findFirst({
+      where: {
+        userId: params.userId,
+        type: 'SESSION_UPCOMING',
+        link: params.link,
+        title: params.title,
+        createdAt: { gte: new Date(now.getTime() - DEDUPE_WINDOW_MS) },
+      },
+      select: { id: true },
+    });
+    if (recentDuplicate) return;
+    await emitNotification({ ...params, type: 'SESSION_UPCOMING' });
+    notificationsEmitted += 1;
+  }
+
+  const sessions = await prisma.courseSession.findMany({
+    where: { canceledAt: null, startsAt: { gte: now, lte: in24h } },
+    select: { id: true, title: true, courseId: true, cohortId: true },
+  });
+  for (const session of sessions) {
+    const enrollments = await prisma.enrollment.findMany({
+      where: { courseId: session.courseId },
+      select: { learnerId: true },
+    });
+    let learnerIds = enrollments.map((e) => e.learnerId);
+    if (session.cohortId) {
+      const members = await prisma.cohortMembership.findMany({
+        where: { cohortId: session.cohortId, learnerId: { in: learnerIds } },
+        select: { learnerId: true },
+      });
+      learnerIds = members.map((m) => m.learnerId);
+    }
+    for (const learnerId of learnerIds) {
+      await notifyIfNew({
+        userId: learnerId,
+        title: 'Upcoming class starting soon',
+        body: `"${session.title}" starts within 24 hours.`,
+        link: '/learner/calendar',
+      });
+    }
+  }
+
+  const appointments = await prisma.appointment.findMany({
+    where: { completedAt: null, scheduledAt: { gte: now, lte: in24h } },
+    select: { id: true, type: true, masterCase: { select: { learnerId: true } } },
+  });
+  for (const appt of appointments) {
+    await notifyIfNew({
+      userId: appt.masterCase.learnerId,
+      title: 'Upcoming appointment starting soon',
+      body: `Your ${appt.type.toLowerCase()} appointment starts within 24 hours.`,
+      link: '/learner/funding',
+    });
+  }
+
+  return {
+    sessionsEvaluated: sessions.length,
+    appointmentsEvaluated: appointments.length,
+    notificationsEmitted,
+  };
+}

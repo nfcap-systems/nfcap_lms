@@ -82,6 +82,7 @@ model Course {
   wioaCommunications WioaCommunication[]
   wioaCourseCases    WioaCourseCase[]
   courseUnlocks      CourseUnlock[]
+  sessions           CourseSession[]
 }
 
 /// A specific thing a trainee must demonstrate for a course's evidence submission to be
@@ -963,6 +964,7 @@ model Cohort {
 
   memberships CohortMembership[]
   deadlines   CohortDeadline[]
+  sessions    CourseSession[]
 
   @@index([pathwayId])
 }
@@ -997,6 +999,63 @@ model CohortDeadline {
   kind     CohortDeadlineKind @default(GENERAL)
 
   @@index([cohortId, dueDate])
+}
+
+/// Learner Calendar (docs/plans/learner-calendar-kickoff.md). `location` is dormant until
+/// in-person classes are turned on (v1 is virtual-only) — the column exists now so that switch
+/// needs no migration, per the plan's schema notes.
+enum SessionType {
+  VIRTUAL_CLASS
+  IN_PERSON_CLASS
+}
+
+/// A staff-scheduled live/virtual class with a specific start/end time, distinct from `Appointment`
+/// (WIOA-specific, point-in-time) and `CohortDeadline` (date-only). Admin-only to create
+/// (docs/plans/learner-calendar-kickoff.md, "Decisions locked"). A repeating weekly series is N
+/// rows sharing `recurrenceGroupId`, materialized at creation — not an RRULE string.
+model CourseSession {
+  id                String       @id @default(cuid())
+  courseId          String
+  course            Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  cohortId          String?
+  cohort            Cohort?      @relation(fields: [cohortId], references: [id], onDelete: SetNull)
+  type              SessionType  @default(VIRTUAL_CLASS)
+  title             String
+  startsAt          DateTime
+  endsAt            DateTime
+  /// IANA name, e.g. "America/Denver" — stored explicitly, never derived from the viewer's browser.
+  timezone          String
+  /// Required by the create action for VIRTUAL_CLASS; unused for IN_PERSON_CLASS.
+  meetingLink       String?
+  /// Unused in v1 — dormant until in-person classes are turned on.
+  location          String?
+  /// Shared across materialized occurrences of one repeating series; null for one-off sessions.
+  recurrenceGroupId String?
+  /// Supabase auth.users.id of the staff member who scheduled it — same app-enforced-FK pattern as
+  /// Enrollment.learnerId.
+  createdBy         String
+  canceledAt        DateTime?
+  createdAt         DateTime     @default(now())
+
+  @@index([courseId, startsAt])
+  @@index([cohortId, startsAt])
+  @@index([recurrenceGroupId])
+}
+
+/// Fully learner-owned personal calendar entry. Deliberately its own model, not a reuse of
+/// CourseSession with nullable staff-only fields — see CLAUDE.local.md #6 on shared-model overload.
+model PersonalCalendarEvent {
+  id        String   @id @default(cuid())
+  /// Supabase auth.users.id — same app-enforced-FK convention as Enrollment.learnerId.
+  learnerId String
+  title     String
+  startsAt  DateTime
+  endsAt    DateTime?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([learnerId, startsAt])
 }
 
 enum AnnouncementAudience {
@@ -1037,6 +1096,9 @@ enum NotificationType {
   /// src/lib/actions/wioa.ts) — a concrete time change, not a status transition or a staleness flag,
   /// so neither CASE_STATUS_CHANGED nor WIOA_FOLLOW_UP_NEEDED fits.
   APPOINTMENT_RESCHEDULED
+  /// Learner Calendar reminder: a CourseSession or Appointment starts within 24h. Excludes
+  /// PersonalCalendarEvent by design (docs/plans/learner-calendar-kickoff.md).
+  SESSION_UPCOMING
 }
 
 /// Notification Coverage Completion (Phase 6). One row per recipient per event — not broadcast,
