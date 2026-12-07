@@ -1,45 +1,21 @@
 import { requirePartnerStaff } from '@/lib/actions/guard';
-import { getWioaCases, getWioaReportingSummary } from '@/lib/data/wioa';
-import { getCoursePathwayList } from '@/lib/data/courses';
-import { getProgressByLearner } from '@/lib/data/progress';
-import { getCohortMembershipsForLearners } from '@/lib/data/cohorts';
+import { fetchWioaRosterForPartner } from '@/lib/actions/wioa';
 import { getActiveAnnouncementsForViewer } from '@/lib/data/announcements';
-import { PartnerRosterView, type PartnerRosterRow } from '@/components/wioa/PartnerRosterView';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
+import { PartnerRosterRealtimeView } from '@/components/wioa/PartnerRosterRealtimeView';
 
 export default async function PartnerPage() {
   const user = await requirePartnerStaff();
 
-  // getCoursePathwayList doesn't depend on `cases` at all, but was previously stuck waiting for
-  // it to resolve before even starting — the two run concurrently instead now.
-  const [cases, pathwayCourses, announcements, summary] = await Promise.all([
-    getWioaCases({ userId: user.id, role: 'PARTNER_STAFF' }, { assignedPartnerStaffId: user.id }),
-    getCoursePathwayList(),
+  // D-7: spec §16's follow-up queue / cohort-pipeline / document-readiness, scoped to this
+  // Partner Staff member's own cases. includeFunding stays false — R4 ("no funding amounts for
+  // Partner Staff"), docs/MOCKUP-INDEX.md:805. `fetchWioaRosterForPartner` (src/lib/actions/wioa.ts)
+  // owns the row-building logic now, reused as-is by the real-time refetch below — see
+  // docs/plans/realtime-sync-architecture-kickoff.md's batch extension to list/roster pages.
+  const [roster, announcements] = await Promise.all([
+    fetchWioaRosterForPartner(),
     getActiveAnnouncementsForViewer(user.id, 'partner'),
-    // D-7: spec §16's follow-up queue / cohort-pipeline / document-readiness, scoped to this
-    // Partner Staff member's own cases. includeFunding stays false — R4 ("no funding amounts for
-    // Partner Staff"), docs/MOCKUP-INDEX.md:805.
-    getWioaReportingSummary(
-      { userId: user.id, role: 'PARTNER_STAFF' },
-      { assignedPartnerStaffId: user.id, includeFunding: false },
-    ),
   ]);
-
-  const [progressByLearner, cohortMembershipByLearner] = await Promise.all([
-    getProgressByLearner(cases.map((c) => c.learnerId)),
-    getCohortMembershipsForLearners(cases.map((c) => c.learnerId)),
-  ]);
-
-  const rows: PartnerRosterRow[] = cases.map((c) => {
-    const progress = progressByLearner[c.learnerId] ?? {};
-    const enrolledCount = pathwayCourses.filter((course) => progress[course.id]?.enrolled).length;
-    return {
-      ...c,
-      enrolledCount,
-      totalCourseCount: pathwayCourses.length,
-      cohortName: cohortMembershipByLearner.get(c.learnerId)?.cohortName ?? null,
-    };
-  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -52,12 +28,7 @@ export default async function PartnerPage() {
 
       <AnnouncementBanner announcements={announcements} />
 
-      <PartnerRosterView
-        rows={rows}
-        followUpQueue={summary.followUpQueue}
-        phaseCounts={summary.phaseCounts}
-        documentReadiness={summary.documentReadiness}
-      />
+      <PartnerRosterRealtimeView userId={user.id} initialRoster={roster} />
     </div>
   );
 }

@@ -19,6 +19,8 @@ export function notificationTypeIcon(type: NotificationType): IconName {
       return 'users';
     case 'WIOA_FOLLOW_UP_NEEDED':
       return 'clipboard';
+    case 'APPOINTMENT_RESCHEDULED':
+      return 'clock';
     case 'SESSION_UPCOMING':
       return 'calendar';
     default:

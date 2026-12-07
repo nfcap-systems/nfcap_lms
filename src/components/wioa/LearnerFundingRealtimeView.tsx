@@ -21,10 +21,10 @@ interface LearnerFundingRealtimeViewProps {
   userId: string;
   initialCases: WioaCaseRecord[];
   initialFundingRequests: WioaCourseFundingRecord[];
+  initialCommunications: WioaCommunicationRecord[];
   profile: LearnerProfile | null;
   match: MatchedOffice | null;
   restrictedCourses: { id: string; title: string }[];
-  communications: WioaCommunicationRecord[];
   learnerName: string;
   learnerEmail: string;
   emailTemplate: WioaEmailTemplateRecord;
@@ -39,10 +39,9 @@ interface LearnerFundingRealtimeViewProps {
  * TanStack Query cache (seeded from the server-rendered initial values, same Decision 3 pattern
  * as the Coordinator/Partner wrappers) that a matching Broadcast event invalidates.
  *
- * `WioaCommunication` (the Outreach log) is deliberately NOT part of this slice — the Event
- * Ownership Matrix only lists `WioaCase`/`WioaCourseCase`/`WioaDocument` for this view; `profile`,
- * `match`, `restrictedCourses`, and `emailTemplate` are likewise static for this render, not
- * live-updated resources.
+ * `WioaCommunication` (the Outreach log) joined this query in Batch 2 (2026-12-04) — see
+ * `useWioaFundingRealtime`'s own comment. `profile`, `match`, `restrictedCourses`, and
+ * `emailTemplate` stay static for this render, not live-updated resources.
  */
 export function LearnerFundingRealtimeView(props: LearnerFundingRealtimeViewProps) {
   return (
@@ -56,10 +55,10 @@ function LearnerFundingRealtimeViewInner({
   userId,
   initialCases,
   initialFundingRequests,
+  initialCommunications,
   profile,
   match,
   restrictedCourses,
-  communications,
   learnerName,
   learnerEmail,
   emailTemplate,
@@ -70,21 +69,26 @@ function LearnerFundingRealtimeViewInner({
   const { data, isError, error } = useQuery({
     queryKey: ['wioaFundingData', userId],
     queryFn: fetchWioaFundingDataForLearner,
-    initialData: { cases: initialCases, fundingRequests: initialFundingRequests },
+    initialData: {
+      cases: initialCases,
+      fundingRequests: initialFundingRequests,
+      communications: initialCommunications,
+    },
   });
 
   // Same gap as the Coordinator/Partner wrappers' own re-sync effect: FundingView's existing
   // action handlers (document upload/delete, course-funding request) call `router.refresh()`,
   // which re-renders this component's server-rendered ancestor with fresh `initialCases`/
-  // `initialFundingRequests` props, but `useQuery`'s `initialData` is only consulted when the
-  // cache is empty — so a plain `router.refresh()` alone would never reach this already-mounted
-  // query's cache without this.
+  // `initialFundingRequests`/`initialCommunications` props, but `useQuery`'s `initialData` is
+  // only consulted when the cache is empty — so a plain `router.refresh()` alone would never
+  // reach this already-mounted query's cache without this.
   useEffect(() => {
     queryClient.setQueryData(['wioaFundingData', userId], {
       cases: initialCases,
       fundingRequests: initialFundingRequests,
+      communications: initialCommunications,
     });
-  }, [queryClient, userId, initialCases, initialFundingRequests]);
+  }, [queryClient, userId, initialCases, initialFundingRequests, initialCommunications]);
 
   const masterCaseId = data.cases[0]?.id ?? null;
   const connectionStatus = useWioaFundingRealtime(userId, masterCaseId);
@@ -101,7 +105,7 @@ function LearnerFundingRealtimeViewInner({
         profile={profile}
         match={match}
         restrictedCourses={restrictedCourses}
-        communications={communications}
+        communications={data.communications}
         cases={data.cases}
         fundingRequests={data.fundingRequests}
         learnerName={learnerName}

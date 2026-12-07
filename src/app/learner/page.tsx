@@ -5,7 +5,7 @@ import { getActiveAnnouncementsForViewer } from '@/lib/data/announcements';
 import { getCohortDeadlinesForLearner } from '@/lib/data/cohorts';
 import { getAuthUser, getRole } from '@/lib/supabase/server';
 import { fetchWioaHomeData, type WioaHomeData } from './wioa-home-data';
-import { HomeView } from './HomeView';
+import { LearnerHomeRealtimeView } from './LearnerHomeRealtimeView';
 
 export default async function LearnerHomePage() {
   const user = await getAuthUser();
@@ -44,7 +44,8 @@ export default async function LearnerHomePage() {
     : Promise.resolve(null);
 
   return (
-    <HomeView
+    <LearnerHomeRealtimeView
+      userId={user?.id ?? null}
       allCourses={allCourses}
       pathway={pathway}
       progressMap={progressMap}

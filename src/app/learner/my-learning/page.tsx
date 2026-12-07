@@ -1,8 +1,12 @@
 import { getAllCourses, getPublishedCourses } from '@/lib/data/courses';
-import { getLearnerProgressMap, getCourseUnlocksForLearner, type CourseProgress } from '@/lib/data/progress';
+import {
+  getLearnerProgressMap,
+  getCourseUnlocksForLearner,
+  type CourseProgress,
+} from '@/lib/data/progress';
 import { getCredentialsForLearner } from '@/lib/data/credentials';
 import { getAuthUser } from '@/lib/supabase/server';
-import { MyLearningView } from './MyLearningView';
+import { MyLearningRealtimeView } from './MyLearningRealtimeView';
 
 export default async function MyLearningPage() {
   const user = await getAuthUser();
@@ -15,7 +19,8 @@ export default async function MyLearningPage() {
   const credentials = user ? await getCredentialsForLearner(user.id, allCourses) : [];
 
   return (
-    <MyLearningView
+    <MyLearningRealtimeView
+      userId={user?.id ?? null}
       pathway={pathway}
       progressMap={progressMap}
       unlockedCourseSlugs={unlockedCourseSlugs}

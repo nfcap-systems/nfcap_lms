@@ -6,7 +6,7 @@ import {
   type CourseUnlockRecord,
 } from '@/lib/data/progress';
 import { getAuthUser } from '@/lib/supabase/server';
-import { ExploreView } from './ExploreView';
+import { ExploreRealtimeView } from './ExploreRealtimeView';
 
 export default async function ExplorePage() {
   const user = await getAuthUser();
@@ -19,5 +19,12 @@ export default async function ExplorePage() {
   ]);
   const sorted = [...courses].sort((a, b) => a.pathwayOrder - b.pathwayOrder);
 
-  return <ExploreView courses={sorted} progressMap={progressMap} unlocks={unlocks} />;
+  return (
+    <ExploreRealtimeView
+      userId={user?.id ?? null}
+      courses={sorted}
+      progressMap={progressMap}
+      unlocks={unlocks}
+    />
+  );
 }

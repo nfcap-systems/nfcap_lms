@@ -1,8 +1,12 @@
 import { getAllCourses, getPublishedCourses } from '@/lib/data/courses';
 import { getCredentialsForLearner, type Credential } from '@/lib/data/credentials';
-import { getLearnerProgressMap, getCourseUnlocksForLearner, type CourseProgress } from '@/lib/data/progress';
+import {
+  getLearnerProgressMap,
+  getCourseUnlocksForLearner,
+  type CourseProgress,
+} from '@/lib/data/progress';
 import { getAuthUser } from '@/lib/supabase/server';
-import { CertificatesView } from './CertificatesView';
+import { CertificatesRealtimeView } from './CertificatesRealtimeView';
 
 export default async function CertificatesPage() {
   const user = await getAuthUser();
@@ -11,13 +15,16 @@ export default async function CertificatesPage() {
   const [credentials, progressMap, unlockedCourseSlugs] = await Promise.all([
     user ? getCredentialsForLearner(user.id, allCourses) : Promise.resolve<Credential[]>([]),
     user ? getLearnerProgressMap(user.id) : Promise.resolve<Record<string, CourseProgress>>({}),
-    user ? getCourseUnlocksForLearner(user.id).then((u) => Object.keys(u)) : Promise.resolve<string[]>([]),
+    user
+      ? getCourseUnlocksForLearner(user.id).then((u) => Object.keys(u))
+      : Promise.resolve<string[]>([]),
   ]);
   const learnerName =
     typeof user?.user_metadata?.name === 'string' ? user.user_metadata.name : 'You';
 
   return (
-    <CertificatesView
+    <CertificatesRealtimeView
+      userId={user?.id ?? null}
       pathway={pathway}
       credentials={credentials}
       progressMap={progressMap}

@@ -63,7 +63,7 @@ export default async function FundingPage() {
         profile={profile}
         match={match}
         restrictedCourses={restrictedCourses}
-        communications={communications}
+        initialCommunications={communications}
         learnerName={name}
         learnerEmail={learnerEmail}
         emailTemplate={emailTemplate}

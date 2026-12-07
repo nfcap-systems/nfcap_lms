@@ -5,7 +5,7 @@ import { getLearnerRoster } from '@/lib/data/learners';
 import { getProgressByLearner } from '@/lib/data/progress';
 import { getCohortMembershipsForLearners } from '@/lib/data/cohorts';
 import { getFundingStatusForLearners, getFundedCaseCount } from '@/lib/data/wioa';
-import { LearnersRosterView } from './LearnersRosterView';
+import { LearnersRosterRealtimeView } from './LearnersRosterRealtimeView';
 
 export default async function AdminLearnersPage() {
   // See src/app/admin/page.tsx — the learner roster has no revalidatePath hook on signup, so
@@ -24,16 +24,15 @@ export default async function AdminLearnersPage() {
     getFundedCaseCount(viewer),
   ]);
   const learnerIds = learners.map((l) => l.id);
-  const [progressByLearner, cohortMembershipByLearner, fundingStatusByLearner] = await Promise.all(
-    [
-      getProgressByLearner(learnerIds),
-      getCohortMembershipsForLearners(learnerIds),
-      getFundingStatusForLearners(viewer, learnerIds),
-    ],
-  );
+  const [progressByLearner, cohortMembershipByLearner, fundingStatusByLearner] = await Promise.all([
+    getProgressByLearner(learnerIds),
+    getCohortMembershipsForLearners(learnerIds),
+    getFundingStatusForLearners(viewer, learnerIds),
+  ]);
 
   return (
-    <LearnersRosterView
+    <LearnersRosterRealtimeView
+      userId={admin.id}
       learners={learners}
       courses={courses}
       progressByLearner={progressByLearner}

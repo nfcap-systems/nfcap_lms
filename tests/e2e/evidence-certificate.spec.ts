@@ -4,7 +4,12 @@ import { createCourseWithOneLesson, enrollAndCompleteLesson } from '../setup/fix
 import { E2eTestUser } from './setup/supabase-test-user';
 import { loginAs } from './setup/login';
 
-test.describe('evidence → certificate', () => {
+// QUARANTINED 2026-12-07 — D-11 (docs/build/DEFECTS_AND_HARDENING.md): this test's admin step
+// hits a dynamic [param] route under /admin, which has a confirmed, pre-existing cacheComponents
+// (PPR) "resumable slots" tree mismatch. Failed CI run 47681397482 (2026-12-06) with the exact
+// signature also seen on wioa-status.spec.ts (already quarantined for this reason). Re-enable
+// once the Next.js 16.4.6 upgrade or the staff-shell Suspense unification lands.
+test.describe.skip('evidence → certificate', () => {
   test('submitting and approving evidence issues a certificate', async (
     { page, browser },
     testInfo,

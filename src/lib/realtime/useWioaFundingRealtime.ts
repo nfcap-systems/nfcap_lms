@@ -11,14 +11,19 @@ import type { RealtimeResourceEvent } from './types';
  * - `WioaCase` — the master eligibility case; matched by `event.id === masterCaseId`, same as
  *   the Coordinator/Partner pilot, since this broadcast's recipient list spans every
  *   ADMIN/Coordinator for every case (role-wide), not just this one.
- * - `WioaCourseCase` / `WioaDocument` — matched by `resourceType` alone, no id check. Unlike
- *   `WioaCase`, a learner is never a recipient of another learner's course-case or document
- *   event (`20261202090000_add_wioa_funding_realtime_broadcast`'s recipient computation only
- *   includes a specific case's own learner/assigned Partner Staff, plus every ADMIN/Coordinator
- *   role-wide) — so any such event arriving on *this* learner's own private topic necessarily
- *   belongs to their own single master case by construction. The event payload also has no
- *   `masterCaseId` field to check against even if we wanted to (ids + a timestamp only, per the
- *   module's "no PII, no row data" payload convention).
+ * - `WioaCourseCase` / `WioaDocument` / `WioaCommunication` — matched by `resourceType` alone, no
+ *   id check. Unlike `WioaCase`, a learner is never a recipient of another learner's course-case,
+ *   document, or communication event (each table's recipient computation only includes a
+ *   specific case's own learner/assigned Partner Staff, plus every ADMIN/Coordinator role-wide)
+ *   — so any such event arriving on *this* learner's own private topic necessarily belongs to
+ *   their own single master case by construction. The event payload also has no `masterCaseId`
+ *   field to check against even if we wanted to (ids + a timestamp only, per the module's "no
+ *   PII, no row data" payload convention).
+ *
+ * `WioaCommunication` added in Batch 2 (2026-12-04,
+ * `20261204120000_add_appointment_communication_realtime_broadcast`) — previously the Outreach
+ * log was a static prop on this view, explicitly flagged as out of scope; folding it into the
+ * same query closes that gap.
  */
 export function useWioaFundingRealtime(
   userId: string | null,
@@ -30,7 +35,8 @@ export function useWioaFundingRealtime(
     const matches =
       (event.resourceType === 'WioaCase' && event.id === masterCaseId) ||
       event.resourceType === 'WioaCourseCase' ||
-      event.resourceType === 'WioaDocument';
+      event.resourceType === 'WioaDocument' ||
+      event.resourceType === 'WioaCommunication';
     if (matches) {
       queryClient.invalidateQueries({ queryKey: ['wioaFundingData', userId] });
     }
