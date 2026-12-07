@@ -7,12 +7,21 @@ import { showActionError } from '@/lib/toast';
 import { Badge, Button, CompletionRing, Field, ProfileHeader, Textarea } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { WioaCaseDetail, WioaDocumentRecord } from '@/lib/data/wioa';
+import { PARTNER_ELIGIBILITY_STATUS_LABEL } from '@/lib/wioa/status';
 import {
   addWioaCaseNote,
   sendWioaCaseReminder,
   getWioaDocumentUrl,
   setWioaDocumentStatus,
 } from '@/lib/actions/wioa';
+
+/** Item 1 (docs/plans/partner-visibility-gaps-kickoff.md) — same tone rule as
+ * `PartnerRosterView.tsx`'s `statusTone`. */
+function statusTone(status: WioaCaseDetail['status']): 'success' | 'neutral' | 'pending' {
+  if (status === 'WIOA_ELIGIBLE') return 'success';
+  if (status === 'CLOSED_INELIGIBLE') return 'neutral';
+  return 'pending';
+}
 
 export type TraineeCourseProgress = {
   courseId: string;
@@ -212,6 +221,9 @@ export function PartnerTraineeDetailView({
   const enrolledPercent =
     courseProgress.length > 0 ? Math.round((enrolledCount / courseProgress.length) * 100) : 0;
   const notes = wioaCase.communications.filter((c) => c.channel === 'NOTE');
+  // Item 2: the next not-yet-completed appointment, if any — `appointments` is ordered oldest to
+  // newest, so the first incomplete one is the next one.
+  const nextAppointment = wioaCase.appointments.find((a) => !a.completedAt);
 
   async function saveNote() {
     if (!note.trim()) return;
@@ -260,6 +272,9 @@ export function PartnerTraineeDetailView({
                 {wioaCase.learnerEmail} · {wioaCase.courseTitle}
               </p>
               <div className="pbadges">
+                <Badge tone={statusTone(wioaCase.status)} style={{ fontSize: 11.5 }}>
+                  {PARTNER_ELIGIBILITY_STATUS_LABEL[wioaCase.status]}
+                </Badge>
                 {missingDocs.length > 0 && (
                   <Badge tone="danger" style={{ fontSize: 11.5 }}>
                     {missingDocs.length} document{missingDocs.length === 1 ? '' : 's'} missing
@@ -270,6 +285,11 @@ export function PartnerTraineeDetailView({
                 </span>
                 <span className="pbadge">Case opened {formatDate(wioaCase.createdAt)}</span>
               </div>
+              {wioaCase.closedAt && wioaCase.closureReason && (
+                <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 6 }}>
+                  Closed {formatDate(wioaCase.closedAt)} — {wioaCase.closureReason}
+                </p>
+              )}
             </div>
           </>
         }
@@ -299,6 +319,38 @@ export function PartnerTraineeDetailView({
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 24, paddingTop: 4 }}>
         <div className="flex flex-col gap-5">
+          {(wioaCase.boardName || nextAppointment || wioaCase.etplInterestDeclaredAt) && (
+            <div
+              className="panel"
+              style={{
+                padding: '12px 18px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+                fontSize: 12.5,
+                color: 'var(--ink-muted)',
+              }}
+            >
+              {/* Item 3 — contactName deliberately omitted: no Email/Call action exists on this
+                  screen to pair it with (see the plan). */}
+              {wioaCase.boardName && (
+                <span>
+                  Matched to: {wioaCase.boardName}
+                  {wioaCase.ajccName ? ` · ${wioaCase.ajccName}` : ''}
+                </span>
+              )}
+              {nextAppointment && (
+                <span>Next appointment: {formatDate(nextAppointment.scheduledAt)}</span>
+              )}
+              {wioaCase.etplInterestDeclaredAt && (
+                <span>
+                  Declared interest in apprenticeship funding on{' '}
+                  {formatDate(wioaCase.etplInterestDeclaredAt)}
+                </span>
+              )}
+            </div>
+          )}
+
           <div>
             <div className="ov-h">Course progress</div>
             <div className="panel" style={{ padding: '4px 18px' }}>
