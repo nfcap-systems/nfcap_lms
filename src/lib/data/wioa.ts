@@ -932,28 +932,29 @@ export async function getWioaReportingSummary(
       }
     }
 
-    if (opts?.includeFunding) {
-      const boardName = c.workforceBoard?.name ?? 'Unmatched';
-      if (!byBoard.has(boardName)) {
-        byBoard.set(boardName, {
-          totalCases: 0,
-          determinedCases: 0,
-          eligibleCases: 0,
-          daysToEligible: [],
-        });
-      }
-      const b = byBoard.get(boardName)!;
-      b.totalCases += 1;
-      const determined = c.status === 'WIOA_ELIGIBLE' || c.status === 'CLOSED_INELIGIBLE';
-      if (determined) b.determinedCases += 1;
-      if (c.status === 'WIOA_ELIGIBLE') {
-        b.eligibleCases += 1;
-        const eligibleEntry = c.statusHistory.find((h) => h.status === 'WIOA_ELIGIBLE');
-        if (eligibleEntry) {
-          b.daysToEligible.push(
-            (eligibleEntry.changedAt.getTime() - c.createdAt.getTime()) / DAY_MS,
-          );
-        }
+    // Item 6 (docs/plans/partner-visibility-gaps-kickoff.md) — approvalRate/avgDaysToEligibility
+    // only ever touch WioaCase/statusHistory, never funding tables, so this must compute
+    // unconditionally rather than behind `includeFunding`. That flag still gates the genuinely
+    // monetary fields below (merged in from `byBoardFunding`, which stays empty when funding data
+    // wasn't fetched).
+    const boardName = c.workforceBoard?.name ?? 'Unmatched';
+    if (!byBoard.has(boardName)) {
+      byBoard.set(boardName, {
+        totalCases: 0,
+        determinedCases: 0,
+        eligibleCases: 0,
+        daysToEligible: [],
+      });
+    }
+    const b = byBoard.get(boardName)!;
+    b.totalCases += 1;
+    const determined = c.status === 'WIOA_ELIGIBLE' || c.status === 'CLOSED_INELIGIBLE';
+    if (determined) b.determinedCases += 1;
+    if (c.status === 'WIOA_ELIGIBLE') {
+      b.eligibleCases += 1;
+      const eligibleEntry = c.statusHistory.find((h) => h.status === 'WIOA_ELIGIBLE');
+      if (eligibleEntry) {
+        b.daysToEligible.push((eligibleEntry.changedAt.getTime() - c.createdAt.getTime()) / DAY_MS);
       }
     }
   }
@@ -999,38 +1000,43 @@ export async function getWioaReportingSummary(
     if (WIOA_TUITION_APPROVED_OR_LATER.includes(cc.status)) b.tuitionApprovedCases += 1;
   }
 
-  const boardPerformance = opts?.includeFunding
-    ? Array.from(byBoard.entries()).map(([boardName, b]) => {
-        const f = byBoardFunding.get(boardName) ?? {
-          tuitionApprovedCases: 0,
-          totalApprovedAmount: 0,
-          totalRequestedAmount: 0,
-          fundedCases: 0,
-          daysToApproval: [],
-          fundingRequestsSubmitted: 0,
-        };
-        return {
-          boardName,
-          totalCases: b.totalCases,
-          determinedCases: b.determinedCases,
-          eligibleCases: b.eligibleCases,
-          approvalRate: b.determinedCases > 0 ? b.eligibleCases / b.determinedCases : null,
-          avgDaysToEligibility:
-            b.daysToEligible.length > 0
-              ? b.daysToEligible.reduce((a, x) => a + x, 0) / b.daysToEligible.length
-              : null,
-          fundingConversionRate:
-            b.eligibleCases > 0 ? f.tuitionApprovedCases / b.eligibleCases : null,
-          totalApprovedAmount: f.totalApprovedAmount,
-          totalRequestedAmount: f.totalRequestedAmount,
-          fundedCases: f.fundedCases,
-          avgDaysToApproval:
-            f.daysToApproval.length > 0
-              ? f.daysToApproval.reduce((a, x) => a + x, 0) / f.daysToApproval.length
-              : null,
-        };
-      })
-    : null;
+  // Always computed now (item 6) — eligibility fields (approvalRate/avgDaysToEligibility/etc.)
+  // are visible to Partner Staff too (spec §16); `byBoardFunding` stays empty when
+  // `includeFunding` wasn't requested, so the monetary fields below naturally come back zero/null
+  // for that caller without a separate gate.
+  const boardPerformance =
+    byBoard.size > 0
+      ? Array.from(byBoard.entries()).map(([boardName, b]) => {
+          const f = byBoardFunding.get(boardName) ?? {
+            tuitionApprovedCases: 0,
+            totalApprovedAmount: 0,
+            totalRequestedAmount: 0,
+            fundedCases: 0,
+            daysToApproval: [],
+            fundingRequestsSubmitted: 0,
+          };
+          return {
+            boardName,
+            totalCases: b.totalCases,
+            determinedCases: b.determinedCases,
+            eligibleCases: b.eligibleCases,
+            approvalRate: b.determinedCases > 0 ? b.eligibleCases / b.determinedCases : null,
+            avgDaysToEligibility:
+              b.daysToEligible.length > 0
+                ? b.daysToEligible.reduce((a, x) => a + x, 0) / b.daysToEligible.length
+                : null,
+            fundingConversionRate:
+              b.eligibleCases > 0 ? f.tuitionApprovedCases / b.eligibleCases : null,
+            totalApprovedAmount: f.totalApprovedAmount,
+            totalRequestedAmount: f.totalRequestedAmount,
+            fundedCases: f.fundedCases,
+            avgDaysToApproval:
+              f.daysToApproval.length > 0
+                ? f.daysToApproval.reduce((a, x) => a + x, 0) / f.daysToApproval.length
+                : null,
+          };
+        })
+      : null;
 
   const fundingImpact: WioaFundingImpact | null = opts?.includeFunding
     ? (() => {

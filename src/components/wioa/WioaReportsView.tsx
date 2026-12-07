@@ -54,8 +54,9 @@ export function WioaReportsView({
         <div>
           <h1>Reports</h1>
           <p>
-            Pipeline, document readiness{boardPerformance ? ', funding impact,' : ''} and follow-up
-            queue across {basePath === '/partner' ? 'your assigned cases' : 'every WIOA case'}.
+            Pipeline, document readiness, board performance
+            {fundingImpact ? ', funding impact,' : ''} and follow-up queue across{' '}
+            {basePath === '/partner' ? 'your assigned cases' : 'every WIOA case'}.
           </p>
         </div>
       </div>
@@ -130,109 +131,126 @@ export function WioaReportsView({
             </div>
           </section>
 
-          {fundingImpact && boardPerformance && (
+          {boardPerformance && boardPerformance.length > 0 && (
             <section>
-              <div className="ov-h">Funding Impact</div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                  gap: 14,
-                  marginBottom: 16,
-                }}
-              >
-                <div className="mcard">
-                  <div className="ic">
-                    <Icon name="award" className="h-4 w-4" />
-                  </div>
-                  <span className="n">{formatCurrency(fundingImpact.totalApprovedAmount)}</span>
-                  <span className="l">Total funding unlocked</span>
-                </div>
-                <div className="mcard">
-                  <div className="ic">
-                    <Icon name="check" className="h-4 w-4" />
-                  </div>
-                  <span className="n">{formatPercent(fundingImpact.approvalRate)}</span>
-                  <span className="l">Approval rate</span>
-                </div>
-                <div className="mcard">
-                  <div className="ic">
-                    <Icon name="clock" className="h-4 w-4" />
-                  </div>
-                  <span className="n">{formatDays(fundingImpact.avgDaysToApproval)}</span>
-                  <span className="l">Avg time to approval</span>
-                </div>
-                <div className="mcard">
-                  <div className="ic">
-                    <Icon name="briefcase" className="h-4 w-4" />
-                  </div>
-                  <span className="n">{fundingImpact.fundedCases}</span>
-                  <span className="l">Cases funded</span>
-                </div>
-              </div>
-
-              {fundingImpact.totalRequestedAmount > 0 && (
-                <div className="panel" style={{ marginBottom: 16 }}>
+              {/* Item 6 (docs/plans/partner-visibility-gaps-kickoff.md) — this section used to be
+                  gated entirely behind `fundingImpact`, which wrongly hid approvalRate/
+                  avgDaysToEligibility (non-monetary, visible to Partner per spec §16) along with
+                  the genuinely monetary fields. The eligibility columns/section below now render
+                  for every caller; only the funding-specific KPIs/columns stay gated on
+                  `fundingImpact` (null unless `includeFunding` was requested). */}
+              {fundingImpact && (
+                <>
+                  <div className="ov-h">Funding Impact</div>
                   <div
                     style={{
-                      fontWeight: 600,
-                      fontSize: 14.5,
-                      marginBottom: 4,
-                      color: 'var(--ink)',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                      gap: 14,
+                      marginBottom: 16,
                     }}
                   >
-                    Requested vs. approved
+                    <div className="mcard">
+                      <div className="ic">
+                        <Icon name="award" className="h-4 w-4" />
+                      </div>
+                      <span className="n">{formatCurrency(fundingImpact.totalApprovedAmount)}</span>
+                      <span className="l">Total funding unlocked</span>
+                    </div>
+                    <div className="mcard">
+                      <div className="ic">
+                        <Icon name="check" className="h-4 w-4" />
+                      </div>
+                      <span className="n">{formatPercent(fundingImpact.approvalRate)}</span>
+                      <span className="l">Approval rate</span>
+                    </div>
+                    <div className="mcard">
+                      <div className="ic">
+                        <Icon name="clock" className="h-4 w-4" />
+                      </div>
+                      <span className="n">{formatDays(fundingImpact.avgDaysToApproval)}</span>
+                      <span className="l">Avg time to approval</span>
+                    </div>
+                    <div className="mcard">
+                      <div className="ic">
+                        <Icon name="briefcase" className="h-4 w-4" />
+                      </div>
+                      <span className="n">{fundingImpact.fundedCases}</span>
+                      <span className="l">Cases funded</span>
+                    </div>
                   </div>
-                  <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
-                    {formatCurrency(fundingImpact.totalApprovedAmount)} approved of{' '}
-                    {formatCurrency(fundingImpact.totalRequestedAmount)} requested (
-                    {formatPercent(fundingImpact.approvalRateByAmount)} of requested dollar value)
-                  </div>
-                </div>
+
+                  {fundingImpact.totalRequestedAmount > 0 && (
+                    <div className="panel" style={{ marginBottom: 16 }}>
+                      <div
+                        style={{
+                          fontWeight: 600,
+                          fontSize: 14.5,
+                          marginBottom: 4,
+                          color: 'var(--ink)',
+                        }}
+                      >
+                        Requested vs. approved
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
+                        {formatCurrency(fundingImpact.totalApprovedAmount)} approved of{' '}
+                        {formatCurrency(fundingImpact.totalRequestedAmount)} requested (
+                        {formatPercent(fundingImpact.approvalRateByAmount)} of requested dollar
+                        value)
+                      </div>
+                    </div>
+                  )}
+
+                  {fundingImpact.totalApprovedAmount > 0 && (
+                    <div className="panel" style={{ marginBottom: 16 }}>
+                      <div
+                        style={{
+                          fontWeight: 600,
+                          fontSize: 14.5,
+                          marginBottom: 12,
+                          color: 'var(--ink)',
+                        }}
+                      >
+                        Approved funding by workforce board
+                      </div>
+                      {boardPerformance
+                        .filter((b) => b.totalApprovedAmount > 0)
+                        .sort((a, b) => b.totalApprovedAmount - a.totalApprovedAmount)
+                        .map((b) => {
+                          const max = Math.max(
+                            ...boardPerformance.map((x) => x.totalApprovedAmount),
+                          );
+                          return (
+                            <div className="barlist-row" key={b.boardName}>
+                              <span style={{ fontSize: 12.5, color: 'var(--ink)' }}>
+                                {b.boardName}
+                              </span>
+                              <div className="barlist-track">
+                                <div
+                                  className="barlist-fill"
+                                  style={{
+                                    width: `${max > 0 ? (b.totalApprovedAmount / max) * 100 : 0}%`,
+                                  }}
+                                />
+                              </div>
+                              <span
+                                style={{
+                                  fontSize: 12.5,
+                                  color: 'var(--ink-muted)',
+                                  fontVariantNumeric: 'tabular-nums',
+                                }}
+                              >
+                                {formatCurrency(b.totalApprovedAmount)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
+                </>
               )}
 
-              {fundingImpact.totalApprovedAmount > 0 && (
-                <div className="panel" style={{ marginBottom: 16 }}>
-                  <div
-                    style={{
-                      fontWeight: 600,
-                      fontSize: 14.5,
-                      marginBottom: 12,
-                      color: 'var(--ink)',
-                    }}
-                  >
-                    Approved funding by workforce board
-                  </div>
-                  {boardPerformance
-                    .filter((b) => b.totalApprovedAmount > 0)
-                    .sort((a, b) => b.totalApprovedAmount - a.totalApprovedAmount)
-                    .map((b) => {
-                      const max = Math.max(...boardPerformance.map((x) => x.totalApprovedAmount));
-                      return (
-                        <div className="barlist-row" key={b.boardName}>
-                          <span style={{ fontSize: 12.5, color: 'var(--ink)' }}>{b.boardName}</span>
-                          <div className="barlist-track">
-                            <div
-                              className="barlist-fill"
-                              style={{
-                                width: `${max > 0 ? (b.totalApprovedAmount / max) * 100 : 0}%`,
-                              }}
-                            />
-                          </div>
-                          <span
-                            style={{
-                              fontSize: 12.5,
-                              color: 'var(--ink-muted)',
-                              fontVariantNumeric: 'tabular-nums',
-                            }}
-                          >
-                            {formatCurrency(b.totalApprovedAmount)}
-                          </span>
-                        </div>
-                      );
-                    })}
-                </div>
-              )}
+              {!fundingImpact && <div className="ov-h">Board Performance</div>}
 
               <div className="dtcard">
                 <div className="dtcard-head">
@@ -242,26 +260,40 @@ export function WioaReportsView({
                   <thead>
                     <tr>
                       <th>Workforce board</th>
-                      <th>Cases funded</th>
+                      <th>Total cases</th>
                       <th>Approval rate</th>
-                      <th>Avg time to approval</th>
-                      <th>Total requested</th>
-                      <th>Total approved</th>
+                      <th>Avg days to eligibility</th>
+                      {fundingImpact && (
+                        <>
+                          <th>Cases funded</th>
+                          <th>Funding conversion</th>
+                          <th>Avg time to approval</th>
+                          <th>Total requested</th>
+                          <th>Total approved</th>
+                        </>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
                     {boardPerformance.map((b) => (
                       <tr key={b.boardName}>
                         <td>{b.boardName}</td>
-                        <td>{b.fundedCases}</td>
-                        <td>{formatPercent(b.fundingConversionRate)}</td>
-                        <td>{formatDays(b.avgDaysToApproval)}</td>
-                        <td>
-                          {b.totalRequestedAmount > 0
-                            ? formatCurrency(b.totalRequestedAmount)
-                            : '—'}
-                        </td>
-                        <td>{formatCurrency(b.totalApprovedAmount)}</td>
+                        <td>{b.totalCases}</td>
+                        <td>{formatPercent(b.approvalRate)}</td>
+                        <td>{formatDays(b.avgDaysToEligibility)}</td>
+                        {fundingImpact && (
+                          <>
+                            <td>{b.fundedCases}</td>
+                            <td>{formatPercent(b.fundingConversionRate)}</td>
+                            <td>{formatDays(b.avgDaysToApproval)}</td>
+                            <td>
+                              {b.totalRequestedAmount > 0
+                                ? formatCurrency(b.totalRequestedAmount)
+                                : '—'}
+                            </td>
+                            <td>{formatCurrency(b.totalApprovedAmount)}</td>
+                          </>
+                        )}
                       </tr>
                     ))}
                   </tbody>

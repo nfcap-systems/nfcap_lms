@@ -24,8 +24,9 @@ import {
 } from '@/components/admin-ui/select';
 import { Icon } from '@/components/icons';
 import type { WioaCaseSummary, WioaDocumentReadiness, WioaFollowUpItem } from '@/lib/data/wioa';
-import type { WioaUiPhase } from '@/lib/wioa/status';
+import { PARTNER_ELIGIBILITY_STATUS_LABEL, type WioaUiPhase } from '@/lib/wioa/status';
 import type { WioaFollowUpReasonCode } from '@/lib/wioa/follow-up';
+import type { WioaEligibilityStatus } from '@/generated/prisma/enums';
 import { addWioaCaseNote, sendWioaCaseReminder } from '@/lib/actions/wioa';
 
 /** Plain-language replacement for `WIOA_UI_PHASES`/`WioaUiPhase` display text, Partner-only.
@@ -65,6 +66,19 @@ export type PartnerRosterRow = WioaCaseSummary & {
 };
 
 type DocumentFilter = 'all' | 'missing' | 'on_track';
+
+/** Item 1 (docs/plans/partner-visibility-gaps-kickoff.md) — closed cases read as muted/neutral
+ * rather than the in-progress accent, so a case that no longer needs follow-up doesn't compete
+ * visually with ones that do. */
+function statusTone(status: WioaEligibilityStatus): 'success' | 'neutral' | 'pending' {
+  if (status === 'WIOA_ELIGIBLE') return 'success';
+  if (status === 'CLOSED_INELIGIBLE') return 'neutral';
+  return 'pending';
+}
+
+function formatAppointmentDate(value: Date | string): string {
+  return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -131,15 +145,31 @@ export function PartnerRosterView({
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [docFilter, setDocFilter] = useState<DocumentFilter>('all');
+  // Item 5: Cohort and Status are the two filters that are both already real columns on the case
+  // and useful at Partner's own (pre-scoped-to-them) scale — see the plan's "not all 7 are worth
+  // building" reasoning for why city/county/board/case-manager/training-program are skipped.
+  const [cohortFilter, setCohortFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<WioaEligibilityStatus | 'all'>('all');
   const [page, setPage] = useState(1);
   const [noteFor, setNoteFor] = useState<PartnerRosterRow | null>(null);
   const [sendingReminderId, setSendingReminderId] = useState<string | null>(null);
+
+  const cohortOptions = useMemo(
+    () => [...new Set(rows.map((r) => r.cohortName).filter((c): c is string => !!c))].sort(),
+    [rows],
+  );
+  const statusOptions = useMemo(
+    () => [...new Set(rows.map((r) => r.status))],
+    [rows],
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
       if (docFilter === 'missing' && r.missingDocumentCount === 0) return false;
       if (docFilter === 'on_track' && r.missingDocumentCount > 0) return false;
+      if (cohortFilter !== 'all' && r.cohortName !== cohortFilter) return false;
+      if (statusFilter !== 'all' && r.status !== statusFilter) return false;
       if (
         q &&
         !r.learnerName.toLowerCase().includes(q) &&
@@ -148,7 +178,7 @@ export function PartnerRosterView({
         return false;
       return true;
     });
-  }, [rows, docFilter, search]);
+  }, [rows, docFilter, cohortFilter, statusFilter, search]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
   const pageRows = filtered.slice((page - 1) * 10, page * 10);
@@ -244,25 +274,36 @@ export function PartnerRosterView({
               </p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-                {followUpQueue.slice(0, 5).map((item) => (
-                  <Link
-                    key={item.caseId}
-                    href={`/partner/${item.caseId}`}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      fontSize: 12.5,
-                      color: 'inherit',
-                      textDecoration: 'none',
-                    }}
-                  >
-                    <span style={{ fontWeight: 500 }}>{item.learnerName}</span>
-                    <span style={{ color: 'var(--ink-muted)', textAlign: 'right' }}>
-                      {PARTNER_FOLLOWUP_REASON_LABEL[item.reasonCode]}
-                    </span>
-                  </Link>
-                ))}
+                {followUpQueue.slice(0, 5).map((item) => {
+                  // Item 2: the queue item itself carries no date — look it up from the matching
+                  // roster row, which already has `nextAppointment` (WioaCaseSummary).
+                  const nextAppointment =
+                    item.reasonCode === 'APPOINTMENT_UPCOMING'
+                      ? rows.find((r) => r.id === item.caseId)?.nextAppointment
+                      : null;
+                  return (
+                    <Link
+                      key={item.caseId}
+                      href={`/partner/${item.caseId}`}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        fontSize: 12.5,
+                        color: 'inherit',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      <span style={{ fontWeight: 500 }}>{item.learnerName}</span>
+                      <span style={{ color: 'var(--ink-muted)', textAlign: 'right' }}>
+                        {PARTNER_FOLLOWUP_REASON_LABEL[item.reasonCode]}
+                        {nextAppointment
+                          ? ` — ${formatAppointmentDate(nextAppointment.scheduledAt)}`
+                          : ''}
+                      </span>
+                    </Link>
+                  );
+                })}
                 {followUpQueue.length > 5 && (
                   <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                     +{followUpQueue.length - 5} more
@@ -358,6 +399,52 @@ export function PartnerRosterView({
                 </SelectContent>
               </Select>
             </div>
+            <div className="dt-filter">
+              <span className="lbl">Status:</span>
+              <Select
+                value={statusFilter}
+                onValueChange={(v) => {
+                  setStatusFilter(v as WioaEligibilityStatus | 'all');
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger aria-label="Filter by status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  {statusOptions.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {PARTNER_ELIGIBILITY_STATUS_LABEL[s]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {cohortOptions.length > 0 && (
+              <div className="dt-filter">
+                <span className="lbl">Cohort:</span>
+                <Select
+                  value={cohortFilter}
+                  onValueChange={(v) => {
+                    setCohortFilter(v);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger aria-label="Filter by cohort">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    {cohortOptions.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
         </DataTableFilters>
 
@@ -366,6 +453,7 @@ export function PartnerRosterView({
             <tr>
               <th>Trainee</th>
               <th>Pathway / cohort</th>
+              <th>Status</th>
               <th>Progress</th>
               <th>Missing documents</th>
               <th>Last follow-up</th>
@@ -392,6 +480,11 @@ export function PartnerRosterView({
                       {r.courseTitle}
                       <div className="sub">{r.cohortName ?? 'No cohort'}</div>
                     </div>
+                  </td>
+                  <td>
+                    <Badge tone={statusTone(r.status)}>
+                      {PARTNER_ELIGIBILITY_STATUS_LABEL[r.status]}
+                    </Badge>
                   </td>
                   <td>
                     {r.enrolledCount} of {r.totalCourseCount} enrolled
