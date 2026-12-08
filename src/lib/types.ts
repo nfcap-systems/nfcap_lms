@@ -27,6 +27,8 @@ export type Lesson = {
   title: string;
   type: LessonType;
   durationMinutes: number;
+  /** Hands-on (OJT) target minutes, separate from classroom. 0 = no hands-on component. */
+  handsOnMinutes: number;
   blocks: ContentBlock[];
 };
 
@@ -92,6 +94,13 @@ export function courseLessonCount(course: Course): number {
 export function courseDurationMinutes(course: Course): number {
   return course.sections.reduce(
     (sum, section) => sum + section.lessons.reduce((s, lesson) => s + lesson.durationMinutes, 0),
+    0,
+  );
+}
+
+export function courseHandsOnMinutes(course: Course): number {
+  return course.sections.reduce(
+    (sum, section) => sum + section.lessons.reduce((s, lesson) => s + lesson.handsOnMinutes, 0),
     0,
   );
 }

@@ -48,6 +48,8 @@ export default async function LessonPlayerPage({
       lessonId={lessonId}
       completedLessonIds={progress.completedLessonIds}
       quizPassed={progress.quizAttempt?.passed ?? false}
+      courseTimeSpentSeconds={progress.timeSpentSeconds}
+      lessonTimeSpent={progress.lessonTimeByLessonId[lessonId]}
     />
   );
 }

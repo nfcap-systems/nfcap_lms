@@ -160,6 +160,65 @@ export async function markLessonComplete(
   return { ok: true };
 }
 
+/** Heartbeat from LessonPlayerView while a lesson is in view, called every ~30s. No
+ * revalidatePath — this fires far more often than a real progress change and would be a wasted
+ * re-render on every tick. `deltaSeconds` is clamped to tolerate normal jitter (a slow tick, a
+ * backgrounded tab) without letting a stale/resumed tab (e.g. after laptop sleep) inflate the
+ * total with a multi-hour delta. */
+export async function recordLessonTime(
+  courseSlug: string,
+  lessonId: string,
+  deltaSeconds: number,
+): Promise<ProgressActionResult> {
+  const user = await requireUser();
+  const clamped = Math.min(Math.max(Math.round(deltaSeconds), 0), 120);
+  if (clamped === 0) return { ok: true };
+  try {
+    const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    await prisma.lessonTimeSpent.upsert({
+      where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
+      update: { seconds: { increment: clamped } },
+      create: { enrollmentId: enrollment.id, lessonId, seconds: clamped },
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not record time spent on this lesson.',
+    };
+  }
+  return { ok: true };
+}
+
+/** Hands-on (OJT) time is never auto-tracked by page telemetry — same as DOL RAPIDS/union JATC
+ * systems — so this is a discrete, self-reported entry the learner submits explicitly, unlike
+ * the passive `recordLessonTime` heartbeat. Revalidates immediately (same pattern as
+ * `markLessonComplete`), since this is an infrequent explicit action, not a 30s heartbeat tick. */
+export async function recordHandsOnMinutes(
+  courseSlug: string,
+  lessonId: string,
+  minutes: number,
+): Promise<ProgressActionResult> {
+  const user = await requireUser();
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 480) {
+    return { ok: false, error: 'Enter a whole number of minutes between 1 and 480.' };
+  }
+  try {
+    const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    await prisma.lessonTimeSpent.upsert({
+      where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
+      update: { handsOnSeconds: { increment: minutes * 60 } },
+      create: { enrollmentId: enrollment.id, lessonId, handsOnSeconds: minutes * 60 },
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not log this hands-on time.',
+    };
+  }
+  revalidateLearnerViews(user.id, courseSlug);
+  return { ok: true };
+}
+
 export async function recordQuizAttempt(
   courseSlug: string,
   scorePercent: number,
