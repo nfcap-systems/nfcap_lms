@@ -81,6 +81,22 @@ jobs:
             SENTRY_AUTH_TOKEN=${{ secrets.STAGING_SENTRY_AUTH_TOKEN }}
             ENVEOF
 
+            # Apply any pending DB migrations before the new code goes live. Uses the Dockerfile's
+            # `deps` stage (plain `npm ci`, cached across deploys) rather than the full app image,
+            # since migrate deploy only needs the `prisma` CLI + prisma/ — not a Next.js build.
+            # prisma.config.ts (see that file) points `prisma migrate deploy` at DIRECT_URL, not
+            # DATABASE_URL, because the transaction pooler doesn't support the advisory locks it needs.
+            echo "Running database migrations..."
+            docker build --target deps -t nfcap-lms-deps:latest .
+            docker run --rm --env-file .env \
+              -v "$DIR/prisma":/app/prisma \
+              -v "$DIR/prisma.config.ts":/app/prisma.config.ts \
+              -w /app nfcap-lms-deps:latest npx prisma migrate deploy
+            if [ $? -ne 0 ]; then
+              echo "Migration failed — aborting deploy, nothing was swapped"
+              exit 1
+            fi
+
             # Zero-downtime swap: Traefik already fronts this service (docker-compose.dev.yml's
             # labels) and merges every container sharing those labels into one backend pool, so
             # running the same compose file under a second project name starts a second,
