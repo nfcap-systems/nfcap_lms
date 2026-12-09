@@ -71,6 +71,7 @@ function mapCourse(db: DbCourse): AdminCourse {
         title: lesson.title,
         type: lesson.type.toLowerCase() as LessonType,
         durationMinutes: lesson.durationMinutes,
+        handsOnMinutes: lesson.handsOnMinutes,
         blocks: lesson.blocks.map((block): ContentBlock => ({
           id: block.id,
           type: contentBlockTypeMap[block.type],

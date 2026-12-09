@@ -9,9 +9,15 @@ import { showActionError } from '@/lib/toast';
 import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { enroll } from '@/lib/actions/progress';
-import { courseDurationMinutes, courseLessonCount, flattenLessons } from '@/lib/types';
+import {
+  courseDurationMinutes,
+  courseHandsOnMinutes,
+  courseLessonCount,
+  flattenLessons,
+} from '@/lib/types';
 import type { Course } from '@/lib/types';
 import type { CourseProgress } from '@/lib/data/progress';
+import { formatTimeSpent } from '@/lib/format-time-spent';
 import { RestrictedCourseNotice } from './RestrictedCourseNotice';
 
 const HERO_PHOTOS = [
@@ -395,6 +401,18 @@ export function CourseOverviewView({
                     />
                   </div>
                 </div>
+                {progress && progress.timeSpentSeconds > 0 && (
+                  <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                    Time spent: {formatTimeSpent(progress.timeSpentSeconds)} of{' '}
+                    {formatTimeSpent(courseDurationMinutes(course) * 60)} target
+                  </div>
+                )}
+                {progress && courseHandsOnMinutes(course) > 0 && (
+                  <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                    Hands-on: {formatTimeSpent(progress.handsOnSecondsSpent)} of{' '}
+                    {formatTimeSpent(courseHandsOnMinutes(course) * 60)}
+                  </div>
+                )}
                 {nextStep ? (
                   <Button
                     style={{ width: '100%', justifyContent: 'center' }}

@@ -128,11 +128,15 @@ model Lesson {
   title           String
   type            LessonType
   durationMinutes Int
+  /// Hands-on (OJT) target minutes, separate from the classroom target above. 0 = no hands-on
+  /// component for this lesson.
+  handsOnMinutes  Int @default(0)
   /// Display order among sibling lessons of the same section.
   order           Int
 
   blocks      ContentBlock[]
   completions CompletedLesson[]
+  timeSpent   LessonTimeSpent[]
 
   @@index([sectionId])
 }
@@ -227,9 +231,29 @@ model Enrollment {
   evidenceSubmissions EvidenceSubmission[]
   certificate         Certificate?
   snapshots           EnrollmentSnapshot[]
+  lessonTimeSpent     LessonTimeSpent[]
 
   @@unique([learnerId, courseId])
   @@index([learnerId])
+}
+
+/// Cumulative time-on-task per learner per lesson, in whole seconds — fed by a client heartbeat
+/// (LessonPlayerView) while the lesson is in view, not a wall-clock session timer. One row per
+/// (enrollment, lesson); `updatedAt` is the last heartbeat received.
+model LessonTimeSpent {
+  id           String     @id @default(cuid())
+  enrollmentId String
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lessonId     String
+  lesson       Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  seconds      Int        @default(0)
+  /// Hands-on (OJT) actual minutes, manually logged by the learner — never written by the
+  /// passive heartbeat that writes `seconds`.
+  handsOnSeconds Int      @default(0)
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([enrollmentId, lessonId])
+  @@index([enrollmentId])
 }
 
 model CompletedLesson {

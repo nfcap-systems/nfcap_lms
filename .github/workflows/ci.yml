@@ -25,6 +25,14 @@ jobs:
       - name: Prisma generate
         run: npx prisma generate
 
+      - name: Check migration drift against staging
+        # Automates CLAUDE.local.md #12's manual rule: catches a branch whose migrations folder
+        # is missing something already applied to the real database (or vice versa) — before
+        # merge, while it's still cheap to fix, not after a deploy fails on it.
+        run: npx prisma migrate status
+        env:
+          DIRECT_URL: ${{ secrets.STAGING_DIRECT_URL }}
+
       - name: Check for unsafe throws in Server Actions
         run: node scripts/check-action-throws.mjs --enforce=wioa.ts,progress.ts,criterionReview.ts
 

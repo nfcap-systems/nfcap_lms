@@ -573,7 +573,10 @@ function SectionDetailPanel({
                 <span className="text-xs text-muted-foreground">
                   {lessonTypeLabel[lesson.type]}
                 </span>
-                <span className="text-xs text-muted-foreground">{lesson.durationMinutes} min</span>
+                <span className="text-xs text-muted-foreground">
+                  {lesson.durationMinutes} min
+                  {lesson.handsOnMinutes > 0 ? `, ${lesson.handsOnMinutes} min hands-on` : ''}
+                </span>
                 <button
                   type="button"
                   onClick={() => onEditLesson(lesson.id)}
@@ -1203,6 +1206,9 @@ function LessonEditorDialog({
   const [title, setTitle] = useState(isEdit ? state.lesson.title : '');
   const [type, setType] = useState<LessonType>(isEdit ? state.lesson.type : 'text');
   const [duration, setDuration] = useState(isEdit ? state.lesson.durationMinutes : 5);
+  const [handsOnMinutes, setHandsOnMinutes] = useState(
+    isEdit ? state.lesson.handsOnMinutes : 0,
+  );
   const [localBlocks, setLocalBlocks] = useState<EditableBlock[]>([]);
 
   const blocks: EditableBlock[] = isEdit
@@ -1282,6 +1288,7 @@ function LessonEditorDialog({
       title: title.trim(),
       type,
       durationMinutes: duration,
+      handsOnMinutes,
       blocks: localBlocks.map((b) => ({
         type: b.type,
         content: b.content,
@@ -1312,6 +1319,7 @@ function LessonEditorDialog({
                     title: title.trim(),
                     type,
                     durationMinutes: duration,
+                    handsOnMinutes,
                   }),
                   'Lesson updated',
                 )
@@ -1348,7 +1356,7 @@ function LessonEditorDialog({
             autoFocus={!isEdit}
           />
         </LabeledField>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <LabeledField label="Type" htmlFor="lesson-type">
             <Select value={type} onValueChange={(v) => setType(v as LessonType)}>
               <SelectTrigger id="lesson-type" className="w-full">
@@ -1370,6 +1378,15 @@ function LessonEditorDialog({
               min={1}
               value={duration}
               onChange={(e) => setDuration(Number(e.target.value) || 1)}
+            />
+          </LabeledField>
+          <LabeledField label="Hands-on target (min)" htmlFor="lesson-hands-on">
+            <Input
+              id="lesson-hands-on"
+              type="number"
+              min={0}
+              value={handsOnMinutes}
+              onChange={(e) => setHandsOnMinutes(Number(e.target.value) || 0)}
             />
           </LabeledField>
         </div>

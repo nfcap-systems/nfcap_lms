@@ -38,6 +38,17 @@ export type CourseProgress = {
   quizAttemptCount: number;
   evidence?: EvidenceSubmission;
   certificateId?: string;
+  /** Total time-on-task across this course's lessons, summed from `LessonTimeSpent` (seconds
+   * accumulated via LessonPlayerView's heartbeat, src/lib/actions/progress.ts's
+   * `recordLessonTime`). Not a wall-clock session timer. */
+  timeSpentSeconds: number;
+  /** Course-level sum of hands-on (OJT) minutes the learner has manually logged, via
+   * `recordHandsOnMinutes` — independent of `timeSpentSeconds` (classroom). */
+  handsOnSecondsSpent: number;
+  /** Per-lesson actual time split, keyed by lesson id — for LessonPlayerView's current-lesson
+   * display. Target-side comparison is computed from the Course object at render time
+   * (`courseDurationMinutes`/`courseHandsOnMinutes`), not fetched here. */
+  lessonTimeByLessonId: Record<string, { classroomSeconds: number; handsOnSeconds: number }>;
 };
 
 const progressInclude = {
@@ -53,6 +64,7 @@ const progressInclude = {
     include: { criterionAssessments: { select: { learnerFilePath: true } } },
   },
   certificate: true,
+  lessonTimeSpent: { select: { lessonId: true, seconds: true, handsOnSeconds: true } },
 };
 
 async function findEnrollment(learnerId: string, courseSlug: string) {
@@ -98,6 +110,14 @@ function mapEnrollment(enrollment: DbEnrollment): CourseProgress {
         }
       : undefined,
     certificateId: enrollment.certificate?.certificateCode,
+    timeSpentSeconds: enrollment.lessonTimeSpent.reduce((sum, t) => sum + t.seconds, 0),
+    handsOnSecondsSpent: enrollment.lessonTimeSpent.reduce((sum, t) => sum + t.handsOnSeconds, 0),
+    lessonTimeByLessonId: Object.fromEntries(
+      enrollment.lessonTimeSpent.map((t) => [
+        t.lessonId,
+        { classroomSeconds: t.seconds, handsOnSeconds: t.handsOnSeconds },
+      ]),
+    ),
   };
 }
 

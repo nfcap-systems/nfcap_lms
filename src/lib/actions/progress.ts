@@ -160,6 +160,79 @@ export async function markLessonComplete(
   return { ok: true };
 }
 
+/** Heartbeat from LessonPlayerView while a lesson is in view, called every ~30s. No
+ * revalidatePath — this fires far more often than a real progress change and would be a wasted
+ * re-render on every tick. `deltaSeconds` is clamped to tolerate normal jitter (a slow tick, a
+ * backgrounded tab) without letting a stale/resumed tab (e.g. after laptop sleep) inflate the
+ * total with a multi-hour delta. */
+export async function recordLessonTime(
+  courseSlug: string,
+  lessonId: string,
+  deltaSeconds: number,
+): Promise<ProgressActionResult> {
+  const user = await requireUser();
+  const clamped = Math.min(Math.max(Math.round(deltaSeconds), 0), 120);
+  if (clamped === 0) return { ok: true };
+  try {
+    const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    // shortcut: dedupes concurrent tabs/devices on the same lesson by refusing to credit a row
+    // whose time was already bumped within roughly this same heartbeat window — a second tab's
+    // heartbeat landing moments after the first one's is dropped instead of double-counted. Not
+    // a perfect lock, just a heuristic; upgrade to a real per-session claim if that's ever needed.
+    const cutoff = new Date(Date.now() - Math.max(clamped * 1000 - 2000, 0));
+    const { count } = await prisma.lessonTimeSpent.updateMany({
+      where: { enrollmentId: enrollment.id, lessonId, updatedAt: { lte: cutoff } },
+      data: { seconds: { increment: clamped } },
+    });
+    if (count === 0) {
+      try {
+        await prisma.lessonTimeSpent.create({
+          data: { enrollmentId: enrollment.id, lessonId, seconds: clamped },
+        });
+      } catch {
+        // row already exists — either a genuine duplicate heartbeat (correctly dropped) or lost
+        // a create race to another tab's first-ever heartbeat; nothing more to do either way.
+      }
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not record time spent on this lesson.',
+    };
+  }
+  return { ok: true };
+}
+
+/** Hands-on (OJT) time is never auto-tracked by page telemetry — same as DOL RAPIDS/union JATC
+ * systems — so this is a discrete, self-reported entry the learner submits explicitly, unlike
+ * the passive `recordLessonTime` heartbeat. Revalidates immediately (same pattern as
+ * `markLessonComplete`), since this is an infrequent explicit action, not a 30s heartbeat tick. */
+export async function recordHandsOnMinutes(
+  courseSlug: string,
+  lessonId: string,
+  minutes: number,
+): Promise<ProgressActionResult> {
+  const user = await requireUser();
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 480) {
+    return { ok: false, error: 'Enter a whole number of minutes between 1 and 480.' };
+  }
+  try {
+    const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    await prisma.lessonTimeSpent.upsert({
+      where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
+      update: { handsOnSeconds: { increment: minutes * 60 } },
+      create: { enrollmentId: enrollment.id, lessonId, handsOnSeconds: minutes * 60 },
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not log this hands-on time.',
+    };
+  }
+  revalidateLearnerViews(user.id, courseSlug);
+  return { ok: true };
+}
+
 export async function recordQuizAttempt(
   courseSlug: string,
   scorePercent: number,

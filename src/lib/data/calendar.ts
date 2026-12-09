@@ -34,7 +34,13 @@ export async function getLearnerCalendarEvents(
     prisma.cohortMembership.findMany({ where: { learnerId }, select: { cohortId: true } }),
     prisma.wioaCase.findUnique({ where: { learnerId }, select: { id: true } }),
     prisma.personalCalendarEvent.findMany({
-      where: { learnerId, startsAt: { gte: from, lte: to } },
+      // overlap, not just "starts in range" — an event that starts before `from` and ends inside
+      // it (e.g. spans midnight) would otherwise vanish from that day's view entirely.
+      where: {
+        learnerId,
+        startsAt: { lte: to },
+        OR: [{ endsAt: { gte: from } }, { endsAt: null, startsAt: { gte: from } }],
+      },
       orderBy: { startsAt: 'asc' },
     }),
   ]);
@@ -49,7 +55,9 @@ export async function getLearnerCalendarEvents(
           where: {
             courseId: { in: courseIds },
             canceledAt: null,
-            startsAt: { gte: from, lte: to },
+            // overlap, not just "starts in range" — see personalEvents query above for why.
+            startsAt: { lte: to },
+            endsAt: { gte: from },
             OR: [{ cohortId: null }, { cohortId: { in: cohortIds } }],
           },
           select: {
@@ -111,7 +119,11 @@ export async function getLearnerCalendarEvents(
       endsAt: null,
       allDay: true,
       meetingLink: null,
-      href: null,
+      // shortcut: CohortDeadline has no course/evidence link in the schema (only
+      // cohort -> pathway), so this can't point at "the" relevant course the plan describes —
+      // My Learning is the closest real destination; revisit if CohortDeadline ever gains a
+      // courseId.
+      href: '/learner/my-learning',
       editable: false,
       notes: null,
     })),

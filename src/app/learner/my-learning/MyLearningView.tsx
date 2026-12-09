@@ -7,10 +7,11 @@ import Link from 'next/link';
 import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { LockedCourseDialog, LOCKED_COURSE_COPY } from '@/components/learner/LockedCourseDialog';
-import { courseLessonCount } from '@/lib/types';
+import { courseDurationMinutes, courseHandsOnMinutes, courseLessonCount } from '@/lib/types';
 import { getCourseStatus, courseStatusLabel, courseStatusTone } from '@/lib/course-status';
 import type { AdminCourse } from '@/lib/data/courses';
 import type { CourseProgress } from '@/lib/data/progress';
+import { formatTimeSpent } from '@/lib/format-time-spent';
 import type { Credential } from '@/lib/data/credentials';
 
 // Only 3 real trade photos exist for this retrofit (pulled from the design canvas); cycle
@@ -276,6 +277,18 @@ export function MyLearningView({
                   <Badge tone={courseStatusTone[status]} style={{ width: 'fit-content' }}>
                     {courseStatusLabel[status]}
                   </Badge>
+                  {progress && progress.timeSpentSeconds > 0 && (
+                    <div style={{ fontSize: 11.5, color: 'var(--ink-faint)' }}>
+                      Time spent: {formatTimeSpent(progress.timeSpentSeconds)} of{' '}
+                      {formatTimeSpent(courseDurationMinutes(course) * 60)} target
+                    </div>
+                  )}
+                  {progress && courseHandsOnMinutes(course) > 0 && (
+                    <div style={{ fontSize: 11.5, color: 'var(--ink-faint)' }}>
+                      Hands-on: {formatTimeSpent(progress.handsOnSecondsSpent)} of{' '}
+                      {formatTimeSpent(courseHandsOnMinutes(course) * 60)}
+                    </div>
+                  )}
                 </div>
               </button>
             );

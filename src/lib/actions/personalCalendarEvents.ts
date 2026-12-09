@@ -25,6 +25,9 @@ export async function createPersonalCalendarEvent(input: {
   if (endsAt && Number.isNaN(endsAt.getTime())) {
     return { ok: false, error: 'End time is invalid.' };
   }
+  if (endsAt && endsAt < startsAt) {
+    return { ok: false, error: 'End time must be after the start time.' };
+  }
 
   await prisma.personalCalendarEvent.create({
     data: { learnerId: user.id, title: input.title, startsAt, endsAt, notes: input.notes },
@@ -44,6 +47,9 @@ export async function updatePersonalCalendarEvent(
   const endsAt = input.endsAt ? new Date(input.endsAt) : null;
   if (endsAt && Number.isNaN(endsAt.getTime())) {
     return { ok: false, error: 'End time is invalid.' };
+  }
+  if (endsAt && endsAt < startsAt) {
+    return { ok: false, error: 'End time must be after the start time.' };
   }
 
   const { count } = await prisma.personalCalendarEvent.updateMany({

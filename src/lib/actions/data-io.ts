@@ -107,7 +107,7 @@ export async function exportWioaCasesCsv(): Promise<string> {
   return toCsv(['Learner', 'Course', 'Status', 'Board', 'Opened'], rows);
 }
 
-export type BulkEnrollRow = { name: string; email: string };
+export type BulkEnrollRow = { name: string; email: string; pathway?: string };
 export type BulkEnrollOutcome = { email: string; name: string; status: 'enrolled' | 'not-found' };
 export type BulkEnrollResult = {
   outcomes: BulkEnrollOutcome[];
@@ -128,11 +128,19 @@ export async function bulkEnrollLearners(
   options?: { notify?: boolean },
 ): Promise<BulkEnrollResult> {
   const admin = await requireAdmin();
-  const [roster, openCourses] = await Promise.all([
+  const [roster, pathways] = await Promise.all([
     getLearnerRoster(),
-    prisma.course.findMany({ where: { access: 'OPEN' }, select: { id: true } }),
+    prisma.pathway.findMany({
+      select: {
+        name: true,
+        isDefault: true,
+        courses: { where: { access: 'OPEN' }, select: { id: true } },
+      },
+    }),
   ]);
   const rosterByEmail = new Map(roster.map((l) => [l.email.toLowerCase(), l]));
+  const pathwayByName = new Map(pathways.map((p) => [p.name.trim().toLowerCase(), p]));
+  const defaultPathway = pathways.find((p) => p.isDefault) ?? pathways[0];
 
   const outcomes: BulkEnrollOutcome[] = [];
   const enrollmentData: { learnerId: string; courseId: string }[] = [];
@@ -144,7 +152,10 @@ export async function bulkEnrollLearners(
       continue;
     }
     outcomes.push({ email: row.email, name: learner.name, status: 'enrolled' });
-    for (const course of openCourses) {
+    // Falls back to the default pathway when the row's own value is blank or unrecognized, so a
+    // file with no Pathway column mapped behaves exactly as it did before this field existed.
+    const pathway = pathwayByName.get((row.pathway ?? '').trim().toLowerCase()) ?? defaultPathway;
+    for (const course of pathway?.courses ?? []) {
       enrollmentData.push({ learnerId: learner.id, courseId: course.id });
     }
   }

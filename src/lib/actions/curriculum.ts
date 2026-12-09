@@ -84,6 +84,7 @@ export type NewLessonInput = {
   title: string;
   type: LessonType;
   durationMinutes: number;
+  handsOnMinutes: number;
   blocks: NewBlockInput[];
 };
 
@@ -103,6 +104,7 @@ export async function addLesson(
       title: lesson.title,
       type: PrismaLessonType[lesson.type.toUpperCase() as Uppercase<LessonType>],
       durationMinutes: lesson.durationMinutes,
+      handsOnMinutes: lesson.handsOnMinutes,
       order: (maxOrder._max.order ?? -1) + 1,
       blocks: {
         create: lesson.blocks.map((block, index) => ({
@@ -122,6 +124,7 @@ export type UpdateLessonInput = {
   title: string;
   type: LessonType;
   durationMinutes: number;
+  handsOnMinutes: number;
 };
 
 export async function updateLesson(
@@ -136,6 +139,7 @@ export async function updateLesson(
       title: lesson.title,
       type: PrismaLessonType[lesson.type.toUpperCase() as Uppercase<LessonType>],
       durationMinutes: lesson.durationMinutes,
+      handsOnMinutes: lesson.handsOnMinutes,
     },
   });
   revalidateCourse(courseSlug);

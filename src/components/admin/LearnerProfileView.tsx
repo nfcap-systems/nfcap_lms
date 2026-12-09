@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { showActionError } from '@/lib/toast';
-import { Check, Clipboard, Paperclip, X } from 'lucide-react';
+import { Check, Clipboard, Clock, Paperclip, X } from 'lucide-react';
 
 import { Badge as AdminBadge, type badgeVariants } from '@/components/admin-ui/badge';
 import { Button as AdminButton } from '@/components/admin-ui/button';
@@ -25,13 +25,14 @@ import { getInitials } from '@/lib/utils';
 import type { AdminCourse } from '@/lib/data/courses';
 import type { LearnerRecord } from '@/lib/data/learners';
 import type { CourseProgress, CourseUnlockRecord } from '@/lib/data/progress';
+import { formatTimeSpent } from '@/lib/format-time-spent';
 import type { WioaCaseRecord, LearnerProfile, LearnerFundingStatus } from '@/lib/data/wioa';
 import type { Credential } from '@/lib/data/credentials';
 import type { CriterionReviewData } from '@/lib/data/criterionReview';
 import { setEvidenceStatus, grantCourseUnlock, getEvidenceFileUrl } from '@/lib/actions/progress';
 import { setLearnerCohort } from '@/lib/actions/cohorts';
 import type { CohortOption } from '@/lib/data/cohorts';
-import { courseLessonCount } from '@/lib/types';
+import { courseDurationMinutes, courseHandsOnMinutes, courseLessonCount } from '@/lib/types';
 import { getCourseStatus, courseStatusLabel, courseStatusTone } from '@/lib/course-status';
 import type { StatusTone } from '@/components/ui/Badge';
 import type { VariantProps } from 'class-variance-authority';
@@ -680,6 +681,21 @@ function EnrollmentTab({
                   </div>
                   <Progress value={coursePercent} />
                 </div>
+
+                {courseProgress && courseProgress.timeSpentSeconds > 0 && (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Clock className="size-4" />
+                    Time spent: {formatTimeSpent(courseProgress.timeSpentSeconds)} of{' '}
+                    {formatTimeSpent(courseDurationMinutes(course) * 60)} target
+                  </div>
+                )}
+                {courseProgress && courseHandsOnMinutes(course) > 0 && (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Clock className="size-4" />
+                    Hands-on: {formatTimeSpent(courseProgress.handsOnSecondsSpent)} of{' '}
+                    {formatTimeSpent(courseHandsOnMinutes(course) * 60)}
+                  </div>
+                )}
 
                 {courseProgress?.quizAttempt && (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
