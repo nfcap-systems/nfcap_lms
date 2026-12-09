@@ -91,6 +91,13 @@ Dotted boxes are parts of the system, tagged with the phase that delivers them (
 
 Nine phases in four stages, built back to back by a two-engineer team (80 team-hours a week). Each phase names the journey steps it delivers.
 
+> ✅ **Status (2026-12-09):** each phase's "Done when" checkboxes below are kept current against
+> real shipped work — checked only when verified, with a note where a box is partially true. Update
+> these checkboxes the moment a feature's state changes, rather than letting them drift and
+> reconciling later; the authoritative detail behind each box lives in the matching
+> `docs/build/PHASE_N_PROGRESS.md` (local-only, gitignored — see `CLAUDE.md`). Phases 7 and 8 were
+> last checked 2026-11-25 and have not been re-verified since.
+
 > ⚡ **Performance:** a codebase audit (`docs/build/PERFORMANCE_PLAN.md`) maps nine findings onto the phases below. Most sit inside line items already costed here. Phases marked ⚡ carry a note; two pending changes (one scope addition before Phase 1, one correction to the Phase 0 staging estimate) are **not yet reflected in the hours on this page**.
 
 | Phase | What it delivers | Journey | Features | Hours | ~Weeks |
@@ -143,10 +150,10 @@ The plan for each phase follows. Full descriptions, roles, complexity and risk n
 
 **Done when**
 
-- [ ] The WIOA funding module is verified end to end and signed off
-- [ ] Automated tests cover enrollment gating, evidence → certificate, and funding status changes
-- [ ] A broken change cannot reach the live site
-- [ ] Errors are tracked and alerted on; a restore from backup has been proven in a drill
+- [x] The WIOA funding module is verified end to end and signed off
+- [x] Automated tests cover enrollment gating, evidence → certificate, and funding status changes
+- [x] A broken change cannot reach the live site
+- [ ] Errors are tracked and alerted on; a restore from backup has been proven in a drill *(errors are tracked; the backup drill itself is deliberately deferred to pre-launch — no production database exists yet to drill against)*
 
 > ⚡ **Performance** — see `docs/build/PERFORMANCE_PLAN.md` §3, §5.3:
 > - *Error Handling, Logging & Monitoring* must include **self-hosted source-map upload**, or stack traces stay minified and this line item delivers unreadable errors.
@@ -175,10 +182,10 @@ The plan for each phase follows. Full descriptions, roles, complexity and risk n
 
 **Done when**
 
-- [ ] Database-level access rules are in place, or a documented alternative with compensating controls
-- [ ] Sensitive activity is fully audit-logged and exportable
-- [ ] The system cannot store an SSN; retention and destruction run automatically
-- [ ] Terms and privacy policy are live; secrets and rate limits are hardened
+- [x] Database-level access rules are in place, or a documented alternative with compensating controls
+- [x] Sensitive activity is fully audit-logged and exportable
+- [x] The system cannot store an SSN; retention and destruction run automatically
+- [x] Terms and privacy policy are live; secrets and rate limits are hardened
 
 > ⚠️ **Decision needed:** does NFCAP need more than one training pathway? (affects *Pathway Structure Seam*)
 
@@ -207,10 +214,10 @@ The plan for each phase follows. Full descriptions, roles, complexity and risk n
 
 **Done when**
 
-- [ ] A locked-out user can reset their own password by email
-- [ ] New accounts must verify their email address
-- [ ] Staff can assign roles and deactivate users from the interface, with no developer involvement
-- [ ] System email reliably reaches inboxes from the NFCAP domain
+- [x] A locked-out user can reset their own password by email
+- [x] New accounts must verify their email address
+- [x] Staff can assign roles and deactivate users from the interface, with no developer involvement
+- [ ] System email reliably reaches inboxes from the NFCAP domain *(infrastructure is built; no sending domain is verified yet, so real delivery is restricted to one test address)*
 
 <a id="phase-3"></a>
 
@@ -237,10 +244,12 @@ The plan for each phase follows. Full descriptions, roles, complexity and risk n
 
 **Done when**
 
-- [ ] A trainee uploads real photos against each named criterion and cannot submit until all required items are captured
-- [ ] A reviewer assesses every criterion Met / Not Met with notes pinned on the photo
-- [ ] ★ A certificate cannot be issued unless every required criterion is Met
-- [ ] A rejected trainee sees exactly what failed and re-shoots only that
+- [x] A trainee uploads real photos against each named criterion and cannot submit until all required items are captured
+- [x] A reviewer assesses every criterion Met / Not Met with notes pinned on the photo
+- [x] ★ A certificate cannot be issued unless every required criterion is Met
+- [x] A rejected trainee sees exactly what failed and re-shoots only that
+
+*The mechanism above is built and verified end to end. It is not yet credible with real content — every course still carries two placeholder criteria pending NFCAP's trade experts (see the decision needed, below).*
 
 > ⚠️ **Depends on NFCAP:** trade experts must author the assessment criteria. The feature is only as credible as the criteria.
 
@@ -265,10 +274,10 @@ The plan for each phase follows. Full descriptions, roles, complexity and risk n
 
 **Done when**
 
-- [ ] A trainee can download a PDF certificate
-- [ ] Scanning a certificate's QR code publicly verifies it without a login
-- [ ] Expiry and renewal behaviour is confirmed and, if required, implemented
-- [ ] Portfolio sharing is either delivered or formally deferred by decision
+- [x] A trainee can download a PDF certificate
+- [ ] Scanning a certificate's QR code publicly verifies it without a login *(built as a copyable verification link instead of a QR graphic — an internal scope change from 2026-11-25, not yet confirmed with NFCAP; see the decision needed, below)*
+- [ ] Expiry and renewal behaviour is confirmed and, if required, implemented *(decided internally — no expiry — same 2026-11-25 session, same pending client confirmation)*
+- [x] Portfolio sharing is either delivered or formally deferred by decision
 
 > ⚠️ **Decision needed:** do credentials expire (renewal reminders)? Should trainees get a shareable public portfolio?
 
@@ -292,10 +301,10 @@ The plan for each phase follows. Full descriptions, roles, complexity and risk n
 
 **Done when**
 
-- [ ] A trainee can see their funding stage, next step and who is responsible
-- [ ] The self-check gives clear, correctly-qualified guidance before the full process
-- [ ] Outreach email is genuinely delivered, with failures visible to staff
-- [ ] Stalled cases are flagged and funding impact is reportable
+- [x] A trainee can see their funding stage, next step and who is responsible
+- [x] The self-check gives clear, correctly-qualified guidance before the full process
+- [ ] Outreach email is genuinely delivered, with failures visible to staff *(sends and logs failures; SPF/DKIM and bounce handling are still blocked on DNS access NFCAP hasn't provided)*
+- [x] Stalled cases are flagged and funding impact is reportable
 
 <a id="phase-6"></a>
 
@@ -318,10 +327,10 @@ The plan for each phase follows. Full descriptions, roles, complexity and risk n
 
 **Done when**
 
-- [ ] A trainee can message staff from inside the system and get a reply
-- [ ] Announcements reach trainees and key events reliably notify
-- [ ] A cohort can be enrolled from a spreadsheet in one action
-- [ ] Quiz retakes no longer reveal the answers, and reporting covers cohort trends
+- [ ] A trainee can message staff from inside the system and get a reply *(not built — schema and server actions exist with no UI on either side)*
+- [x] Announcements reach trainees and key events reliably notify
+- [x] A cohort can be enrolled from a spreadsheet in one action
+- [ ] Quiz retakes no longer reveal the answers, and reporting covers cohort trends *(quiz still reveals the correct answer on every result screen, and cohort-trend reporting is not built)*
 
 > ⚠️ **Decision needed:** how does NFCAP run cohort intakes? (affects *Cohorts & Deadlines*)
 

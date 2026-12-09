@@ -9,6 +9,11 @@ module. Four roles: Learner, Admin, WIOA Coordinator, Partner Staff.
 
 Read `docs/HANDOFF.md` first — it is the onboarding entry point. Then, by question:
 
+**`docs/build/` is gitignored, local-only** (restored 2026-12-09 after being deleted in commit
+`d6a0fc5` with nothing replacing per-phase tracking — see git history on this machine if you need
+why). It exists on this checkout but will not be present on a fresh clone or another machine;
+don't assume it's there without checking.
+
 | Question | Doc |
 | --- | --- |
 | What is in scope, what it costs, what order it ships | `docs/client/NFCAP_LMS_Production_Scope_Summary_Client.md` ← **the build plan** |
