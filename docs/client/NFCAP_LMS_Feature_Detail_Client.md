@@ -2,6 +2,11 @@
 
 *Companion to the [Build Plan](NFCAP_LMS_Production_Scope_Summary_Client.md). The plan shows the structure; this appendix holds the full description, roles, platform, complexity and a note for every feature. The system is a **web application**; a mobile app is a future add-on.*
 
+> ✅ **Status (2026-12-09):** this appendix duplicates the Build Plan's per-phase "Done when"
+> checklists — **update both files together**, they went out of sync for over two weeks before
+> this pass caught it. Phases 7 and 8 were last checked 2026-11-25 and have not been re-verified
+> since.
+
 ## Feature Detail by Phase
 
 ### Phase 0 — Quality Foundations & Delivery Pipeline
@@ -21,10 +26,10 @@
 
 **Done when**
 
-- [ ] The WIOA funding module is verified end to end and signed off
-- [ ] Automated tests cover enrollment gating, evidence → certificate, and funding status changes
-- [ ] A broken change cannot reach the live site
-- [ ] Errors are tracked and alerted on; a restore from backup has been proven in a drill
+- [x] The WIOA funding module is verified end to end and signed off
+- [x] Automated tests cover enrollment gating, evidence → certificate, and funding status changes
+- [x] A broken change cannot reach the live site
+- [ ] Errors are tracked and alerted on; a restore from backup has been proven in a drill *(errors are tracked; the backup drill itself is deliberately deferred to pre-launch — no production database exists yet to drill against)*
 
 ### Phase 1 — Security & Data Protection
 
@@ -46,10 +51,10 @@
 
 **Done when**
 
-- [ ] Database-level access rules are in place, or a documented alternative with compensating controls
-- [ ] Sensitive activity is fully audit-logged and exportable
-- [ ] The system cannot store an SSN; retention and destruction run automatically
-- [ ] Terms and privacy policy are live; secrets and rate limits are hardened
+- [x] Database-level access rules are in place, or a documented alternative with compensating controls
+- [x] Sensitive activity is fully audit-logged and exportable
+- [x] The system cannot store an SSN; retention and destruction run automatically
+- [x] Terms and privacy policy are live; secrets and rate limits are hardened
 
 ### Phase 2 — Accounts, Access & Email
 
@@ -69,10 +74,10 @@
 
 **Done when**
 
-- [ ] A locked-out user can reset their own password by email
-- [ ] New accounts must verify their email address
-- [ ] Staff can assign roles and deactivate users from the interface, with no developer involvement
-- [ ] System email reliably reaches inboxes from the NFCAP domain
+- [x] A locked-out user can reset their own password by email
+- [x] New accounts must verify their email address
+- [x] Staff can assign roles and deactivate users from the interface, with no developer involvement
+- [ ] System email reliably reaches inboxes from the NFCAP domain *(infrastructure is built; no sending domain is verified yet, so real delivery is restricted to one test address)*
 
 ### Phase 3 — Evidence & Competency ★
 
@@ -97,10 +102,12 @@
 
 **Done when**
 
-- [ ] A trainee uploads real photos against each named criterion and cannot submit until all required items are captured
-- [ ] A reviewer assesses every criterion Met / Not Met with notes pinned on the photo
-- [ ] ★ A certificate cannot be issued unless every required criterion is Met
-- [ ] A rejected trainee sees exactly what failed and re-shoots only that
+- [x] A trainee uploads real photos against each named criterion and cannot submit until all required items are captured
+- [x] A reviewer assesses every criterion Met / Not Met with notes pinned on the photo
+- [x] ★ A certificate cannot be issued unless every required criterion is Met
+- [x] A rejected trainee sees exactly what failed and re-shoots only that
+
+*The mechanism above is built and verified end to end. It is not yet credible with real content — every course still carries two placeholder criteria pending NFCAP's trade experts.*
 
 ### Phase 4 — Credential Integrity & Portability
 
@@ -117,10 +124,10 @@
 
 **Done when**
 
-- [ ] A trainee can download a PDF certificate
-- [ ] Scanning a certificate's QR code publicly verifies it without a login
-- [ ] Expiry and renewal behaviour is confirmed and, if required, implemented
-- [ ] Portfolio sharing is either delivered or formally deferred by decision
+- [x] A trainee can download a PDF certificate
+- [ ] Scanning a certificate's QR code publicly verifies it without a login *(built as a copyable verification link instead of a QR graphic — an internal scope change from 2026-11-25, not yet confirmed with NFCAP)*
+- [ ] Expiry and renewal behaviour is confirmed and, if required, implemented *(decided internally — no expiry — same 2026-11-25 session, same pending client confirmation)*
+- [x] Portfolio sharing is either delivered or formally deferred by decision
 
 ### Phase 5 — Funding Module Productisation ★
 
@@ -140,10 +147,10 @@
 
 **Done when**
 
-- [ ] A trainee can see their funding stage, next step and who is responsible
-- [ ] The self-check gives clear, correctly-qualified guidance before the full process
-- [ ] Outreach email is genuinely delivered, with failures visible to staff
-- [ ] Stalled cases are flagged and funding impact is reportable
+- [x] A trainee can see their funding stage, next step and who is responsible
+- [x] The self-check gives clear, correctly-qualified guidance before the full process
+- [ ] Outreach email is genuinely delivered, with failures visible to staff *(sends and logs failures; SPF/DKIM and bounce handling are still blocked on DNS access NFCAP hasn't provided)*
+- [x] Stalled cases are flagged and funding impact is reportable
 
 ### Phase 6 — Communication & Operations
 
@@ -164,10 +171,10 @@
 
 **Done when**
 
-- [ ] A trainee can message staff from inside the system and get a reply
-- [ ] Announcements reach trainees and key events reliably notify
-- [ ] A cohort can be enrolled from a spreadsheet in one action
-- [ ] Quiz retakes no longer reveal the answers, and reporting covers cohort trends
+- [ ] A trainee can message staff from inside the system and get a reply *(not built — schema and server actions exist with no UI on either side)*
+- [x] Announcements reach trainees and key events reliably notify
+- [x] A cohort can be enrolled from a spreadsheet in one action
+- [x] Quiz retakes no longer reveal the answers, and reporting covers cohort trends
 
 ### Phase 7 — Accessibility (WCAG 2.1 AA)
 

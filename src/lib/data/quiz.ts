@@ -35,9 +35,8 @@ function shuffle<T>(items: T[]): T[] {
  * (src/lib/data/courses.ts's mapCourse already sends `correctIndex` to the client) — this
  * function only changes which/how-many questions reach the client, not the trust model.
  *
- * No UI wired to this yet — LRN04/05's restructure into discrete overview/player/quiz screens
- * (plan Decision 2026-11-24) is what would call it; the current combined course-player screen
- * still reads the full set via getCourseBySlug. */
+ * Called from `app/learner/courses/[courseId]/quiz/page.tsx`, which overrides the course's full
+ * `assessment.questions` with this function's result before handing it to `QuizFlow`. */
 export async function getQuizForAttempt(courseSlug: string): Promise<QuizForAttempt | null> {
   const course = await prisma.course.findUnique({
     where: { slug: courseSlug },

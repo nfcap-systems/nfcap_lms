@@ -9,6 +9,11 @@ module. Four roles: Learner, Admin, WIOA Coordinator, Partner Staff.
 
 Read `docs/HANDOFF.md` first — it is the onboarding entry point. Then, by question:
 
+**`docs/build/` is gitignored, local-only** (restored 2026-12-09 after being deleted in commit
+`d6a0fc5` with nothing replacing per-phase tracking — see git history on this machine if you need
+why). It exists on this checkout but will not be present on a fresh clone or another machine;
+don't assume it's there without checking.
+
 | Question | Doc |
 | --- | --- |
 | What is in scope, what it costs, what order it ships | `docs/client/NFCAP_LMS_Production_Scope_Summary_Client.md` ← **the build plan** |
@@ -34,8 +39,23 @@ Read `docs/HANDOFF.md` first — it is the onboarding entry point. Then, by ques
 
 Do not reopen decisions already closed in `PRODUCT_CONTEXT.md` or the client scope doc.
 
-## Current state (as of 2026-12-07)
+## Current state (as of 2026-12-09)
 
+- **Phase 6 features #6 (Admin Reporting Depth) and #8 (Quiz Engine Depth) are built, 2026-12-09**
+  (`docs/plans/phase6-quiz-reporting-kickoff.md`, PR #56, not yet merged). #8 wires the
+  already-existing question-bank draw/shuffle into the live learner quiz flow and adds admin
+  controls for `passThreshold`/`maxAttempts`/`questionsPerAttempt`/`randomizeOrder`
+  (`QuizBankView.tsx`) — browser-verified end-to-end (`agent-browser`) against real seeded data:
+  correct draw count, correct pass-threshold scoring, and a second attempt confirmed drawing a
+  genuinely different question set. #6 adds `src/lib/data/reporting.ts` (cohort completion trend,
+  time-to-complete, at-risk flagging — all derived live from existing timestamps, deliberately not
+  using `EnrollmentSnapshot`) and rebuilds `/admin/analytics` from a placeholder into a real page —
+  **not yet browser-verified**, and its two new unit test files haven't run (no local Docker
+  Postgres where this was built). Closes `D-2` fully (the answer-leak/`maxAttempts` half was
+  already fixed weeks earlier and had sat stale in Open) and 3 of Phase 6's 4 "Done when" criteria
+  — only feature #1 (Messaging, backend-only, no UI) remains open in this phase. See
+  `docs/build/PHASE_6_PROGRESS.md`'s 2026-12-09 status update for the exact verification gap
+  before calling this phase Done rather than On Stage.
 - **Partner Staff visibility gaps are closed, 2026-12-07** (`docs/plans/partner-visibility-gaps-kickoff.md`,
   found 2026-12-02 while verifying the Realtime rollout). All 6 items are UI-only fixes against
   data Partner Staff was already permitted to read — `docs/wioa/WIOA_INTEGRATION_PLAN.md` §5a (no
