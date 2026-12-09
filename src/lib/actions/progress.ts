@@ -175,11 +175,25 @@ export async function recordLessonTime(
   if (clamped === 0) return { ok: true };
   try {
     const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
-    await prisma.lessonTimeSpent.upsert({
-      where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
-      update: { seconds: { increment: clamped } },
-      create: { enrollmentId: enrollment.id, lessonId, seconds: clamped },
+    // shortcut: dedupes concurrent tabs/devices on the same lesson by refusing to credit a row
+    // whose time was already bumped within roughly this same heartbeat window — a second tab's
+    // heartbeat landing moments after the first one's is dropped instead of double-counted. Not
+    // a perfect lock, just a heuristic; upgrade to a real per-session claim if that's ever needed.
+    const cutoff = new Date(Date.now() - Math.max(clamped * 1000 - 2000, 0));
+    const { count } = await prisma.lessonTimeSpent.updateMany({
+      where: { enrollmentId: enrollment.id, lessonId, updatedAt: { lte: cutoff } },
+      data: { seconds: { increment: clamped } },
     });
+    if (count === 0) {
+      try {
+        await prisma.lessonTimeSpent.create({
+          data: { enrollmentId: enrollment.id, lessonId, seconds: clamped },
+        });
+      } catch {
+        // row already exists — either a genuine duplicate heartbeat (correctly dropped) or lost
+        // a create race to another tab's first-ever heartbeat; nothing more to do either way.
+      }
+    }
   } catch (err) {
     return {
       ok: false,

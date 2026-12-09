@@ -1,23 +1,46 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { Badge, Button, Input } from '@/components/ui';
+import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { markLessonComplete, recordHandsOnMinutes, recordLessonTime } from '@/lib/actions/progress';
-import { flattenLessons } from '@/lib/types';
+import { courseDurationMinutes, flattenLessons } from '@/lib/types';
 import type { Course } from '@/lib/types';
 import { formatTimeSpent } from '@/lib/format-time-spent';
 import { LessonContent } from './LessonContent';
 
-function formatStopwatch(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
+const HANDS_ON_STEP_MINUTES = 5;
+const HANDS_ON_MAX_MINUTES = 480;
+
+function stepperButtonStyle(side: 'left' | 'right'): CSSProperties {
+  return {
+    width: 26,
+    height: 26,
+    border: '1px solid var(--nfcap-border)',
+    background: 'var(--surface)',
+    color: 'var(--ink)',
+    fontSize: 14,
+    cursor: 'pointer',
+    borderRadius: side === 'left' ? '6px 0 0 6px' : '0 6px 6px 0',
+  };
 }
+
+const stepperValueStyle: CSSProperties = {
+  width: 40,
+  height: 26,
+  borderTop: '1px solid var(--nfcap-border)',
+  borderBottom: '1px solid var(--nfcap-border)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  fontSize: 12.5,
+  fontWeight: 600,
+  fontVariantNumeric: 'tabular-nums',
+};
 
 /** LRN04-Player — a discrete screen per lesson (`/learner/courses/[courseId]/learn/[lessonId]`).
  * The board's own sidebar lists Quiz as the last row after every lesson, so it's appended here
@@ -27,7 +50,6 @@ export function LessonPlayerView({
   lessonId,
   completedLessonIds,
   quizPassed,
-  courseTimeSpentSeconds,
   lessonTimeSpent,
 }: {
   course: Course;
@@ -43,20 +65,20 @@ export function LessonPlayerView({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [sessionSeconds, setSessionSeconds] = useState(0);
-  const [handsOnInput, setHandsOnInput] = useState('');
+  const [handsOnMinutesValue, setHandsOnMinutesValue] = useState(0);
   const [loggingHandsOn, setLoggingHandsOn] = useState(false);
-  // Resets the stopwatch display when the lesson changes, during render rather than in an
-  // effect — react-hooks/set-state-in-effect flags a synchronous setState at the top of an
-  // effect body; this is React's documented pattern for "adjust state when a prop changes"
-  // instead (https://react.dev/learn/you-might-not-need-an-effect).
+  // Resets the stepper when the lesson changes, during render rather than in an effect —
+  // react-hooks/set-state-in-effect flags a synchronous setState at the top of an effect body;
+  // this is React's documented pattern for "adjust state when a prop changes" instead
+  // (https://react.dev/learn/you-might-not-need-an-effect).
   const [prevLessonId, setPrevLessonId] = useState(lessonId);
   if (lessonId !== prevLessonId) {
     setPrevLessonId(lessonId);
-    setSessionSeconds(0);
+    setHandsOnMinutesValue(0);
   }
 
   const flat = flattenLessons(course);
+  const lessonsTargetMinutes = courseDurationMinutes(course);
   const activeIndex = flat.findIndex((f) => f.lesson.id === lessonId);
   const active = flat[activeIndex];
   const isComplete = active ? completedLessonIds.includes(active.lesson.id) : false;
@@ -67,8 +89,8 @@ export function LessonPlayerView({
   // active within the last 60s, not exact elapsed time since the previous tick — a tab that
   // goes hidden or idle mid-tick loses that partial second. Good enough for engagement
   // analytics; switch to Page Visibility start/stop timestamps if exact totals become a
-  // requirement. The displayed stopwatch (`sessionSeconds`) resets to 0 on every lesson change
-  // and visibly pauses while idle; it's this visit's elapsed time, not a cumulative total.
+  // requirement. Pauses silently while idle; the classroom rail below reflects the saved total
+  // once the next heartbeat/refresh lands, not this tick-by-tick counter.
   const lastActivityAt = useRef(0);
   useEffect(() => {
     lastActivityAt.current = Date.now();
@@ -80,23 +102,45 @@ export function LessonPlayerView({
 
     const HEARTBEAT_SECONDS = 30;
     const IDLE_THRESHOLD_MS = 60_000;
-    let elapsed = 0;
+    let unflushed = 0;
+    const flush = () => {
+      if (unflushed === 0) return;
+      recordLessonTime(course.id, lessonId, unflushed).catch(() => {});
+      unflushed = 0;
+    };
     const interval = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       if (Date.now() - lastActivityAt.current >= IDLE_THRESHOLD_MS) return;
-      elapsed += 1;
-      setSessionSeconds(elapsed);
-      if (elapsed % HEARTBEAT_SECONDS === 0) {
-        recordLessonTime(course.id, lessonId, HEARTBEAT_SECONDS).catch(() => {});
-      }
+      unflushed += 1;
+      if (unflushed >= HEARTBEAT_SECONDS) flush();
     }, 1000);
+    // leaving the lesson (tab hidden/closed, or this component unmounting because the learner
+    // navigated to a different lesson) must flush whatever's piled up, not just the 30s timer —
+    // otherwise up to 29s of real watch time is silently dropped on every navigation.
+    document.addEventListener('visibilitychange', flush);
+    window.addEventListener('pagehide', flush);
     return () => {
+      flush();
       clearInterval(interval);
       events.forEach((e) => window.removeEventListener(e, markActive));
+      document.removeEventListener('visibilitychange', flush);
+      window.removeEventListener('pagehide', flush);
     };
   }, [course.id, lessonId]);
 
   if (!active) return null;
+
+  const hasHandsOn = active.lesson.handsOnMinutes > 0;
+  const classroomActualSeconds = lessonTimeSpent?.classroomSeconds ?? 0;
+  const classroomTargetSeconds = active.lesson.durationMinutes * 60;
+  const classroomPct =
+    classroomTargetSeconds > 0
+      ? Math.min(100, (classroomActualSeconds / classroomTargetSeconds) * 100)
+      : 0;
+  const handsOnActualSeconds = lessonTimeSpent?.handsOnSeconds ?? 0;
+  const handsOnTargetSeconds = active.lesson.handsOnMinutes * 60;
+  const handsOnPct =
+    handsOnTargetSeconds > 0 ? Math.min(100, (handsOnActualSeconds / handsOnTargetSeconds) * 100) : 0;
 
   function handleMarkComplete() {
     setError(null);
@@ -112,15 +156,14 @@ export function LessonPlayerView({
   }
 
   function handleLogHandsOn() {
-    const minutes = Number(handsOnInput);
     setError(null);
     setLoggingHandsOn(true);
     startTransition(async () => {
-      const result = await recordHandsOnMinutes(course.id, active.lesson.id, minutes);
+      const result = await recordHandsOnMinutes(course.id, active.lesson.id, handsOnMinutesValue);
       setLoggingHandsOn(false);
       if (result.ok) {
         toast.success('Hands-on time logged');
-        setHandsOnInput('');
+        setHandsOnMinutesValue(0);
         router.refresh();
       } else {
         setError(result.error);
@@ -134,35 +177,11 @@ export function LessonPlayerView({
   return (
     <div className="flex flex-col items-stretch gap-6 lg:flex-row lg:items-start lg:gap-6">
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-            <Link prefetch={false} href={`/learner/courses/${course.id}`} style={{ color: 'var(--ink-muted)' }}>
-              {course.title}
-            </Link>{' '}
-            <span style={{ margin: '0 6px' }}>›</span> Lesson {activeIndex + 1} of {flat.length}
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 12.5,
-              fontVariantNumeric: 'tabular-nums',
-              color: 'var(--ink-muted)',
-            }}
-            title="Time spent on this lesson this visit"
-          >
-            <Icon name="clock" className="h-3.5 w-3.5" />
-            {formatStopwatch(sessionSeconds)}
-          </div>
+        <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+          <Link prefetch={false} href={`/learner/courses/${course.id}`} style={{ color: 'var(--ink-muted)' }}>
+            {course.title}
+          </Link>{' '}
+          <span style={{ margin: '0 6px' }}>›</span> Lesson {activeIndex + 1} of {flat.length}
         </div>
 
         {/* LRN04-Player puts a video lesson's player first, then its title/description in a
@@ -208,49 +227,96 @@ export function LessonPlayerView({
           <LessonContent lesson={active.lesson} />
         )}
 
-        <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-          Classroom: {formatTimeSpent(lessonTimeSpent?.classroomSeconds ?? 0)} of{' '}
-          {formatTimeSpent(active.lesson.durationMinutes * 60)} target
-        </div>
-
-        {active.lesson.handsOnMinutes > 0 && (
+        <div>
           <div
             style={{
-              background: 'var(--surface)',
-              border: '1px solid var(--nfcap-border)',
-              borderRadius: 'var(--nfcap-radius-lg)',
-              padding: 16,
               display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: 12,
+              height: 10,
+              borderRadius: 999,
+              overflow: 'hidden',
+              background: 'var(--nfcap-border)',
+              width: '100%',
             }}
           >
-            <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', flex: '1 1 auto' }}>
-              Hands-on: {formatTimeSpent(lessonTimeSpent?.handsOnSeconds ?? 0)} of{' '}
-              {formatTimeSpent(active.lesson.handsOnMinutes * 60)} target
+            <div
+              style={{ height: '100%', background: 'var(--nfcap-accent)', width: `${classroomPct}%` }}
+            />
+            {hasHandsOn && (
+              <div style={{ height: '100%', background: '#b4852b', width: `${handsOnPct}%` }} />
+            )}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 8,
+              marginTop: 8,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--ink-muted)' }}>
+              <span style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--nfcap-accent)', flexShrink: 0 }} />
+              Classroom{' '}
+              <b style={{ color: 'var(--ink)', fontWeight: 600 }}>
+                {formatTimeSpent(classroomActualSeconds)}
+              </b>{' '}
+              of {formatTimeSpent(classroomTargetSeconds)}
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Input
-                type="number"
-                min={1}
-                max={480}
-                placeholder="Minutes"
-                value={handsOnInput}
-                onChange={(e) => setHandsOnInput(e.target.value)}
-                style={{ width: 90 }}
-              />
+            {hasHandsOn && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                <span style={{ width: 8, height: 8, borderRadius: 2, background: '#b4852b', flexShrink: 0 }} />
+                Hands-on{' '}
+                <b style={{ color: 'var(--ink)', fontWeight: 600 }}>
+                  {formatTimeSpent(handsOnActualSeconds)}
+                </b>{' '}
+                of {formatTimeSpent(handsOnTargetSeconds)}
+              </div>
+            )}
+          </div>
+
+          {hasHandsOn && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                marginTop: 12,
+                fontSize: 12.5,
+                color: 'var(--ink-muted)',
+                flexWrap: 'wrap',
+              }}
+            >
+              Log hands-on time
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={() => setHandsOnMinutesValue((v) => Math.max(0, v - HANDS_ON_STEP_MINUTES))}
+                  style={stepperButtonStyle('left')}
+                >
+                  –
+                </button>
+                <div style={stepperValueStyle}>{handsOnMinutesValue}</div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHandsOnMinutesValue((v) => Math.min(HANDS_ON_MAX_MINUTES, v + HANDS_ON_STEP_MINUTES))
+                  }
+                  style={stepperButtonStyle('right')}
+                >
+                  +
+                </button>
+              </div>
               <Button
                 size="sm"
                 variant="outline"
-                disabled={!handsOnInput || loggingHandsOn}
+                disabled={handsOnMinutesValue === 0 || loggingHandsOn}
                 onClick={handleLogHandsOn}
               >
-                Log hands-on time
+                Apply
               </Button>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {error && (
           <p style={{ margin: 0, fontSize: 13, color: 'var(--status-problem)' }} role="alert">
@@ -339,9 +405,9 @@ export function LessonPlayerView({
           }}
         >
           <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--ink)' }}>Lessons</span>
-          {courseTimeSpentSeconds > 0 && (
+          {lessonsTargetMinutes > 0 && (
             <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-              {formatTimeSpent(courseTimeSpentSeconds)} total
+              {lessonsTargetMinutes} min target
             </span>
           )}
         </div>

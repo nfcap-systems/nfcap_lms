@@ -131,9 +131,13 @@ follow-up") — build first. Item 6 is an isolated data-layer fix with no UI dep
 others — can land independently, any time. Items 3-5 depend on nothing from 1/2/6 either, but are
 lower-value; sequence them last.
 
-## Not building
+## Status — closed 2026-12-07
 
-Nothing from this plan has been built yet. Per the user's instruction, this plan covers all 6
-items together; still needs `/plan-design-review` + `/plan-eng-review` (or this session's own
-pragmatic equivalent) to clear the >9/10 bar before any of it is built, same bar as every other
-plan in this repo.
+All 6 items built and merged to `stage` via PR #54 (merge commit `512f6430`), on the
+`feature/partner-visibility-gaps` branch (built in a separate worktree, since removed). Manually
+verified against live deployed data before merge: status badge, matched board/AJCC, and next
+appointment date all confirmed rendering correctly on `/partner/[caseId]`. Not independently
+re-checked: Coordinator/Admin's Reports page still showing the full funding section unaffected by
+item 6's fix, and the Cohort/Status filter combination on the roster under real (not single-case)
+data. See `CLAUDE.md`'s "Current state" for the one process deviation this merge involved (no
+Anish review, on the user's direct instruction).

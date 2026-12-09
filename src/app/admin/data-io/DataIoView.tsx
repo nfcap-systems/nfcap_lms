@@ -30,7 +30,7 @@ const STEPS: { key: Step; label: string }[] = [
 ];
 const STEP_ORDER: Step[] = STEPS.map((s) => s.key);
 
-type ColumnRole = 'name' | 'email' | 'ignore';
+type ColumnRole = 'name' | 'email' | 'pathway' | 'ignore';
 const PREVIEW_ROWS = 8;
 
 const TEMPLATE_CSV = 'name,email\nJane Trainee,jane@example.com\n';
@@ -38,6 +38,7 @@ const MAX_ROWS = 500;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NAME_HEADER_GUESSES = ['name', 'full name', 'learner name', 'trainee name'];
 const EMAIL_HEADER_GUESSES = ['email', 'email address', 'e-mail'];
+const PATHWAY_HEADER_GUESSES = ['pathway'];
 
 function downloadText(filename: string, content: string, mimeType = 'text/csv') {
   const blob = new Blob([content], { type: mimeType });
@@ -122,8 +123,12 @@ function guessColumn(headers: string[], candidates: string[]): string | null {
 function initialRoles(headers: string[]): Record<string, ColumnRole> {
   const nameCol = guessColumn(headers, NAME_HEADER_GUESSES);
   const emailCol = guessColumn(headers, EMAIL_HEADER_GUESSES);
+  const pathwayCol = guessColumn(headers, PATHWAY_HEADER_GUESSES);
   const roles: Record<string, ColumnRole> = {};
-  for (const h of headers) roles[h] = h === emailCol ? 'email' : h === nameCol ? 'name' : 'ignore';
+  for (const h of headers) {
+    roles[h] =
+      h === emailCol ? 'email' : h === nameCol ? 'name' : h === pathwayCol ? 'pathway' : 'ignore';
+  }
   return roles;
 }
 
@@ -131,6 +136,7 @@ type ValidatedRow = {
   rowNumber: number;
   name: string;
   email: string;
+  pathway: string;
   error: string | null;
 };
 
@@ -139,29 +145,32 @@ function validateRows(
   headers: string[],
   nameColumn: string | null,
   emailColumn: string | null,
+  pathwayColumn: string | null,
 ): ValidatedRow[] {
   if (!emailColumn) return [];
   const nameIdx = nameColumn ? headers.indexOf(nameColumn) : -1;
   const emailIdx = headers.indexOf(emailColumn);
+  const pathwayIdx = pathwayColumn ? headers.indexOf(pathwayColumn) : -1;
   const seen = new Set<string>();
 
   return rows.map((cells, i) => {
     const name = nameIdx === -1 ? '' : (cells[nameIdx] ?? '').trim();
     const email = (cells[emailIdx] ?? '').trim();
+    const pathway = pathwayIdx === -1 ? '' : (cells[pathwayIdx] ?? '').trim();
     const rowNumber = i + 2; // +1 for 1-indexing, +1 for the header row
 
     let error: string | null = null;
     if (!email) {
-      error = 'Missing email';
+      error = 'No email address in this row';
     } else if (!EMAIL_PATTERN.test(email)) {
-      error = 'Invalid email format';
+      error = `"${email}" doesn't look like a valid email address (e.g. name@example.com)`;
     } else if (seen.has(email.toLowerCase())) {
-      error = 'Duplicate email in file';
+      error = `"${email}" appears more than once in this file — only the first row for it was kept`;
     } else {
       seen.add(email.toLowerCase());
     }
 
-    return { rowNumber, name, email, error };
+    return { rowNumber, name, email, pathway, error };
   });
 }
 
@@ -351,10 +360,11 @@ export function DataIoView() {
 
   const emailColumn = headers.find((h) => columnRoles[h] === 'email') ?? null;
   const nameColumn = headers.find((h) => columnRoles[h] === 'name') ?? null;
+  const pathwayColumn = headers.find((h) => columnRoles[h] === 'pathway') ?? null;
 
   const validated = useMemo(
-    () => validateRows(dataRows, headers, nameColumn, emailColumn),
-    [dataRows, headers, nameColumn, emailColumn],
+    () => validateRows(dataRows, headers, nameColumn, emailColumn, pathwayColumn),
+    [dataRows, headers, nameColumn, emailColumn, pathwayColumn],
   );
   const validRows = validated.filter((r) => !r.error);
   const errorRows = validated.filter((r) => r.error);
@@ -446,7 +456,7 @@ export function DataIoView() {
     setEnrolling(true);
     try {
       const outcome = await bulkEnrollLearners(
-        validRows.map((r) => ({ name: r.name, email: r.email })),
+        validRows.map((r) => ({ name: r.name, email: r.email, pathway: r.pathway })),
         { notify: !muteEmails },
       );
       setResult(outcome);
@@ -846,6 +856,7 @@ export function DataIoView() {
                                 <SelectContent>
                                   <SelectItem value="name">Name</SelectItem>
                                   <SelectItem value="email">Email</SelectItem>
+                                  <SelectItem value="pathway">Pathway</SelectItem>
                                   <SelectItem value="ignore">Ignore</SelectItem>
                                 </SelectContent>
                               </Select>
@@ -854,6 +865,25 @@ export function DataIoView() {
                         </tr>
                       </thead>
                       <tbody>
+                        <tr style={{ borderBottom: '1px solid var(--nfcap-border)' }}>
+                          <td style={{ ...cellStyle, color: 'var(--ink-muted)' }} />
+                          {headers.map((h) => {
+                            const role = columnRoles[h] ?? 'ignore';
+                            const label =
+                              role === 'name'
+                                ? 'Name'
+                                : role === 'email'
+                                  ? 'Email'
+                                  : role === 'pathway'
+                                    ? 'Pathway'
+                                    : 'Ignore';
+                            return (
+                              <td key={h} style={{ ...cellStyle, fontWeight: 600 }} title={label}>
+                                {label}
+                              </td>
+                            );
+                          })}
+                        </tr>
                         {dataRows.slice(0, PREVIEW_ROWS).map((row, i) => (
                           <tr key={i} style={{ borderBottom: '1px solid var(--nfcap-border)' }}>
                             <td style={{ ...cellStyle, color: 'var(--ink-muted)' }}>{i + 1}</td>
@@ -900,8 +930,7 @@ export function DataIoView() {
                       >
                         {errorRows.map((r) => (
                           <li key={r.rowNumber}>
-                            Row {r.rowNumber}
-                            {r.email ? ` (${r.email})` : ''}: {r.error}
+                            Row {r.rowNumber}: {r.error}
                           </li>
                         ))}
                       </ul>
