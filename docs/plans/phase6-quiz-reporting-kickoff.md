@@ -1,5 +1,13 @@
 # Phase 6 remaining work — Admin Reporting Depth (#6) and Quiz Engine Depth (#8)
 
+**Status: both built, 2026-12-09. PR #56.** Feature #8 was browser-verified end-to-end against
+real seeded data (`learner@nfcap.demo` on Safety & Tools — draw count, scoring, and shuffle across
+attempts all confirmed live). Feature #6 is not yet browser-verified and its two new unit test
+files haven't run (no local Docker Postgres available where this was built) — see
+`docs/build/PHASE_6_PROGRESS.md`'s 2026-12-09 status update for the exact gap. The open-question
+section below (`EnrollmentSnapshot`) is still genuinely open — building #6 deliberately left the
+model untouched rather than deciding unilaterally.
+
 Planning pass, 2026-12-09. Not started yet — this is the investigation + task breakdown, written
 before touching code, per `docs/DEV-APPROACH.md`'s gate-before-build convention. Plane isn't
 connected in this environment (`CLAUDE.md`'s Agent skills section), so this doc is the ticket.

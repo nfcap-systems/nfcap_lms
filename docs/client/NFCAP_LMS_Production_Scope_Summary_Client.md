@@ -330,7 +330,7 @@ The plan for each phase follows. Full descriptions, roles, complexity and risk n
 - [ ] A trainee can message staff from inside the system and get a reply *(not built — schema and server actions exist with no UI on either side)*
 - [x] Announcements reach trainees and key events reliably notify
 - [x] A cohort can be enrolled from a spreadsheet in one action
-- [ ] Quiz retakes no longer reveal the answers, and reporting covers cohort trends *(quiz still reveals the correct answer on every result screen, and cohort-trend reporting is not built)*
+- [x] Quiz retakes no longer reveal the answers, and reporting covers cohort trends
 
 > ⚠️ **Decision needed:** how does NFCAP run cohort intakes? (affects *Cohorts & Deadlines*)
 
