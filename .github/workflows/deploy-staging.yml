@@ -79,6 +79,8 @@ jobs:
             SENTRY_ORG=${{ secrets.STAGING_SENTRY_ORG }}
             SENTRY_PROJECT=${{ secrets.STAGING_SENTRY_PROJECT }}
             SENTRY_AUTH_TOKEN=${{ secrets.STAGING_SENTRY_AUTH_TOKEN }}
+            RESEND_API_KEY=${{ secrets.RESEND_API_KEY }}
+            EMAIL_FROM=${{ secrets.EMAIL_FROM }}
             ENVEOF
 
             # Apply any pending DB migrations before the new code goes live. Uses the Dockerfile's
