@@ -9,9 +9,11 @@ import {
   createDraftQuestion,
   deleteQuestion,
   deleteQuestionEverywhere,
+  updateAssessmentSettings,
   updateQuestion,
 } from '@/lib/actions/curriculum';
 import { Button } from '@/components/admin-ui/button';
+import { Checkbox } from '@/components/admin-ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,6 +68,10 @@ export function QuizBankView({
   const [editingId, setEditingId] = useState<string | 'new' | null>(null);
   const [draft, setDraft] = useState(emptyDraft());
   const [submitting, setSubmitting] = useState(false);
+  // Keyed by course slug so switching the course filter never carries over another course's
+  // unsaved edits; a course with no entry here just falls back to its real saved settings.
+  const [settingsDrafts, setSettingsDrafts] = useState<Record<string, AssessmentSettings>>({});
+  const [savingSettings, setSavingSettings] = useState(false);
 
   const filtered = useMemo(() => {
     if (filter === ALL) return questions;
@@ -77,6 +83,7 @@ export function QuizBankView({
     filter !== ALL && filter !== UNATTACHED ? courses.find((c) => c.slug === filter) : null;
   const settings = filterCourse ? settingsByCourse[filterCourse.slug] : null;
   const editingQuestion = editingId !== 'new' ? questions.find((q) => q.id === editingId) : null;
+  const activeSettings = (filterCourse && settingsDrafts[filterCourse.slug]) || settings;
 
   const headerLabel =
     filter === ALL
@@ -144,11 +151,118 @@ export function QuizBankView({
               </SelectContent>
             </Select>
           </div>
-          {settings && (
-            <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 12 }}>
-              Pass threshold: {Math.round(settings.passThreshold * 100)}% · Attempts:{' '}
-              {settings.maxAttempts === null ? 'unlimited' : settings.maxAttempts} · Time limit:
-              none
+          {filterCourse && activeSettings && (
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'flex-end',
+                gap: 14,
+                marginBottom: 14,
+                padding: 10,
+                border: '1px solid var(--nfcap-border)',
+                borderRadius: 'var(--nfcap-radius-lg, 8px)',
+              }}
+            >
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="qb-pass-threshold">Pass threshold (%)</Label>
+                <Input
+                  id="qb-pass-threshold"
+                  type="number"
+                  min={1}
+                  max={100}
+                  style={{ width: 90 }}
+                  value={Math.round(activeSettings.passThreshold * 100)}
+                  onChange={(e) =>
+                    setSettingsDrafts((d) => ({
+                      ...d,
+                      [filterCourse.slug]: {
+                        ...activeSettings,
+                        passThreshold:
+                          Math.max(1, Math.min(100, Number(e.target.value) || 0)) / 100,
+                      },
+                    }))
+                  }
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="qb-max-attempts">Max attempts</Label>
+                <Input
+                  id="qb-max-attempts"
+                  type="number"
+                  min={1}
+                  placeholder="Unlimited"
+                  style={{ width: 100 }}
+                  value={activeSettings.maxAttempts ?? ''}
+                  onChange={(e) =>
+                    setSettingsDrafts((d) => ({
+                      ...d,
+                      [filterCourse.slug]: {
+                        ...activeSettings,
+                        maxAttempts:
+                          e.target.value === '' ? null : Math.max(1, Number(e.target.value)),
+                      },
+                    }))
+                  }
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="qb-questions-per-attempt">Questions per attempt</Label>
+                <Input
+                  id="qb-questions-per-attempt"
+                  type="number"
+                  min={1}
+                  placeholder="All"
+                  style={{ width: 100 }}
+                  value={activeSettings.questionsPerAttempt ?? ''}
+                  onChange={(e) =>
+                    setSettingsDrafts((d) => ({
+                      ...d,
+                      [filterCourse.slug]: {
+                        ...activeSettings,
+                        questionsPerAttempt:
+                          e.target.value === '' ? null : Math.max(1, Number(e.target.value)),
+                      },
+                    }))
+                  }
+                />
+              </div>
+              <div className="flex items-center gap-2" style={{ paddingBottom: 6 }}>
+                <Checkbox
+                  id="qb-randomize-order"
+                  checked={activeSettings.randomizeOrder}
+                  onCheckedChange={(checked) =>
+                    setSettingsDrafts((d) => ({
+                      ...d,
+                      [filterCourse.slug]: { ...activeSettings, randomizeOrder: checked === true },
+                    }))
+                  }
+                />
+                <Label htmlFor="qb-randomize-order">Randomize order</Label>
+              </div>
+              <Button
+                size="sm"
+                disabled={savingSettings}
+                onClick={async () => {
+                  setSavingSettings(true);
+                  try {
+                    await updateAssessmentSettings(filterCourse.slug, activeSettings);
+                    toast.success('Quiz settings saved');
+                    setSettingsDrafts((d) => {
+                      const next = { ...d };
+                      delete next[filterCourse.slug];
+                      return next;
+                    });
+                    router.refresh();
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : 'Could not save quiz settings.');
+                  } finally {
+                    setSavingSettings(false);
+                  }
+                }}
+              >
+                Save settings
+              </Button>
             </div>
           )}
           {filtered.length === 0 ? (
@@ -204,7 +318,9 @@ export function QuizBankView({
                             toast.success(`Attached to ${c.title}`);
                             router.refresh();
                           } catch (e) {
-                            toast.error(e instanceof Error ? e.message : 'Could not attach the question.');
+                            toast.error(
+                              e instanceof Error ? e.message : 'Could not attach the question.',
+                            );
                           }
                         }}
                       >
@@ -313,7 +429,9 @@ export function QuizBankView({
                         setEditingId(null);
                         router.refresh();
                       } catch (e) {
-                        toast.error(e instanceof Error ? e.message : 'Could not delete the question.');
+                        toast.error(
+                          e instanceof Error ? e.message : 'Could not delete the question.',
+                        );
                       } finally {
                         setSubmitting(false);
                       }

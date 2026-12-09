@@ -304,6 +304,34 @@ export async function attachExistingQuestion(
   revalidateCourse(courseSlug);
 }
 
+export type AssessmentSettingsInput = {
+  passThreshold: number;
+  maxAttempts: number | null;
+  questionsPerAttempt: number | null;
+  randomizeOrder: boolean;
+};
+
+/** Quiz Engine Depth (Phase 6 #8) — the four `Assessment` fields `createCourse` never sets past
+ * its `passThreshold: 0.75` default. Admin-editable here so a course's quiz can actually draw a
+ * random subset / randomize order / cap attempts instead of being stuck at the schema defaults
+ * forever. */
+export async function updateAssessmentSettings(
+  courseSlug: string,
+  settings: AssessmentSettingsInput,
+): Promise<void> {
+  await requireAdmin();
+  const course = await prisma.course.findUniqueOrThrow({
+    where: { slug: courseSlug },
+    select: { assessment: { select: { id: true } } },
+  });
+  if (!course.assessment) throw new Error(`Course "${courseSlug}" has no assessment to configure.`);
+  await prisma.assessment.update({
+    where: { id: course.assessment.id },
+    data: settings,
+  });
+  revalidateCourse(courseSlug);
+}
+
 export type UpdateQuestionInput = {
   prompt: string;
   options: string[];
