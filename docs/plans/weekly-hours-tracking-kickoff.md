@@ -41,3 +41,42 @@ status (a separate, informational mechanism) is unchanged.
   superpowers:writing-plans. Handed to the executor session 2026-12-10, Phase B (the 3 mockup
   boards) reassigned to the executor rather than the lead per the user's direction — kept to
   gate order (no Phase C UI task starts before Phase B's boards are approved).
+- 2026-12-10 — **Task 10 (whole-feature review) closed out.** A fresh, context-free subagent
+  reviewed the full `stage...feature/weekly-hours-tracking` diff against this plan's Review Focus
+  list. Two real issues found and fixed, committed `4d1f598`:
+  1. `getBehindOnHoursLearners` filtered `CourseWeekStatus` to unmet rows *before* picking the
+     most-recent one, so a learner who failed a past week but has since caught up stayed flagged
+     against that stale week forever (the nightly sweep only ever upserts the current week's row,
+     frozen once the week ends). Fixed to pick the latest week regardless of status, then check if
+     *that* one is unmet. Regression test added.
+  2. `ThisWeekPanel.tsx` ('use client') imported from `weekly-schedule.ts`, which also holds a
+     module-scope `prisma` import for its DB-querying siblings — whether that stayed out of the
+     client bundle depended on tree-shaking. Split the pure calc functions into
+     `src/lib/weekly-schedule-calc.ts` (no `prisma` import); the client component now imports that
+     directly.
+
+  `agent-browser` verification (blocked earlier in the session — no Chrome in the execution
+  sandbox and the installer failed on a cert error reaching Google's CDN) was unblocked once it was
+  pointed at the already-installed CLI with `--executable-path` to Microsoft Edge, which is present
+  on the machine. Verified against the real dev server (port 3100 — port 3000 on this machine turns
+  out to be a different project's server) with real seeded data:
+  - `ThisWeekPanel` (learner@nfcap.demo / Tile Setter) renders correctly: "Behind" badge, Mon–Fri
+    calendar grid with Lecture/Hands-on blocks, logged-hours totals.
+  - `/admin/analytics`'s "Behind on weekly hours" card initially showed empty, which looked wrong
+    given the above — root cause was that the nightly cron sweep (`runWeeklyHoursStatusSweep`) had
+    simply never run in this dev environment, so `CourseWeekStatus` had zero rows. Not a bug: the
+    card is a sweep-persisted, necessarily day-stale snapshot by design, while `ThisWeekPanel`
+    computes its own status live. **Caveat for whoever stands up a new environment: the admin card
+    will show "no one is behind" until the sweep has run at least once — don't read an empty card
+    on a fresh/staging environment as "all clear."** Ran the sweep manually to confirm; the card
+    then correctly agreed with `ThisWeekPanel`.
+  - Found, during the same pass, that the course page simultaneously shows "Course complete" /
+    "100%" while the module-completion gate locks most of the lesson list, because the gate has no
+    exemption for completions that predate the `LessonTimeSpent` model it reads. Flagged to and
+    deferred by the user — no real learners exist in production yet, so nothing is locked out
+    today. Recorded as `D-18` in `docs/build/DEFECTS_AND_HARDENING.md`; revisit before the first
+    real cohort onboards.
+
+  Full unit suite remains blocked on local Docker Postgres (CI-only, unchanged from before). Branch
+  is fully committed on `feature/weekly-hours-tracking`, not pushed or merged — per standing project
+  rule, push/merge is a separate, later step.
