@@ -56,6 +56,7 @@ type DbCourse = Awaited<ReturnType<typeof findCourses>>[number];
 function mapCourse(db: DbCourse): AdminCourse {
   return {
     id: db.slug,
+    code: db.code,
     title: db.title,
     description: db.description,
     category: db.category,
@@ -65,9 +66,11 @@ function mapCourse(db: DbCourse): AdminCourse {
     published: db.isPublished,
     sections: db.sections.map((section) => ({
       id: section.id,
+      code: section.code,
       title: section.title,
       lessons: section.lessons.map((lesson): Lesson => ({
         id: lesson.id,
+        code: lesson.code,
         title: lesson.title,
         type: lesson.type.toLowerCase() as LessonType,
         durationMinutes: lesson.durationMinutes,

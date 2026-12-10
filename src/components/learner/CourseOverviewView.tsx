@@ -195,6 +195,7 @@ export function CourseOverviewView({
               {course.title}
             </div>
             <div style={{ display: 'flex', gap: 20, marginTop: 14, flexWrap: 'wrap' }}>
+              {course.code && <MetaChip icon="clipboard">{course.code}</MetaChip>}
               <MetaChip icon="clock">{hours}h total</MetaChip>
               <MetaChip icon="book">{total} lessons</MetaChip>
               <MetaChip icon="clipboard">1 practical evidence submission</MetaChip>
@@ -246,6 +247,7 @@ export function CourseOverviewView({
                     padding: '14px 20px 8px',
                   }}
                 >
+                  {section.code && <span style={{ marginRight: 6 }}>{section.code}</span>}
                   {section.title}
                 </div>
                 {section.lessons.map((lesson) => {
@@ -296,6 +298,11 @@ export function CourseOverviewView({
                       <span
                         style={{ flex: 1, color: complete ? 'var(--ink)' : 'var(--ink-muted)' }}
                       >
+                        {lesson.code && (
+                          <span style={{ marginRight: 6, color: 'var(--ink-muted)' }}>
+                            {lesson.code}
+                          </span>
+                        )}
                         {lesson.title}
                       </span>
                       <span style={{ color: 'var(--ink-muted)' }}>

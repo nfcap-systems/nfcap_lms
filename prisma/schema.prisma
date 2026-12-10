@@ -22,6 +22,20 @@ enum LessonType {
   RESOURCE
 }
 
+enum Weekday {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+}
+
+enum ScheduleBlockKind {
+  LECTURE
+  HANDS_ON
+  REVIEW
+}
+
 enum EvidenceStatus {
   PENDING
   APPROVED
@@ -59,6 +73,8 @@ model Course {
   /// Human-readable route/lookup key (e.g. "safety-tools"). Distinct from `id` so routes stay
   /// readable while every relation still targets the stable cuid.
   slug           String       @unique
+  /// The client's own module code (e.g. "NFCAP-TS-APP-001"), where the curriculum source names one.
+  code           String?
   title          String
   description    String
   category       String
@@ -112,6 +128,8 @@ model Section {
   id       String @id @default(cuid())
   courseId String
   course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  /// The client's own module code (e.g. "NFCAP-TS-APP-001"), where the curriculum source names one.
+  code     String?
   title    String
   /// Display order among sibling sections of the same course.
   order    Int
@@ -125,6 +143,8 @@ model Lesson {
   id              String     @id @default(cuid())
   sectionId       String
   section         Section    @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  /// The client's own lesson code (e.g. "AF1-6MT1"), where the curriculum source names one.
+  code            String?
   title           String
   type            LessonType
   durationMinutes Int
@@ -134,11 +154,29 @@ model Lesson {
   /// Display order among sibling lessons of the same section.
   order           Int
 
-  blocks      ContentBlock[]
-  completions CompletedLesson[]
-  timeSpent   LessonTimeSpent[]
+  blocks         ContentBlock[]
+  completions    CompletedLesson[]
+  timeSpent      LessonTimeSpent[]
+  scheduleBlocks LessonScheduleBlock[]
 
   @@index([sectionId])
+}
+
+/// The literal day-by-day schedule a lesson's hours were drawn from in a client-supplied course
+/// schedule (e.g. docs/.../Course_Schedule_NFCAP_Tile Setter.pdf) — a lesson can have more than one
+/// LECTURE block (split across two weekdays) alongside its HANDS_ON/REVIEW block. durationMinutes/
+/// handsOnMinutes above stay the aggregate totals every existing consumer reads; this is the
+/// granular record underneath, display/reference only.
+model LessonScheduleBlock {
+  id       String            @id @default(cuid())
+  lessonId String
+  lesson   Lesson            @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  weekday  Weekday
+  kind     ScheduleBlockKind
+  minutes  Int
+  order    Int
+
+  @@index([lessonId])
 }
 
 enum ContentBlockType {

@@ -24,6 +24,8 @@ export type ContentBlock = {
 
 export type Lesson = {
   id: string;
+  /** The client curriculum's own lesson code (e.g. "AF1-6MT1"), where the source names one. */
+  code?: string | null;
   title: string;
   type: LessonType;
   durationMinutes: number;
@@ -34,6 +36,8 @@ export type Lesson = {
 
 export type Section = {
   id: string;
+  /** The client curriculum's own module code (e.g. "NFCAP-TS-APP-001"), where the source names one. */
+  code?: string | null;
   title: string;
   lessons: Lesson[];
 };
@@ -74,6 +78,8 @@ export type AssessmentCriterion = {
 
 export type Course = {
   id: string;
+  /** The client curriculum's own module code (e.g. "NFCAP-TS-APP-001"), where the source names one. */
+  code?: string | null;
   title: string;
   description: string;
   category: string;

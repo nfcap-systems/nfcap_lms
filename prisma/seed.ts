@@ -19,13 +19,19 @@ type SeedCriterion = {
   photoRequired: boolean;
   mandatoryForCertification: boolean;
 };
+type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY';
+type ScheduleBlockKind = 'LECTURE' | 'HANDS_ON' | 'REVIEW';
+type SeedScheduleBlock = { weekday: Weekday; kind: ScheduleBlockKind; hours: number };
 type SeedLesson = {
+  code: string;
   title: string;
   type: 'VIDEO' | 'TEXT' | 'IMAGE' | 'RESOURCE';
   durationMinutes: number;
+  handsOnMinutes: number;
   body: string;
   src?: string;
   resourceLabel?: string;
+  schedule: SeedScheduleBlock[];
 };
 type SeedBlock = { type: 'TEXT' | 'IMAGE' | 'VIDEO'; content: string; url?: string };
 
@@ -43,444 +49,208 @@ function lessonBlocks(lesson: SeedLesson): SeedBlock[] {
   }
   return blocks;
 }
-type SeedSection = { title: string; lessons: SeedLesson[] };
+
+// A lesson's classroom hour(s) land on one or more specific weekdays (e.g. AF1-6MT4 splits Wed+Thu);
+// its hands-on (or, for the two review lessons, review) block is always Friday in the source PDF.
+// L/H/R build one LessonScheduleBlock each; `lesson()` derives the aggregate durationMinutes/
+// handsOnMinutes every existing consumer reads from the same blocks, so the two can't drift.
+const L = (weekday: Weekday, hours: number): SeedScheduleBlock => ({ weekday, kind: 'LECTURE', hours });
+const H = (weekday: Weekday, hours: number): SeedScheduleBlock => ({ weekday, kind: 'HANDS_ON', hours });
+const R = (weekday: Weekday, hours: number): SeedScheduleBlock => ({ weekday, kind: 'REVIEW', hours });
+
+function lesson(code: string, title: string, schedule: SeedScheduleBlock[]): SeedLesson {
+  const durationMinutes = schedule
+    .filter((b) => b.kind !== 'HANDS_ON')
+    .reduce((sum, b) => sum + b.hours * 60, 0);
+  const handsOnMinutes = schedule
+    .filter((b) => b.kind === 'HANDS_ON')
+    .reduce((sum, b) => sum + b.hours * 60, 0);
+  return {
+    code,
+    title,
+    type: 'TEXT',
+    durationMinutes,
+    handsOnMinutes,
+    body: `Content for "${title}" is pending authoring — imported from the NFCAP Tile Setter course schedule (lesson ${code}). Real lesson content (video/text/images) is a separate authoring pass, same as the assessment criteria below.`,
+    schedule,
+  };
+}
+
+type SeedSection = { code: string; title: string; lessons: SeedLesson[] };
+
+// A module (week) in the client's course schedule — one row of MODULE CODE/MODULES — maps to a
+// Section of the single Tile Setter Course, not a Course of its own. The PDF's own header gives
+// the whole 10-week schedule exactly one code (NFCAP/TS/APPREN/002) and calls itself a "COURSE
+// SCHEDULE"; the per-week "MODULE CODE" rows are sub-groupings inside that one course.
+function module_(code: string, title: string, lessons: SeedLesson[]): SeedSection {
+  return { code, title, lessons };
+}
+
 type SeedCourse = {
   slug: string;
+  code: string;
   title: string;
   description: string;
   category: string;
   access: 'OPEN' | 'RESTRICTED';
   pathwayOrder: number;
   evidencePrompt: string;
-  passThreshold: number;
+  // Empty = no Assessment is seeded for this course yet. The PDF carries no quiz-question content
+  // (only two "Review Quiz" checkpoint lessons, modeled as TEXT lessons with a REVIEW schedule
+  // block below) — real questions are deferred the same way AssessmentCriterion content is.
   questions: SeedQuestion[];
   criteria: SeedCriterion[];
   sections: SeedSection[];
 };
 
-// Transcribed from src/lib/mock-data.ts (docs/product/PRODUCT_CONTEXT.md Section 5/8: one apprenticeship
-// pathway made of multiple courses). Kept as the literal seed data source now that mock-data.ts
-// is being retired in favor of real DB rows.
-const courses: SeedCourse[] = [
-  {
-    slug: 'safety-tools',
-    title: 'Safety & Tools',
-    description:
-      'Job-site safety fundamentals and the hand and power tools used throughout the flooring trade.',
-    category: 'Foundations',
-    access: 'OPEN',
-    pathwayOrder: 1,
-    evidencePrompt:
-      'Submit a photo and short description showing correct PPE use and a clear, hazard-free work area on an active or practice job site.',
-    passThreshold: 0.75,
-    questions: [
-      {
-        prompt: 'What should you do first if you spot a hazard on the job site?',
-        options: [
-          'Finish your current task, then mention it at lunch',
-          'Report it immediately to your supervisor',
-          'Move it yourself without telling anyone',
-          'Ignore it if it isn’t blocking your work area',
-        ],
-        correctIndex: 1,
-      },
-      {
-        prompt: 'Which of these is required PPE knowledge under OSHA basics for flooring crews?',
-        options: [
-          'PPE is optional if the job is running behind schedule',
-          'Walkways can be blocked temporarily by tools and material',
-          'You are responsible for wearing required PPE and reporting hazards',
-          'Only your supervisor is responsible for job-site safety',
-        ],
-        correctIndex: 2,
-      },
-      {
-        prompt: 'A tool used for cutting flooring material and scoring lines is the:',
-        options: ['Tapping block', 'Utility knife', 'Pull bar', 'Chalk line'],
-        correctIndex: 1,
-      },
-      {
-        prompt: 'Before operating any powered equipment on site, you should:',
-        options: [
-          'Skip the checklist if the tool was used yesterday',
-          'Complete the pre-use power tool safety checklist',
-          'Only check the power cord',
-          'Wait for a coworker to check it for you',
-        ],
-        correctIndex: 1,
-      },
-    ],
-    criteria: [
-      {
-        title: '[PLACEHOLDER] Correct PPE worn',
-        guidance: 'Photo shows hard hat, safety glasses, and gloves worn correctly for the task.',
-        photoRequired: true,
-        mandatoryForCertification: true,
-      },
-      {
-        title: '[PLACEHOLDER] Work area free of hazards',
-        guidance: 'Photo shows a clear, organized work area with no trip or fall hazards visible.',
-        photoRequired: true,
-        mandatoryForCertification: true,
-      },
-    ],
-    sections: [
-      {
-        title: 'Job-Site Safety',
-        lessons: [
-          {
-            title: 'PPE & Hazard Awareness',
-            type: 'VIDEO',
-            durationMinutes: 8,
-            src: 'https://example.com/video/ppe-hazard-awareness.mp4',
-            body: 'Overview of required personal protective equipment and how to spot common job-site hazards before they cause injury.',
-          },
-          {
-            title: 'OSHA Basics for Flooring Crews',
-            type: 'TEXT',
-            durationMinutes: 6,
-            body: 'OSHA sets minimum safety standards for construction sites. As a flooring apprentice, you are responsible for wearing required PPE, reporting hazards immediately, keeping walkways clear of tools and material, and following lockout/tagout procedures around any powered equipment. Your site supervisor will walk through site-specific rules on your first day, but these baseline responsibilities apply on every job.',
-          },
-          {
-            title: 'Safety Signage Reference',
-            type: 'IMAGE',
-            durationMinutes: 3,
-            src: 'https://example.com/images/safety-signage-reference.png',
-            body: 'Common warning, mandatory, and prohibition signage you will encounter on active job sites.',
-          },
-        ],
-      },
-      {
-        title: 'Hand & Power Tools',
-        lessons: [
-          {
-            title: 'Essential Hand Tools',
-            type: 'TEXT',
-            durationMinutes: 7,
-            body: 'A flooring apprentice’s starter kit typically includes a utility knife, chalk line, tape measure, notched trowel, tapping block, pull bar, and knee pads. Each tool has a specific role in layout, cutting, and installation — later lessons cover technique for each.',
-          },
-          {
-            title: 'Power Tool Safety Checklist',
-            type: 'RESOURCE',
-            durationMinutes: 4,
-            src: 'https://example.com/resources/power-tool-safety-checklist.pdf',
-            resourceLabel: 'Power Tool Safety Checklist.pdf',
-            body: 'Printable pre-use checklist for saws, nailers, and floor grinders. Review before operating any powered equipment on site.',
-          },
-        ],
-      },
-    ],
-  },
-  {
-    slug: 'flooring-fundamentals',
-    title: 'Flooring Fundamentals',
-    description:
-      'Core concepts every flooring installer needs: subfloor prep, moisture testing, and material handling.',
-    category: 'Foundations',
-    access: 'OPEN',
-    pathwayOrder: 2,
-    evidencePrompt:
-      'Submit a photo and short description of a subfloor you assessed, including how you checked flatness and moisture before installation.',
-    passThreshold: 0.75,
-    questions: [
-      {
-        prompt: 'What should be assessed before any flooring installation begins?',
-        options: [
-          'Only the room’s paint color',
-          'Subfloor flatness, moisture, and structural soundness',
-          'The homeowner’s furniture layout',
-          'The manufacturer’s warranty terms',
-        ],
-        correctIndex: 1,
-      },
-      {
-        prompt: 'Which method reads relative humidity directly from within the slab?',
-        options: [
-          'Calcium chloride test',
-          'Relative humidity probe',
-          'Visual inspection',
-          'Tape measure',
-        ],
-        correctIndex: 1,
-      },
-      {
-        prompt: 'Why must wood and laminate flooring acclimate before installation?',
-        options: [
-          'To match the temperature and humidity of the install environment and prevent buckling/gapping',
-          'To make the material easier to cut',
-          'It is only a cosmetic recommendation',
-          'To reduce shipping weight',
-        ],
-        correctIndex: 0,
-      },
-      {
-        prompt: 'Correct material handling primarily helps prevent:',
-        options: [
-          'Slower delivery times',
-          'Damage to flooring material before it reaches the subfloor',
-          'Increased material cost',
-          'Changes to the room’s layout',
-        ],
-        correctIndex: 1,
-      },
-    ],
-    criteria: [
-      {
-        title: '[PLACEHOLDER] Subfloor flatness checked',
-        guidance: 'Photo shows a straightedge or level being used to check subfloor flatness.',
-        photoRequired: true,
-        mandatoryForCertification: true,
-      },
-      {
-        title: '[PLACEHOLDER] Moisture tested before installation',
-        guidance:
-          'Photo or description of a moisture test performed on the subfloor before installing flooring.',
-        photoRequired: false,
-        mandatoryForCertification: true,
-      },
-    ],
-    sections: [
-      {
-        title: 'Subfloor Preparation',
-        lessons: [
-          {
-            title: 'Reading a Subfloor',
-            type: 'VIDEO',
-            durationMinutes: 10,
-            src: 'https://example.com/video/reading-a-subfloor.mp4',
-            body: 'How to assess subfloor flatness, moisture, and structural soundness before any installation begins.',
-          },
-          {
-            title: 'Moisture Testing Methods',
-            type: 'TEXT',
-            durationMinutes: 6,
-            body: 'Excess subfloor moisture is one of the leading causes of flooring failure. Calcium chloride tests, relative humidity probes, and moisture meters each have different use cases — this lesson compares when to use each method and how to read the results against manufacturer thresholds.',
-          },
-        ],
-      },
-      {
-        title: 'Material Handling',
-        lessons: [
-          {
-            title: 'Acclimating Flooring Materials',
-            type: 'TEXT',
-            durationMinutes: 5,
-            body: 'Wood and laminate flooring must acclimate to the installation environment’s temperature and humidity for the manufacturer-specified period before installation — skipping this step is a common cause of buckling and gapping after install.',
-          },
-          {
-            title: 'Material Handling Reference',
-            type: 'IMAGE',
-            durationMinutes: 3,
-            src: 'https://example.com/images/material-handling-reference.png',
-            body: 'Correct stacking, storage, and carrying technique to avoid damaging flooring material before it reaches the subfloor.',
-          },
-        ],
-      },
-    ],
-  },
-  {
-    slug: 'tile-installation',
-    title: 'Tile Installation',
-    description:
-      'Layout, setting, and finishing techniques for ceramic and porcelain tile installation.',
-    category: 'Trade Skills',
-    access: 'RESTRICTED',
-    pathwayOrder: 3,
-    evidencePrompt:
-      'Submit a photo and short description of a tile layout or setting job you completed, noting the trowel size and pattern used.',
-    passThreshold: 0.75,
-    questions: [
-      {
-        prompt: 'Before applying thinset, you should first:',
-        options: [
-          'Establish reference lines and dry-fit the layout',
-          'Mix a double batch of thinset',
-          'Grout the first row',
-          'Remove all reference marks from the floor',
-        ],
-        correctIndex: 0,
-      },
-      {
-        prompt: 'When calculating material needs, you should factor in:',
-        options: [
-          'Only the exact square footage with no waste allowance',
-          'Waste percentage for the chosen pattern',
-          'The tile manufacturer’s stock ticker',
-          'The homeowner’s moving date',
-        ],
-        correctIndex: 1,
-      },
-      {
-        prompt: 'Full thinset coverage depends most on:',
-        options: [
-          'Grout color selection',
-          'Correct trowel notch size and angle for the tile format',
-          'Room temperature only',
-          'The brand of tile spacers used',
-        ],
-        correctIndex: 1,
-      },
-      {
-        prompt: 'Grout cure time and sealing guidance should be based on:',
-        options: [
-          'A general rule of thumb regardless of product',
-          'The grouting reference guide for the products used',
-          'How the tile looks after one hour',
-          'The next crew’s schedule only',
-        ],
-        correctIndex: 1,
-      },
-    ],
-    criteria: [
-      {
-        title: '[PLACEHOLDER] Layout dry-fit confirmed',
-        guidance: 'Photo shows a dry-fit layout checked against the room before setting tile.',
-        photoRequired: true,
-        mandatoryForCertification: true,
-      },
-      {
-        title: '[PLACEHOLDER] Correct trowel size and pattern used',
-        guidance: 'Photo of the set tile showing even trowel ridges and the stated pattern.',
-        photoRequired: true,
-        mandatoryForCertification: true,
-      },
-    ],
-    sections: [
-      {
-        title: 'Layout & Planning',
-        lessons: [
-          {
-            title: 'Establishing a Tile Layout',
-            type: 'VIDEO',
-            durationMinutes: 9,
-            src: 'https://example.com/video/establishing-a-tile-layout.mp4',
-            body: 'Finding your reference lines and dry-fitting a layout before any thinset goes down.',
-          },
-          {
-            title: 'Calculating Material Needs',
-            type: 'TEXT',
-            durationMinutes: 5,
-            body: 'How to calculate square footage, factor in waste percentage for the pattern chosen, and order enough tile, thinset, and grout for the job.',
-          },
-        ],
-      },
-      {
-        title: 'Setting & Finishing',
-        lessons: [
-          {
-            title: 'Trowel Technique & Coverage',
-            type: 'VIDEO',
-            durationMinutes: 11,
-            src: 'https://example.com/video/trowel-technique-and-coverage.mp4',
-            body: 'Achieving full thinset coverage with correct trowel notch size and angle for the tile format being set.',
-          },
-          {
-            title: 'Grouting Reference Guide',
-            type: 'RESOURCE',
-            durationMinutes: 4,
-            src: 'https://example.com/resources/grouting-reference-guide.pdf',
-            resourceLabel: 'Grouting Reference Guide.pdf',
-            body: 'Cure times, grout selection, and sealing guidance for common tile installations.',
-          },
-        ],
-      },
-    ],
-  },
-  {
-    slug: 'professionalism',
-    title: 'Professionalism',
-    description:
-      'Workplace conduct, client communication, and the expectations of a working flooring professional.',
-    category: 'Career Readiness',
-    access: 'RESTRICTED',
-    pathwayOrder: 4,
-    evidencePrompt:
-      'Submit a short description of a client interaction or on-site situation where you applied professional communication or reliability.',
-    passThreshold: 0.75,
-    questions: [
-      {
-        prompt: 'When a project is running behind schedule, you should:',
-        options: [
-          'Say nothing until the client asks',
-          'Communicate the delay proactively and set clear expectations',
-          'Blame another trade on the job site',
-          'Speed up by skipping safety steps',
-        ],
-        correctIndex: 1,
-      },
-      {
-        prompt: 'One of the most valued traits on a crew is:',
-        options: [
-          'Working alone whenever possible',
-          'Reliability',
-          'Speed over quality',
-          'Avoiding client contact',
-        ],
-        correctIndex: 1,
-      },
-      {
-        prompt: 'If you need to be absent from a scheduled shift, you should:',
-        options: [
-          'Communicate the absence in advance when possible',
-          'Not show up and explain later if asked',
-          'Send a coworker in your place without telling anyone',
-          'Wait until the next shift to mention it',
-        ],
-        correctIndex: 0,
-      },
-      {
-        prompt: 'Respecting the schedules of other trades on a shared job site means:',
-        options: [
-          'Working around their access needs and timelines',
-          'Prioritizing your own schedule at all times',
-          'Only relevant on large commercial jobs',
-          'Not part of a flooring installer’s responsibility',
-        ],
-        correctIndex: 0,
-      },
-    ],
-    criteria: [
-      {
-        title: '[PLACEHOLDER] Professional communication demonstrated',
-        guidance: 'Short written account of a client or crew interaction handled professionally.',
-        photoRequired: false,
-        mandatoryForCertification: true,
-      },
-      {
-        title: '[PLACEHOLDER] Reliability demonstrated',
-        guidance: 'Short written account of punctuality or schedule coordination on a job site.',
-        photoRequired: false,
-        mandatoryForCertification: false,
-      },
-    ],
-    sections: [
-      {
-        title: 'On the Job',
-        lessons: [
-          {
-            title: 'Client Communication Basics',
-            type: 'VIDEO',
-            durationMinutes: 7,
-            src: 'https://example.com/video/client-communication-basics.mp4',
-            body: 'Setting expectations, communicating delays, and handling on-site questions professionally.',
-          },
-          {
-            title: 'Time & Attendance Expectations',
-            type: 'TEXT',
-            durationMinutes: 4,
-            body: 'Reliability is one of the most valued traits on a crew. This lesson covers what employers expect around punctuality, communicating absences, and respecting the schedules of other trades on a shared job site.',
-          },
-        ],
-      },
-    ],
-  },
+// Transcribed from docs/.../Course_Schedule_NFCAP_Tile Setter.pdf (NFCAP/TS/APPREN/002) — the
+// client's real Tile Setter course: one Course, 10 weekly Sections (modules), 43 Lessons. Lesson
+// body content, quiz questions, and assessment criteria are still placeholder/pending — only the
+// module/lesson structure, titles, codes, and lecture/hands-on hours come from the real PDF.
+const tileSetterCourse: SeedCourse = {
+  slug: 'tile-setter',
+  code: 'NFCAP/TS/APPREN/002',
+  title: 'Tile Setter',
+  description:
+    'The NFCAP Tile Setter apprenticeship: 10 weekly modules covering job-site orientation, tools, apprenticeship fundamentals, materials and equipment, and program readiness.',
+  category: 'Trade Apprenticeship',
+  access: 'OPEN',
+  pathwayOrder: 1,
+  evidencePrompt:
+    'Submit a photo and short description demonstrating what you learned across the Tile Setter program.',
+  questions: [],
+  criteria: [
+    {
+      title: '[PLACEHOLDER] Core skill demonstrated',
+      guidance: 'Photo or description showing correct, hands-on application of tile-setting technique.',
+      photoRequired: true,
+      mandatoryForCertification: true,
+    },
+    {
+      title: '[PLACEHOLDER] Safe, correct technique followed',
+      guidance: 'Photo or description confirming safe, correct technique during hands-on training.',
+      photoRequired: false,
+      mandatoryForCertification: false,
+    },
+  ],
+  sections: [
+    module_('NFCAP-TS-APP-001', 'Introduction', [
+      lesson('AF1-6MT1', 'Orientation to the Job', [L('MONDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT2', 'Construction Safety Awareness', [L('TUESDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT3', 'Tile Specify Safety Awareness', [L('WEDNESDAY', 1), H('FRIDAY', 1)]),
+      lesson('AF1-6MT4', 'Safety Orientation, Part 1', [
+        L('WEDNESDAY', 1),
+        L('THURSDAY', 2),
+        H('FRIDAY', 1),
+      ]),
+      lesson('AF1-6MT5', 'Safety Orientation, Part 2', [L('THURSDAY', 1), H('FRIDAY', 1)]),
+      lesson('AF1-6MT6', 'Safety Orientation, Part 3', [L('TUESDAY', 1), H('FRIDAY', 1)]),
+    ]),
+    module_('NFCAP-TS-APP-002', 'Tools of the Trade', [
+      lesson('AF1-6MT7', 'Hand Tool Orientation', [L('MONDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT8', 'Cutting Tool Orientation', [L('TUESDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT9', 'Electrical Tool Orientation', [L('WEDNESDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT10', 'What to Expect on the Job', [L('THURSDAY', 3), H('FRIDAY', 1)]),
+    ]),
+    module_('NFCAP-TS-APP-003', 'Introduction to the Apprenticeship Function', [
+      lesson('AF1-6MT11', 'Apprenticeship Program', [L('MONDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT12', 'Markets That Use Tile', [L('TUESDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT13', 'Related Products and Industries', [L('WEDNESDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT14', 'History of Tile', [L('THURSDAY', 3), H('FRIDAY', 1)]),
+    ]),
+    module_('NFCAP-TS-APP-004', 'Equipments and Materials - Part 1', [
+      lesson('AF1-6MT15', 'Trims and Profiles', [L('MONDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT16', 'Bonding Materials', [L('TUESDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT17', 'Introduction to Grouts', [L('WEDNESDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT18', 'Preparation Materials', [L('THURSDAY', 3), H('FRIDAY', 1)]),
+    ]),
+    module_('NFCAP-TS-APP-005', 'Equipments and Materials - Part 2', [
+      lesson('AF1-6MT19', 'Primers', [L('MONDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT20', 'Waterproof Membranes', [L('TUESDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT21', 'Crack Isolation Membranes', [L('WEDNESDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT22', 'Mortar Beds and Admixtures', [L('THURSDAY', 3), H('FRIDAY', 1)]),
+    ]),
+    module_('NFCAP-TS-APP-006', 'Equipments and Materials - Part 3', [
+      lesson('AF1-6MT23', 'Cleaners and Sealers', [L('MONDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT24', 'Sealants', [L('TUESDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT25', 'Reference Manuals', [L('WEDNESDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT26', 'Cutting Tools Knowledge', [L('THURSDAY', 2), H('FRIDAY', 1)]),
+    ]),
+    module_('NFCAP-TS-APP-007', 'Equipments and Materials - Part 4', [
+      lesson('AF1-6MT27', 'Hand Tools Knowledge', [L('MONDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT28', 'Grinding Tools Knowledge', [L('TUESDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT29', 'Mixing Tools Knowledge', [L('WEDNESDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT30', 'Demolition Tools Knowledge', [L('THURSDAY', 2), H('FRIDAY', 1)]),
+    ]),
+    module_('NFCAP-TS-APP-008', 'Equipments and Materials - Part 5', [
+      lesson('AF1-6MT31', 'Elevation Equipment', [L('MONDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT32', 'Power Tools Knowledge', [L('TUESDAY', 3), H('FRIDAY', 2)]),
+      lesson('AF1-6MT33', 'Warehouses', [L('WEDNESDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT34', 'Orientation Review Quiz', [R('THURSDAY', 2), R('FRIDAY', 1)]),
+    ]),
+    module_('NFCAP-TS-APP-009', 'Program Readiness - Part 1', [
+      lesson('AF1-6MT35', 'Grouts', [L('MONDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT36', 'Cement Based Grouts', [L('TUESDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT37', 'Epoxy Grout', [L('WEDNESDAY', 3), H('FRIDAY', 2)]),
+      lesson('AF1-6MT38', 'High Performance Cement Grout', [L('THURSDAY', 2), H('FRIDAY', 1)]),
+    ]),
+    module_('NFCAP-TS-APP-010', 'Program Readiness - Part 2', [
+      lesson('AF1-6MT39', 'Ready to Use Grout', [L('MONDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT40', 'Multi-Functional Floor Machines', [L('TUESDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT41', 'Grout Problems and Remedies', [L('WEDNESDAY', 3), H('FRIDAY', 1)]),
+      lesson('AF1-6MT42', 'Grout Clean Up and Detailing', [L('THURSDAY', 2), H('FRIDAY', 1)]),
+      lesson('AF1-6MT43', 'Grout Review Quiz', [R('FRIDAY', 2)]),
+    ]),
+  ],
+};
+
+const courses: SeedCourse[] = [tileSetterCourse];
+
+// Rows this file used to seed before the hierarchy was corrected — the 4 original generic
+// placeholder courses, and then (briefly) 10 fake per-week "courses" that should have been
+// Sections of one Course. Deleted explicitly since `upsert` only touches slugs present in
+// `courses` — it won't remove a slug that's no longer listed.
+const RETIRED_COURSE_SLUGS = [
+  'safety-tools',
+  'flooring-fundamentals',
+  'tile-installation',
+  'professionalism',
+  'nfcap-ts-app-001',
+  'nfcap-ts-app-002',
+  'nfcap-ts-app-003',
+  'nfcap-ts-app-004',
+  'nfcap-ts-app-005',
+  'nfcap-ts-app-006',
+  'nfcap-ts-app-007',
+  'nfcap-ts-app-008',
+  'nfcap-ts-app-009',
+  'nfcap-ts-app-010',
 ];
 
 async function main() {
+  await prisma.course.deleteMany({ where: { slug: { in: RETIRED_COURSE_SLUGS } } });
+
+  await prisma.pathway.upsert({
+    where: { id: 'default-pathway' },
+    update: {
+      name: 'National Flooring Contractors Apprenticeship Program',
+      description:
+        'The NFCAP apprenticeship program — an umbrella for its trade courses (currently Tile Setter, code NFCAP/TS/APPREN/002).',
+    },
+    create: {
+      id: 'default-pathway',
+      name: 'National Flooring Contractors Apprenticeship Program',
+      description:
+        'The NFCAP apprenticeship program — an umbrella for its trade courses (currently Tile Setter, code NFCAP/TS/APPREN/002).',
+      isDefault: true,
+    },
+  });
+
   for (const c of courses) {
     const course = await prisma.course.upsert({
       where: { slug: c.slug },
       update: {
+        code: c.code,
         title: c.title,
         description: c.description,
         category: c.category,
@@ -490,6 +260,7 @@ async function main() {
       },
       create: {
         slug: c.slug,
+        code: c.code,
         title: c.title,
         description: c.description,
         category: c.category,
@@ -514,19 +285,30 @@ async function main() {
       await prisma.section.create({
         data: {
           courseId: course.id,
+          code: section.code,
           title: section.title,
           order: sectionIndex,
           lessons: {
-            create: section.lessons.map((lesson, lessonIndex) => ({
-              title: lesson.title,
-              type: lesson.type,
-              durationMinutes: lesson.durationMinutes,
+            create: section.lessons.map((lsn, lessonIndex) => ({
+              code: lsn.code,
+              title: lsn.title,
+              type: lsn.type,
+              durationMinutes: lsn.durationMinutes,
+              handsOnMinutes: lsn.handsOnMinutes,
               order: lessonIndex,
               blocks: {
-                create: lessonBlocks(lesson).map((block, blockIndex) => ({
+                create: lessonBlocks(lsn).map((block, blockIndex) => ({
                   type: block.type,
                   content: block.content,
                   url: block.url,
+                  order: blockIndex,
+                })),
+              },
+              scheduleBlocks: {
+                create: lsn.schedule.map((b, blockIndex) => ({
+                  weekday: b.weekday,
+                  kind: b.kind,
+                  minutes: b.hours * 60,
                   order: blockIndex,
                 })),
               },
@@ -536,24 +318,26 @@ async function main() {
       });
     }
 
-    await prisma.assessment.create({
-      data: {
-        courseId: course.id,
-        passThreshold: c.passThreshold,
-        questions: {
-          create: c.questions.map((q, questionIndex) => ({
-            order: questionIndex,
-            question: {
-              create: {
-                prompt: q.prompt,
-                options: q.options,
-                correctIndex: q.correctIndex,
+    if (c.questions.length > 0) {
+      await prisma.assessment.create({
+        data: {
+          courseId: course.id,
+          passThreshold: 0.75,
+          questions: {
+            create: c.questions.map((q, questionIndex) => ({
+              order: questionIndex,
+              question: {
+                create: {
+                  prompt: q.prompt,
+                  options: q.options,
+                  correctIndex: q.correctIndex,
+                },
               },
-            },
-          })),
+            })),
+          },
         },
-      },
-    });
+      });
+    }
 
     await prisma.assessmentCriterion.createMany({
       data: c.criteria.map((criterion, criterionIndex) => ({
@@ -566,7 +350,7 @@ async function main() {
       })),
     });
 
-    console.log(`Seeded course: ${c.title} (${c.slug})`);
+    console.log(`Seeded course: ${c.title} (${c.slug}) — ${c.sections.length} sections`);
   }
 
   // PLACEHOLDER-by-precedent content, same reasoning as the AssessmentCriterion placeholders

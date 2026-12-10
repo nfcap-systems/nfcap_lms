@@ -214,6 +214,11 @@ export function LessonPlayerView({
               }}
             >
               <div style={{ fontSize: 19, fontWeight: 600, marginBottom: 8, color: 'var(--ink)' }}>
+                {active.lesson.code && (
+                  <span style={{ marginRight: 8, fontWeight: 400, color: 'var(--ink-muted)' }}>
+                    {active.lesson.code}
+                  </span>
+                )}
                 {active.lesson.title}
               </div>
               {active.lesson.blocks[0].content && (

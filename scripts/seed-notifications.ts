@@ -27,8 +27,8 @@ const LEARNER_ROWS: SeedRow[] = [
   {
     type: 'EVIDENCE_REVIEWED',
     title: 'Evidence reviewed',
-    body: 'Your evidence for "Tile Installation" was reviewed — one criterion needs resubmission.',
-    link: '/learner/courses/tile-installation/evidence',
+    body: 'Your evidence for "Tile Setter" was reviewed — one criterion needs resubmission.',
+    link: '/learner/courses/tile-setter/evidence',
     read: false,
     minutesAgo: 20,
   },

@@ -444,6 +444,9 @@ function LeftRail({
                   onClick={() => onSelect({ type: 'section', sectionId: section.id })}
                   className="flex-1 truncate text-left text-sm"
                 >
+                  {section.code && (
+                    <span className="mr-1.5 text-xs text-muted-foreground">{section.code}</span>
+                  )}
                   {section.title}
                 </button>
                 <button
@@ -509,6 +512,7 @@ function GeneralInfoPanel({ course }: { course: Course }) {
     <Card>
       <CardContent className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
+          {course.code && <Badge tone="neutral">{course.code}</Badge>}
           <Badge tone="neutral">{course.category}</Badge>
           {course.access === 'restricted' ? (
             <Badge tone="neutral">
@@ -543,7 +547,12 @@ function SectionDetailPanel({
       <CardContent className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold text-foreground">{section.title}</h2>
+            <h2 className="text-base font-semibold text-foreground">
+              {section.code && (
+                <span className="mr-2 font-normal text-muted-foreground">{section.code}</span>
+              )}
+              {section.title}
+            </h2>
             <button
               type="button"
               onClick={onRenameSection}
@@ -569,7 +578,12 @@ function SectionDetailPanel({
                   name={lessonTypeIcon[lesson.type]}
                   className="size-4 shrink-0 text-muted-foreground"
                 />
-                <span className="flex-1 truncate text-foreground">{lesson.title}</span>
+                <span className="flex-1 truncate text-foreground">
+                  {lesson.code && (
+                    <span className="mr-1.5 text-xs text-muted-foreground">{lesson.code}</span>
+                  )}
+                  {lesson.title}
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {lessonTypeLabel[lesson.type]}
                 </span>

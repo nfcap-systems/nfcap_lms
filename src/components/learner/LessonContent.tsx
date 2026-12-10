@@ -17,7 +17,10 @@ export function LessonContent({ lesson }: { lesson: Lesson }) {
         </span>
       </div>
 
-      <h2 className="text-lg font-semibold text-[var(--ink)]">{lesson.title}</h2>
+      <h2 className="text-lg font-semibold text-[var(--ink)]">
+        {lesson.code && <span className="mr-2 font-normal text-[var(--ink-muted)]">{lesson.code}</span>}
+        {lesson.title}
+      </h2>
 
       {lesson.blocks.length === 0 ? (
         <p className="text-sm text-[var(--ink-muted)]">This lesson has no content yet.</p>

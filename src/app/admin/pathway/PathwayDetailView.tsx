@@ -18,8 +18,8 @@ export function PathwayDetailView({
     <div className="flex flex-col gap-4">
       <div className="pagehdr">
         <div>
-          <h1>Pathway</h1>
-          <p>NFCAP Apprenticeship — manage course order and restrictions</p>
+          <h1>{summary.name}</h1>
+          <p>{summary.description ?? 'Manage course order and restrictions'}</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flex: 'none' }}>
           {/* No role-preview feature exists yet — disabled rather than fabricated. */}
