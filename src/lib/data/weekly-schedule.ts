@@ -134,3 +134,76 @@ export async function canMarkHandsOnAttendance(
   if (lessonWeekNumber > currentWeek) return false;
   return todayWeekdayIndex() >= latestIdx;
 }
+
+export type HandsOnAttendanceRow = {
+  lessonId: string;
+  lessonTitle: string;
+  handsOnMinutes: number;
+  markedAt: string | null;
+  eligible: boolean;
+};
+
+/** Every hands-on-bearing lesson in a course, with this learner's marked status and
+ * markHandsOnAttendance eligibility -- for the Admin attendance-marking UI
+ * (LearnerProfileView's Enrollment tab). One course query, one currentWeek lookup, one
+ * LessonTimeSpent query -- not canMarkHandsOnAttendance called per lesson in a loop. */
+export async function getHandsOnAttendanceForCourse(
+  learnerId: string,
+  courseSlug: string,
+): Promise<HandsOnAttendanceRow[]> {
+  const course = await prisma.course.findUnique({
+    where: { slug: courseSlug },
+    select: {
+      id: true,
+      sections: {
+        orderBy: { order: 'asc' },
+        select: {
+          lessons: {
+            select: {
+              id: true,
+              title: true,
+              handsOnMinutes: true,
+              scheduleBlocks: { select: { weekday: true, kind: true, minutes: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!course) return [];
+
+  const currentWeek = await getCurrentCohortWeekNumber(learnerId, courseSlug);
+  const enrollment = await prisma.enrollment.findUnique({
+    where: { learnerId_courseId: { learnerId, courseId: course.id } },
+    select: { id: true },
+  });
+  const timeRows = enrollment
+    ? await prisma.lessonTimeSpent.findMany({
+        where: { enrollmentId: enrollment.id },
+        select: { lessonId: true, handsOnMarkedAt: true },
+      })
+    : [];
+  const markedAtByLessonId = new Map(timeRows.map((t) => [t.lessonId, t.handsOnMarkedAt]));
+
+  const rows: HandsOnAttendanceRow[] = [];
+  course.sections.forEach((section, sectionIndex) => {
+    for (const lesson of section.lessons) {
+      if (lesson.handsOnMinutes === 0) continue;
+      const latestIdx = latestHandsOnWeekdayIndex(lesson.scheduleBlocks as ScheduleBlockView[]);
+      let eligible = false;
+      if (latestIdx !== null && currentWeek !== null) {
+        const lessonWeekNumber = sectionIndex + 1;
+        if (lessonWeekNumber < currentWeek) eligible = true;
+        else if (lessonWeekNumber === currentWeek) eligible = todayWeekdayIndex() >= latestIdx;
+      }
+      rows.push({
+        lessonId: lesson.id,
+        lessonTitle: lesson.title,
+        handsOnMinutes: lesson.handsOnMinutes,
+        markedAt: markedAtByLessonId.get(lesson.id)?.toISOString() ?? null,
+        eligible,
+      });
+    }
+  });
+  return rows;
+}

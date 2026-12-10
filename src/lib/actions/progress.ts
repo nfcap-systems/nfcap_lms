@@ -41,7 +41,11 @@ import {
 import { getCourseStatus } from '@/lib/course-status';
 import { getCredentialsForLearner, type Credential } from '@/lib/data/credentials';
 import { assertSectionUnlockedForLesson, SECTION_LOCKED_MESSAGE } from '@/lib/progress-gate';
-import { canMarkHandsOnAttendance } from '@/lib/data/weekly-schedule';
+import {
+  canMarkHandsOnAttendance,
+  getHandsOnAttendanceForCourse,
+  type HandsOnAttendanceRow,
+} from '@/lib/data/weekly-schedule';
 
 /** Expected validation/business-rule failures are returned, not thrown — the same reasoning as
  * WioaActionResult in src/lib/actions/wioa.ts (CLAUDE.md's "Error handling convention",
@@ -863,6 +867,7 @@ export async function fetchAdminLearnerDetailLiveData(learnerId: string): Promis
   learnerProfile: LearnerProfile | null;
   currentCourse: AdminCourse | null;
   currentCourseCriteriaReview: Awaited<ReturnType<typeof getCriterionReview>> | undefined;
+  handsOnAttendance: HandsOnAttendanceRow[];
 }> {
   const admin = await requireAdmin();
   const viewer = { userId: admin.id, role: 'ADMIN' as const };
@@ -894,6 +899,9 @@ export async function fetchAdminLearnerDetailLiveData(learnerId: string): Promis
     currentCourse && (criteriaCounts[currentCourse.id] ?? 0) > 0
       ? await getCriterionReview(learnerId, currentCourse.id)
       : undefined;
+  const handsOnAttendance = currentCourse
+    ? await getHandsOnAttendanceForCourse(learnerId, currentCourse.id)
+    : [];
 
   return {
     progress,
@@ -903,5 +911,6 @@ export async function fetchAdminLearnerDetailLiveData(learnerId: string): Promis
     learnerProfile: profile,
     currentCourse,
     currentCourseCriteriaReview,
+    handsOnAttendance,
   };
 }

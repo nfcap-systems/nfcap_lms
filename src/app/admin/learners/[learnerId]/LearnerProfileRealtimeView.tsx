@@ -13,6 +13,7 @@ import type { WioaCaseRecord, LearnerProfile, LearnerFundingStatus } from '@/lib
 import type { Credential } from '@/lib/data/credentials';
 import type { CriterionReviewData } from '@/lib/data/criterionReview';
 import type { CohortOption } from '@/lib/data/cohorts';
+import type { HandsOnAttendanceRow } from '@/lib/data/weekly-schedule';
 
 const LEARNER_DETAIL_RESOURCE_TYPES = [
   'Enrollment',
@@ -41,6 +42,7 @@ interface LearnerProfileRealtimeViewProps {
   learnerProfile: LearnerProfile | null;
   currentCourse: AdminCourse | null;
   currentCourseCriteriaReview: CriterionReviewData | undefined;
+  handsOnAttendance: HandsOnAttendanceRow[];
 }
 
 type LiveData = {
@@ -51,6 +53,7 @@ type LiveData = {
   learnerProfile: LearnerProfile | null;
   currentCourse: AdminCourse | null;
   currentCourseCriteriaReview: CriterionReviewData | undefined;
+  handsOnAttendance: HandsOnAttendanceRow[];
 };
 
 /** Realtime rollout batch extension, `/admin/learners/[learnerId]` — same wrapper pattern as the
@@ -69,6 +72,7 @@ export function LearnerProfileRealtimeView({
   learnerProfile,
   currentCourse,
   currentCourseCriteriaReview,
+  handsOnAttendance,
   ...rest
 }: LearnerProfileRealtimeViewProps) {
   const queryKey = ['adminLearnerDetailLive', learner.id];
@@ -80,6 +84,7 @@ export function LearnerProfileRealtimeView({
     learnerProfile,
     currentCourse,
     currentCourseCriteriaReview,
+    handsOnAttendance,
   };
 
   return (
@@ -110,6 +115,7 @@ function LearnerProfileRealtimeViewInner({
   | 'learnerProfile'
   | 'currentCourse'
   | 'currentCourseCriteriaReview'
+  | 'handsOnAttendance'
 > & {
   queryKey: readonly unknown[];
   initialData: LiveData;
@@ -139,6 +145,7 @@ function LearnerProfileRealtimeViewInner({
         learnerProfile={data.learnerProfile}
         currentCourse={data.currentCourse}
         currentCourseCriteriaReview={data.currentCourseCriteriaReview}
+        handsOnAttendance={data.handsOnAttendance}
         {...rest}
       />
     </div>

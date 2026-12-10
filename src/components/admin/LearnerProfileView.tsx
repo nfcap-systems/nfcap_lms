@@ -29,9 +29,15 @@ import { formatTimeSpent } from '@/lib/format-time-spent';
 import type { WioaCaseRecord, LearnerProfile, LearnerFundingStatus } from '@/lib/data/wioa';
 import type { Credential } from '@/lib/data/credentials';
 import type { CriterionReviewData } from '@/lib/data/criterionReview';
-import { setEvidenceStatus, grantCourseUnlock, getEvidenceFileUrl } from '@/lib/actions/progress';
+import {
+  setEvidenceStatus,
+  grantCourseUnlock,
+  getEvidenceFileUrl,
+  markHandsOnAttendance,
+} from '@/lib/actions/progress';
 import { setLearnerCohort } from '@/lib/actions/cohorts';
 import type { CohortOption } from '@/lib/data/cohorts';
+import type { HandsOnAttendanceRow } from '@/lib/data/weekly-schedule';
 import { courseDurationMinutes, courseHandsOnMinutes, courseLessonCount } from '@/lib/types';
 import { getCourseStatus, courseStatusLabel, courseStatusTone } from '@/lib/course-status';
 import type { StatusTone } from '@/components/ui/Badge';
@@ -93,6 +99,7 @@ export function LearnerProfileView({
   learnerProfile,
   currentCourse,
   currentCourseCriteriaReview,
+  handsOnAttendance = [],
 }: {
   learner: LearnerRecord;
   courses: AdminCourse[];
@@ -116,6 +123,10 @@ export function LearnerProfileView({
   learnerProfile: LearnerProfile | null;
   currentCourse: AdminCourse | null;
   currentCourseCriteriaReview: CriterionReviewData | undefined;
+  /** Hands-on-bearing lessons in `currentCourse`, with this learner's marked status and
+   * eligibility -- Enrollment tab's attendance-marking section. Empty when there's no
+   * currentCourse. */
+  handsOnAttendance?: HandsOnAttendanceRow[];
 }) {
   const [tab, setTab] = useState<Tab>('overview');
   const enrolledCourses = courses.filter((c) => progress[c.id]?.enrolled);
@@ -239,6 +250,7 @@ export function LearnerProfileView({
           completedCount={completedCount}
           enrolledCourses={enrolledCourses}
           activeWioaCase={activeWioaCase}
+          handsOnAttendance={handsOnAttendance}
         />
       )}
 
@@ -508,6 +520,7 @@ function EnrollmentTab({
   completedCount,
   enrolledCourses,
   activeWioaCase,
+  handsOnAttendance,
 }: {
   learner: LearnerRecord;
   courses: AdminCourse[];
@@ -522,10 +535,36 @@ function EnrollmentTab({
   completedCount: number;
   enrolledCourses: AdminCourse[];
   activeWioaCase: WioaCaseRecord | null;
+  handsOnAttendance: HandsOnAttendanceRow[];
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
+  const [markingLessonId, setMarkingLessonId] = useState<string | null>(null);
+  // handsOnAttendance isn't part of this page's realtime-refetched live data (its resource
+  // type, LessonTimeSpent, isn't in LEARNER_DETAIL_RESOURCE_TYPES) -- router.refresh() alone
+  // doesn't update it, since the client component's query cache keeps its first-mount value.
+  // Updated locally here instead of waiting on a refetch that won't happen.
+  const [attendance, setAttendance] = useState(handsOnAttendance);
   const restrictedCourses = courses.filter((c) => c.access === 'restricted');
+
+  function markAttended(courseId: string, lessonId: string) {
+    setMarkingLessonId(lessonId);
+    startTransition(async () => {
+      const result = await markHandsOnAttendance(courseId, learner.id, lessonId);
+      setMarkingLessonId(null);
+      if (result.ok) {
+        toast.success('Attendance marked');
+        setAttendance((prev) =>
+          prev.map((row) =>
+            row.lessonId === lessonId ? { ...row, markedAt: new Date().toISOString() } : row,
+          ),
+        );
+        router.refresh();
+      } else {
+        showActionError(result.error);
+      }
+    });
+  }
 
   function updateStatus(courseId: string, status: 'approved' | 'rejected') {
     startTransition(async () => {
@@ -694,6 +733,46 @@ function EnrollmentTab({
                     <Clock className="size-4" />
                     Hands-on: {formatTimeSpent(courseProgress.handsOnSecondsSpent)} of{' '}
                     {formatTimeSpent(courseHandsOnMinutes(course) * 60)}
+                  </div>
+                )}
+
+                {course.id === currentCourse?.id && attendance.length > 0 && (
+                  <div className="flex flex-col gap-2 rounded-xl border bg-muted/30 p-4">
+                    <p className="text-sm font-medium text-foreground">Hands-on attendance</p>
+                    {attendance.map((row) => (
+                      <div
+                        key={row.lessonId}
+                        className="flex items-center justify-between gap-3 text-sm"
+                      >
+                        <span
+                          className="text-muted-foreground"
+                          style={{
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            maxWidth: 260,
+                          }}
+                          title={row.lessonTitle}
+                        >
+                          {row.lessonTitle}
+                        </span>
+                        {row.markedAt ? (
+                          <span className="text-muted-foreground">
+                            Confirmed {formatDate(row.markedAt)}
+                          </span>
+                        ) : (
+                          <AdminButton
+                            size="sm"
+                            variant="outline"
+                            disabled={!row.eligible || markingLessonId === row.lessonId}
+                            title={row.eligible ? undefined : "Hasn't happened yet"}
+                            onClick={() => markAttended(course.id, row.lessonId)}
+                          >
+                            Mark attended
+                          </AdminButton>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
 

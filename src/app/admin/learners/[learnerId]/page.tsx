@@ -4,6 +4,7 @@ import { getLearnerById } from '@/lib/data/learners';
 import { getAllCourses, getCriteriaCountsByCourseSlug } from '@/lib/data/courses';
 import { getLearnerProgressMap, getCourseUnlocksForLearner } from '@/lib/data/progress';
 import { getCohortMembershipsForLearners, getCohortOptions } from '@/lib/data/cohorts';
+import { getHandsOnAttendanceForCourse } from '@/lib/data/weekly-schedule';
 import {
   getFundingStatusForLearners,
   getWioaCasesForLearner,
@@ -63,6 +64,9 @@ export default async function AdminLearnerProfilePage({
     currentCourse && (criteriaCounts[currentCourse.id] ?? 0) > 0
       ? await getCriterionReview(learnerId, currentCourse.id)
       : undefined;
+  const handsOnAttendance = currentCourse
+    ? await getHandsOnAttendanceForCourse(learnerId, currentCourse.id)
+    : [];
 
   return (
     <LearnerProfileRealtimeView
@@ -81,6 +85,7 @@ export default async function AdminLearnerProfilePage({
       learnerProfile={learnerProfile}
       currentCourse={currentCourse}
       currentCourseCriteriaReview={currentCourseCriteriaReview}
+      handsOnAttendance={handsOnAttendance}
     />
   );
 }
