@@ -111,6 +111,49 @@ export function courseHandsOnMinutes(course: Course): number {
   );
 }
 
+export function sectionDurationMinutes(section: Section): number {
+  return section.lessons.reduce((sum, lesson) => sum + lesson.durationMinutes, 0);
+}
+
+export function sectionHandsOnMinutes(section: Section): number {
+  return section.lessons.reduce((sum, lesson) => sum + lesson.handsOnMinutes, 0);
+}
+
+/** Per-lesson actual time logged so far, keyed by lesson id. */
+export type LessonTimeByLessonId = Record<
+  string,
+  { classroomSeconds: number; handsOnSeconds: number }
+>;
+
+/**
+ * Module-completion gate (universal, 100% threshold): section 0 is always open; any later
+ * section unlocks only once the previous section's actual classroom AND hands-on time both meet
+ * its planned minutes. A section with 0 planned minutes in a category is vacuously met for that
+ * category.
+ */
+export function isSectionUnlocked(
+  course: Course,
+  lessonTimeByLessonId: LessonTimeByLessonId,
+  sectionIndex: number,
+): boolean {
+  if (sectionIndex === 0) return true;
+  const previous = course.sections[sectionIndex - 1];
+  const plannedClassroomMinutes = sectionDurationMinutes(previous);
+  const plannedHandsOnMinutes = sectionHandsOnMinutes(previous);
+  let actualClassroomSeconds = 0;
+  let actualHandsOnSeconds = 0;
+  for (const lesson of previous.lessons) {
+    const time = lessonTimeByLessonId[lesson.id];
+    if (!time) continue;
+    actualClassroomSeconds += time.classroomSeconds;
+    actualHandsOnSeconds += time.handsOnSeconds;
+  }
+  return (
+    actualClassroomSeconds >= plannedClassroomMinutes * 60 &&
+    actualHandsOnSeconds >= plannedHandsOnMinutes * 60
+  );
+}
+
 export type FlatLesson = {
   lesson: Lesson;
   sectionId: string;
