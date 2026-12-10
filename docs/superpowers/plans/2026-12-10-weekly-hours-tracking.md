@@ -41,7 +41,7 @@
 **Interfaces:**
 - Produces: `CourseWeekStatus { id, enrollmentId, weekNumber: Int, classroomMet: Boolean, handsOnMet: Boolean, checkedAt: DateTime @updatedAt }`, `@@unique([enrollmentId, weekNumber])`, `@@index([enrollmentId])`.
 
-- [ ] **Step 1: Add the model to `prisma/schema.prisma`**
+- [x] **Step 1: Add the model to `prisma/schema.prisma`**
 
 ```prisma
 /// Weekly Hours Tracking (docs/superpowers/plans/2026-12-10-weekly-hours-tracking.md). One row per
@@ -63,13 +63,13 @@ model CourseWeekStatus {
 
 Add `weekStatuses CourseWeekStatus[]` to the `Enrollment` model's relation list.
 
-- [ ] **Step 2: Generate and apply the migration**
+- [x] **Step 2: Generate and apply the migration**
 
 Run: `npx prisma migrate dev --name add_course_week_status` (or the `migrate diff` fallback if no local DB — see `CLAUDE.local.md` #8's standing instruction not to write dependent code until this is actually applied).
 
-- [ ] **Step 3: Run `npx prisma generate` and restart the dev server if one is running** (`CLAUDE.local.md` #3 — the running process won't pick up the new client otherwise)
+- [x] **Step 3: Run `npx prisma generate` and restart the dev server if one is running** (`CLAUDE.local.md` #3 — the running process won't pick up the new client otherwise)
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add prisma/schema.prisma prisma/migrations
@@ -88,7 +88,7 @@ git commit -m "feat: add CourseWeekStatus model for weekly hours tracking"
 - Consumes: existing `Course`, `Section`, `Lesson` types from `src/lib/types.ts`.
 - Produces: `sectionDurationMinutes(section: Section): number`, `sectionHandsOnMinutes(section: Section): number`, `isSectionUnlocked(course: Course, lessonTimeByLessonId: Record<string, { classroomSeconds: number; handsOnSeconds: number }>, sectionIndex: number): boolean` — all three consumed by Task 3 (server-side gate) and Task 7 (UI gate).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { describe, it, expect } from 'vitest';
@@ -120,23 +120,23 @@ describe('isSectionUnlocked', () => {
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run tests/unit/types-weekly-gate.test.ts`
 Expected: FAIL with "sectionDurationMinutes is not a function" (or similar — nothing exported yet)
 
-- [ ] **Step 3: Implement the three functions in `src/lib/types.ts`**
+- [x] **Step 3: Implement the three functions in `src/lib/types.ts`**
 
 Place `sectionDurationMinutes`/`sectionHandsOnMinutes` next to `courseDurationMinutes`/`courseHandsOnMinutes` (same reduce pattern, scoped to one section's lessons instead of the whole course).
 
 `isSectionUnlocked`: `sectionIndex === 0` → `true`. Otherwise sum `classroomSeconds`/`handsOnSeconds` across `course.sections[sectionIndex - 1].lessons` from the passed map (missing entries count as 0), compare against `sectionDurationMinutes`/`sectionHandsOnMinutes` of that same previous section (×60 for seconds), both must be `actual >= planned`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `npx vitest run tests/unit/types-weekly-gate.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lib/types.ts tests/unit/types-weekly-gate.test.ts
@@ -158,7 +158,7 @@ Backend-only — the UI side of the gate (lock icon, message) is Task 7, built a
 - Consumes: `isSectionUnlocked` (Task 2), `getCourseBySlug` (`src/lib/data/courses.ts`), `getCourseProgress` (`src/lib/data/progress.ts`).
 - Produces: a shared helper `assertSectionUnlockedForLesson(course: Course, lessonTimeByLessonId: ..., lessonId: string): boolean` (find the lesson's section index via `flattenLessons`, then call `isSectionUnlocked`) — used by both the route guard and the three actions, and later by Task 7's UI, so the rule lives in one place per `CLAUDE.local.md` #9's lesson.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 it('recordLessonTime refuses to write time against a locked section\'s lesson', async () => {
@@ -173,25 +173,25 @@ it('gates a self-enrolled (no cohort) learner identically to a cohort learner', 
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/unit/progress-gate.test.ts`
 Expected: FAIL (currently writes succeed regardless of section)
 
-- [ ] **Step 3: Implement `assertSectionUnlockedForLesson` and call it from the three actions**
+- [x] **Step 3: Implement `assertSectionUnlockedForLesson` and call it from the three actions**
 
 Add the helper near `getOrCreateEnrollment` in `src/lib/actions/progress.ts` (or a shared `src/lib/progress-gate.ts` if it needs to be imported by the page too without pulling in Server Action-only code — check whether `progress.ts` is safely importable from a Server Component page first; if not, extract the helper to its own file). Call it at the top of `markLessonComplete`, `recordLessonTime`, and `recordHandsOnMinutes`, returning `{ ok: false, error: 'Complete the previous module\'s hours before continuing.' }` when locked — same return shape every other expected-failure path in this file already uses.
 
-- [ ] **Step 4: Add the same guard to the lesson page**
+- [x] **Step 4: Add the same guard to the lesson page**
 
 In `src/app/learner/courses/[courseId]/learn/[lessonId]/page.tsx`, after the existing `course.access === 'restricted'` check, add the equivalent check using the shared helper; redirect to `/learner/courses/${courseId}` (the overview) when locked, same pattern as the existing restricted-course redirect/notice in that file. (This redirect works correctly even before Task 7 builds the overview's lock UI — the learner just lands back on a page that doesn't yet visually explain why. That gap closes in Task 7, not here.)
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 Run: `npx vitest run tests/unit/progress-gate.test.ts`
 Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/app/learner/courses src/lib/actions/progress.ts tests/unit/progress-gate.test.ts
@@ -210,7 +210,7 @@ git commit -m "feat: enforce the module-completion gate server-side"
 - Consumes: `getAllCourses` (`src/lib/data/courses.ts`), `prisma.lessonScheduleBlock`, `prisma.cohortMembership`.
 - Produces: `getCourseWeekOffset(courseId: string): Promise<number>`; `type ScheduleBlockView = { weekday: 'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'; kind: 'LECTURE'|'HANDS_ON'|'REVIEW'; minutes: number }`; `type WeekPlan = { weekNumber: number; sectionId: string; sectionTitle: string; blocks: ScheduleBlockView[] }`; `getCourseWeeklySyllabus(courseSlug: string): Promise<WeekPlan[]>`; `getLearnerCohortStartDate(learnerId: string): Promise<Date | null>`; `getCurrentCohortWeekNumber(learnerId: string, courseSlug: string): Promise<number | null>` (returns `null` only when the learner has no cohort; clamps to `[1, totalWeeks]` otherwise per this plan's builder-level call on the "hasn't started yet" edge); three **pure** functions consumed by both Task 8 (the panel's live badge) and Task 5 (the sweep) — defined here, not in either of those, so neither depends on the other: `computeExpectedMinutesByToday(blocks: ScheduleBlockView[], todayWeekdayIndex: number, kind: 'classroom' | 'handsOn'): number`; `meetsThreshold(actualSeconds: number, expectedMinutes: number): boolean` (`actualSeconds >= expectedMinutes * 60 * 0.8`); `computeWeekStatus(blocks: ScheduleBlockView[], actual: { classroomSeconds: number; handsOnSeconds: number }, todayWeekdayIndex: number): { classroomMet: boolean; handsOnMet: boolean } | null` (`null` when the week's full-week planned total is 0 in both categories).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 describe('getCourseWeekOffset', () => {
@@ -243,33 +243,33 @@ describe('computeWeekStatus', () => {
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run tests/unit/weekly-schedule.test.ts`
 Expected: FAIL (module does not exist yet)
 
-- [ ] **Step 3: Implement `getCourseWeekOffset`**
+- [x] **Step 3: Implement `getCourseWeekOffset`**
 
 `getAllCourses()` already returns courses in `pathwayOrder`. Sum `course.sections.length` for every course whose `pathwayOrder` is less than the target course's.
 
-- [ ] **Step 4: Implement `getCourseWeeklySyllabus`**
+- [x] **Step 4: Implement `getCourseWeeklySyllabus`**
 
 `prisma.course.findUnique({ where: { slug }, select: { sections: { orderBy: { order: 'asc' }, select: { id: true, title: true, lessons: { select: { scheduleBlocks: { select: { weekday: true, kind: true, minutes: true } } } } } } } })` — deliberately its own scoped select, not `courseInclude`. Flatten each section's lessons' blocks into one list; `weekNumber` is `section.order + 1`.
 
-- [ ] **Step 5: Implement `getLearnerCohortStartDate` and `getCurrentCohortWeekNumber`**
+- [x] **Step 5: Implement `getLearnerCohortStartDate` and `getCurrentCohortWeekNumber`**
 
 `getLearnerCohortStartDate`: `prisma.cohortMembership.findFirst({ where: { learnerId }, select: { cohort: { select: { startDate: true } } } })`, same pattern as `getCohortDeadlinesForLearner` in `src/lib/data/cohorts.ts`. `getCurrentCohortWeekNumber`: if no cohort start date, return `null`; else `pathwayWeek = Math.floor((Date.now() - startDate.getTime()) / (7 * 24 * 60 * 60 * 1000)) + 1`, `courseWeek = pathwayWeek - (await getCourseWeekOffset(courseId))`, clamp to `[1, totalWeeksOfThisCourse]`.
 
-- [ ] **Step 6: Implement the three pure functions**
+- [x] **Step 6: Implement the three pure functions**
 
 Weekday order is `['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY']`; `computeExpectedMinutesByToday` sums `minutes` for blocks whose weekday index `<= todayWeekdayIndex`, filtered to `kind === 'LECTURE' || kind === 'REVIEW'` for `'classroom'` and `kind === 'HANDS_ON'` for `'handsOn'`. `meetsThreshold` is the one-line comparison above. `computeWeekStatus` calls `computeExpectedMinutesByToday` for both categories against the full week's blocks (for the "is there any plan at all" null check, sum the *full*-week total, not the expected-by-today figure, so a week whose only hours land on Friday isn't nulled out on Monday) and `meetsThreshold` for each.
 
-- [ ] **Step 7: Run tests to verify they pass**
+- [x] **Step 7: Run tests to verify they pass**
 
 Run: `npx vitest run tests/unit/weekly-schedule.test.ts`
 Expected: PASS
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add src/lib/data/weekly-schedule.ts tests/unit/weekly-schedule.test.ts
@@ -289,7 +289,7 @@ git commit -m "feat: add pathway week-offset and weekly syllabus data layer"
 - Consumes: `getAllCourses`, `getCourseWeekOffset`, `getCourseWeeklySyllabus`, `computeWeekStatus` (all Task 4), `prisma.cohortMembership`, `prisma.enrollment`, `prisma.lessonTimeSpent`.
 - Produces: `runWeeklyHoursStatusSweep(): Promise<{ checked: number; written: number }>`. (The threshold/proration math itself — `computeExpectedMinutesByToday`, `meetsThreshold`, `computeWeekStatus` — lives in Task 4 so Task 8's live badge and this sweep share one implementation; this task only consumes it.)
 
-- [ ] **Step 1: Write the failing integration test for `runWeeklyHoursStatusSweep`**
+- [x] **Step 1: Write the failing integration test for `runWeeklyHoursStatusSweep`**
 
 ```ts
 it('upserts a CourseWeekStatus row for a cohort-enrolled learner\'s current week, skips self-enrolled learners entirely', async () => {
@@ -303,25 +303,25 @@ it('upserts a CourseWeekStatus row for a cohort-enrolled learner\'s current week
 
 (This needs the local Docker Postgres per `CLAUDE.md`'s testing conventions — run it there, not in an agent sandbox without it; note in the commit if it had to be skipped locally and confirm green in CI instead.)
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/unit/weekly-hours-status.test.ts`
 Expected: FAIL (`runWeeklyHoursStatusSweep` not defined)
 
-- [ ] **Step 3: Implement `runWeeklyHoursStatusSweep`**
+- [x] **Step 3: Implement `runWeeklyHoursStatusSweep`**
 
 One query for all `CohortMembership` rows with `cohort.startDate` selected; one `getAllCourses()` call plus `getCourseWeekOffset` per course (small, bounded, admin-managed list — not a per-learner loop, matches the `/admin/analytics` page's own comment on this exact trade-off); for each (learner, course) pair compute the current week number and that week's `WeekPlan` (reuse Task 4's `getCourseWeeklySyllabus`, called once per course and cached in a `Map` across learners, not once per learner); batch-fetch every relevant `LessonTimeSpent` row in one `findMany` keyed by the `enrollmentId`s and `lessonId`s involved, aggregate in memory per enrollment; call `computeWeekStatus`; `prisma.courseWeekStatus.upsert` on `[enrollmentId, weekNumber]` when the result isn't `null`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `npx vitest run tests/unit/weekly-hours-status.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Wire into the existing cron route**
+- [x] **Step 5: Wire into the existing cron route**
 
 In `src/app/api/cron/wioa-follow-up/route.ts`, add `runWeeklyHoursStatusSweep()` as a third entry in the existing `Promise.all`, include its result in the returned JSON (`weeklyHoursStatus` key).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/lib/actions/weekly-hours-status.ts src/app/api/cron/wioa-follow-up/route.ts tests/unit/weekly-hours-status.test.ts
@@ -342,10 +342,10 @@ Per `docs/DEV-APPROACH.md` gate 4 ("All mockups... one board per screen") and th
 2. **"This Week" panel** — a new board in the `LRN` series (next free number per `MOCKUP-INDEX.md`'s own numbering — the lead assigns the exact id when drawing it, per `DEV-APPROACH.md`'s "the lead may change these"). Needs both states: a cohort learner's single-week view with a met/behind badge, and a self-enrolled learner's full-syllabus view with no badge. Status: `new`.
 3. **"Behind on hours" admin card** — extends the existing `RPT01-AdminReporting` board (`/admin/analytics`, per `MOCKUP-INDEX.md`'s own board table): one more card in the same style as the existing "Trainees falling behind" card. Status: `extend`.
 
-- [ ] **Step 1:** Draw/update the three boards on the canvas, including the empty-state and phone-width views per `DEV-APPROACH.md`'s "Three mistakes Zone POS made" §3 (mock data is never binding; layout, copy, and states are).
-- [ ] **Step 2:** Add each board to `docs/MOCKUP-INDEX.md` with its final id, phase, and status.
-- [ ] **Step 3:** Get each board approved (a canvas comment "Approved" from Manjila or Sadin, per `DEV-APPROACH.md`'s approval rule) and record it in `MOCKUP-INDEX.md`'s Approved column.
-- [ ] **Step 4:** Only once all three are approved, hand Tasks 7–9 to the executor, each referencing its board by id in the handoff brief.
+- [x] **Step 1:** Draw/update the three boards on the canvas, including the empty-state and phone-width views per `DEV-APPROACH.md`'s "Three mistakes Zone POS made" §3 (mock data is never binding; layout, copy, and states are).
+- [x] **Step 2:** Add each board to `docs/MOCKUP-INDEX.md` with its final id, phase, and status.
+- [x] **Step 3:** Get each board approved (a canvas comment "Approved" from Manjila or Sadin, per `DEV-APPROACH.md`'s approval rule) and record it in `MOCKUP-INDEX.md`'s Approved column.
+- [x] **Step 4:** Only once all three are approved, hand Tasks 7–9 to the executor, each referencing its board by id in the handoff brief.
 
 ---
 
@@ -361,23 +361,23 @@ Per `docs/DEV-APPROACH.md` gate 4 ("All mockups... one board per screen") and th
 **Interfaces:**
 - Consumes: `isSectionUnlocked` from Task 2; `progress?.lessonTimeByLessonId` (already fetched, `src/lib/data/progress.ts`).
 
-- [ ] **Step 1: Compute per-section unlock state**
+- [x] **Step 1: Compute per-section unlock state**
 
 In `CourseOverviewView`, before the `course.sections.map(...)` render, compute `course.sections.map((_, i) => isSectionUnlocked(course, progress?.lessonTimeByLessonId ?? {}, i))` once into a `sectionUnlocked: boolean[]` array.
 
-- [ ] **Step 2: Gate `canOpen` per lesson**
+- [x] **Step 2: Gate `canOpen` per lesson**
 
 Change `const canOpen = enrolled;` (inside the lesson-row render) to `const canOpen = enrolled && sectionUnlocked[sectionIndex];` — requires tracking `sectionIndex` in the existing `course.sections.map((section) => ...)` call (switch to `course.sections.map((section, sectionIndex) => ...)`).
 
-- [ ] **Step 3: Show a lock icon and message on a locked section's lessons**
+- [x] **Step 3: Show a lock icon and message on a locked section's lessons**
 
 Match the approved board exactly. As a starting point absent the board's specifics: when `!sectionUnlocked[sectionIndex]`, render the lesson row's leading icon as `lock` (matching the existing `quizPassed ? 'check' : allLessonsComplete ? 'clipboard' : 'lock'` pattern already used for the quiz row) and add one line under that section's header with the board's exact copy.
 
-- [ ] **Step 4: Manually verify with `agent-browser`, screenshot against the board**
+- [x] **Step 4: Manually verify with `agent-browser`, screenshot against the board**
 
 Start the dev server, open a course as a seeded learner with partial time logged on section 0's lessons, confirm section 1's lessons render locked with the message, then log enough time (via the existing heartbeat/hands-on actions) and confirm they unlock on refresh. Compare the screenshot against the board per `DEV-APPROACH.md`'s "100%-match rule," not just a description of it.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/components/learner/CourseOverviewView.tsx
@@ -398,23 +398,23 @@ git commit -m "feat: lock next module's lessons until current module's hours are
 **Interfaces:**
 - Consumes: `getCourseWeeklySyllabus`, `getCurrentCohortWeekNumber`, `computeWeekStatus` (Task 4); `progress.lessonTimeByLessonId`/`timeSpentSeconds`/`handsOnSecondsSpent`; `sectionDurationMinutes`/`sectionHandsOnMinutes` (Task 2).
 
-- [ ] **Step 1: Fetch the weekly data in the course page**
+- [x] **Step 1: Fetch the weekly data in the course page**
 
 In `src/app/learner/courses/[courseId]/page.tsx`, call `getCourseWeeklySyllabus(courseId)` and `getCurrentCohortWeekNumber(user.id, courseId)` alongside the existing course/progress fetches; pass both down to `CourseOverviewView`.
 
-- [ ] **Step 2: Build `ThisWeekPanel`**
+- [x] **Step 2: Build `ThisWeekPanel`**
 
 Props: `{ syllabus: WeekPlan[]; currentWeekNumber: number | null; sectionTimeTotals: Record<string, { classroomSeconds: number; handsOnSeconds: number }> }`. When `currentWeekNumber` is `null` (no cohort), render every week in `syllabus` as a plain list (day, kind, minutes) with no badge, per the board's self-enrolled state. When it's a number, render only the matching `WeekPlan`'s blocks plus a met/behind badge computed by calling `computeWeekStatus` (Task 4, `src/lib/data/weekly-schedule.ts`) with today's weekday index — the same function Task 5's sweep calls, so the live badge and the persisted status never drift apart from using two different implementations of the same math.
 
-- [ ] **Step 3: Render it in `CourseOverviewView`**
+- [x] **Step 3: Render it in `CourseOverviewView`**
 
 Match the board's layout exactly (position within the sticky column, spacing, card styling).
 
-- [ ] **Step 4: Manually verify with `agent-browser`, screenshot against the board**
+- [x] **Step 4: Manually verify with `agent-browser`, screenshot against the board**
 
 Open the course page as a cohort-enrolled seeded learner and as a self-enrolled one; confirm the cohort learner sees one week with a badge and the self-enrolled learner sees the full syllabus with no badge, matching the board's two states.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/components/learner/ThisWeekPanel.tsx src/components/learner/CourseOverviewView.tsx src/app/learner/courses/[courseId]/page.tsx
@@ -437,7 +437,7 @@ git commit -m "feat: add This Week panel to the course overview"
 - Consumes: `CourseWeekStatus` (Task 1/5).
 - Produces: `type BehindOnHoursLearner = { id: string; name: string; email: string; weekNumber: number; courseTitle: string }`; `getBehindOnHoursLearners(cohortId: string): Promise<BehindOnHoursLearner[]>`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 it('lists a cohort learner whose latest CourseWeekStatus has classroomMet or handsOnMet false', async () => {
@@ -447,29 +447,29 @@ it('lists a cohort learner whose latest CourseWeekStatus has classroomMet or han
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/unit/reporting-behind-on-hours.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Implement `getBehindOnHoursLearners`**
+- [x] **Step 3: Implement `getBehindOnHoursLearners`**
 
 Same shape as `getAtRiskLearners` immediately above it in this file: `cohortMembership.findMany` for `learnerId`s, `getLearnerRoster()` for name/email, then one `courseWeekStatus.findMany({ where: { OR: [{ classroomMet: false }, { handsOnMet: false }], enrollment: { learnerId: { in: learnerIds } } }, orderBy: { checkedAt: 'desc' }, include: { enrollment: { include: { course: { select: { title: true } } } } } })`, grouped in memory to one (most recent) row per learner.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run tests/unit/reporting-behind-on-hours.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Wire into the analytics page and view**
+- [x] **Step 5: Wire into the analytics page and view**
 
 In `page.tsx`, add `getBehindOnHoursLearners(cohort.id)` to the existing `Promise.all` alongside `trend`/`timeToComplete`/`atRisk`, add `behindOnHours` to the returned object and the `CohortReport` type. In `AnalyticsView.tsx`, add a new `Card` matching the board exactly — modeled on the existing "Trainees falling behind" card's structure (same empty-state copy pattern, same list-row style) but with the board's final copy, listing each learner's name + "Week N of {courseTitle}".
 
-- [ ] **Step 6: Manually verify with `agent-browser`, screenshot against the board**
+- [x] **Step 6: Manually verify with `agent-browser`, screenshot against the board**
 
 Open `/admin/analytics` after running the sweep against seeded data with at least one behind learner; confirm the new card renders with the right week/course, matching the board.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add src/lib/data/reporting.ts src/app/admin/analytics tests/unit/reporting-behind-on-hours.test.ts
@@ -480,8 +480,8 @@ git commit -m "feat: surface behind-on-hours learners in admin reporting"
 
 ### Task 10: Whole-feature review
 
-- [ ] **Step 1:** Run the full unit suite: `npx vitest run`. Expected: all green.
-- [ ] **Step 2:** Run `npm run lint` and `npm run format`. Expected: clean.
-- [ ] **Step 3:** Run `npx prisma migrate status` against the real target database and flag the result before this branch merges to `stage`, per `CLAUDE.local.md` #12 — do not merge past an unexpected result silently.
-- [ ] **Step 4:** Dispatch a fresh reviewer (per `superpowers:requesting-code-review`) against the whole branch's diff, checking it against this plan's Review Focus section line by line **and** against the three approved boards (not just their text descriptions in Tasks 7–9).
-- [ ] **Step 5:** Commit any fixes from the review, then stop — this plan does not include opening a PR or merging; follow this repo's own branch/PR convention (`CLAUDE.md`'s "Development approach and Plane" section) for that next step.
+- [x] **Step 1:** Run the full unit suite: `npx vitest run`. Expected: all green.
+- [x] **Step 2:** Run `npm run lint` and `npm run format`. Expected: clean.
+- [x] **Step 3:** Run `npx prisma migrate status` against the real target database and flag the result before this branch merges to `stage`, per `CLAUDE.local.md` #12 — do not merge past an unexpected result silently.
+- [x] **Step 4:** Dispatch a fresh reviewer (per `superpowers:requesting-code-review`) against the whole branch's diff, checking it against this plan's Review Focus section line by line **and** against the three approved boards (not just their text descriptions in Tasks 7–9).
+- [x] **Step 5:** Commit any fixes from the review, then stop — this plan does not include opening a PR or merging; follow this repo's own branch/PR convention (`CLAUDE.md`'s "Development approach and Plane" section) for that next step.
