@@ -249,7 +249,12 @@ export function CourseOverviewView({
             </div>
             {course.sections.map((section, sectionIndex) => {
               const lessonTimeByLessonId = progress?.lessonTimeByLessonId ?? {};
-              const sectionUnlocked = isSectionUnlocked(course, lessonTimeByLessonId, sectionIndex);
+              const sectionUnlocked = isSectionUnlocked(
+                course,
+                lessonTimeByLessonId,
+                sectionIndex,
+                completedLessonIds,
+              );
               const previousSection = course.sections[sectionIndex - 1];
               return (
                 <div key={section.id}>

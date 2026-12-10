@@ -46,7 +46,14 @@ export default async function LessonPlayerPage({
   // Module-completion gate (CLAUDE.local.md #9 -- one rule, checked everywhere it's reachable,
   // not just in CourseOverviewView's UI). A direct URL to a locked lesson lands here, not just a
   // disabled card someone could otherwise bypass.
-  if (!assertSectionUnlockedForLesson(course, progress.lessonTimeByLessonId, lessonId)) {
+  if (
+    !assertSectionUnlockedForLesson(
+      course,
+      progress.lessonTimeByLessonId,
+      lessonId,
+      progress.completedLessonIds,
+    )
+  ) {
     return (
       <div className="flex flex-col items-start gap-3">
         <p className="text-sm text-[var(--ink-muted)]">{SECTION_LOCKED_MESSAGE}</p>

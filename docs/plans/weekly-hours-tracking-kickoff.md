@@ -72,11 +72,25 @@ status (a separate, informational mechanism) is unchanged.
     then correctly agreed with `ThisWeekPanel`.
   - Found, during the same pass, that the course page simultaneously shows "Course complete" /
     "100%" while the module-completion gate locks most of the lesson list, because the gate has no
-    exemption for completions that predate the `LessonTimeSpent` model it reads. Flagged to and
-    deferred by the user — no real learners exist in production yet, so nothing is locked out
-    today. Recorded as `D-18` in `docs/build/DEFECTS_AND_HARDENING.md`; revisit before the first
-    real cohort onboards.
+    exemption for completions that predate the `LessonTimeSpent` model it reads. Flagged to the
+    user, initially deferred (no real learners exist in production yet, so nothing was locked out
+    that day).
 
   Full unit suite remains blocked on local Docker Postgres (CI-only, unchanged from before). Branch
   is fully committed on `feature/weekly-hours-tracking`, not pushed or merged — per standing project
   rule, push/merge is a separate, later step.
+- 2026-12-10 — **Decision reversed same day: fix the lockout gap now, don't defer.** Built option
+  (a) from the three listed above: `isSectionUnlocked` (`src/lib/types.ts`) now takes an optional
+  `completedLessonIds` param and unlocks a section if every lesson in the previous section is
+  already marked complete (the pre-existing `CompletedLesson` model), regardless of logged
+  `LessonTimeSpent` — falls back to the original time check otherwise. Threaded through all 3 real
+  call sites (`CourseOverviewView.tsx`'s UI gate, the lesson-page route guard, and
+  `checkSectionUnlocked` in `src/lib/actions/progress.ts`, which now also queries
+  `CompletedLesson`). Added 2 regression tests to `tests/unit/types-weekly-gate.test.ts` proving
+  the exact demo-learner shape (fully completed by record, zero logged time) unlocks, and that a
+  partially-completed previous section still falls back to the time check and correctly stays
+  locked — verified passing via a standalone `tsx` script since `vitest` still can't run locally
+  (no Docker). `tsc`/`eslint` clean. Re-verified live via `agent-browser` against the same
+  `learner@nfcap.demo` / Tile Setter course: all 43 lessons now unlocked, "Course complete" / "100%"
+  unchanged — contradiction resolved. `D-18` moved from Open to Resolved in
+  `docs/build/DEFECTS_AND_HARDENING.md`. Still not pushed or merged.

@@ -116,14 +116,22 @@ async function checkSectionUnlocked(
 ): Promise<boolean> {
   const course = await getCourseBySlug(courseSlug);
   if (!course) return true;
-  const timeRows = await prisma.lessonTimeSpent.findMany({
-    where: { enrollmentId },
-    select: { lessonId: true, seconds: true, handsOnSeconds: true },
-  });
+  const [timeRows, completedLessons] = await Promise.all([
+    prisma.lessonTimeSpent.findMany({
+      where: { enrollmentId },
+      select: { lessonId: true, seconds: true, handsOnSeconds: true },
+    }),
+    prisma.completedLesson.findMany({ where: { enrollmentId }, select: { lessonId: true } }),
+  ]);
   const lessonTimeByLessonId = Object.fromEntries(
     timeRows.map((t) => [t.lessonId, { classroomSeconds: t.seconds, handsOnSeconds: t.handsOnSeconds }]),
   );
-  return assertSectionUnlockedForLesson(course, lessonTimeByLessonId, lessonId);
+  return assertSectionUnlockedForLesson(
+    course,
+    lessonTimeByLessonId,
+    lessonId,
+    completedLessons.map((c) => c.lessonId),
+  );
 }
 
 /** Admin assignment path (WIOA_INTEGRATION_PLAN.md Section 4 — "the same 'real assignment

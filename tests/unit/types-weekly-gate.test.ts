@@ -69,4 +69,16 @@ describe('isSectionUnlocked', () => {
   it('a section with 0 planned minutes never blocks the next section', () => {
     expect(isSectionUnlocked(courseWithEmptySection, {}, 1)).toBe(true);
   });
+
+  it('(D-18) a section already marked complete unlocks the next one even with zero logged time', () => {
+    // The exact demo-learner shape found 2026-12-10: 100%-complete/certified, but completion
+    // predates LessonTimeSpent, so no actual-time rows exist for section 0 at all.
+    const completedLessonIds = ['lesson-0-0', 'lesson-0-1'];
+    expect(isSectionUnlocked(course, {}, 1, completedLessonIds)).toBe(true);
+  });
+
+  it('(D-18) a partially-complete previous section still falls back to the time check', () => {
+    const completedLessonIds = ['lesson-0-0']; // only one of section 0's two lessons
+    expect(isSectionUnlocked(course, {}, 1, completedLessonIds)).toBe(false);
+  });
 });

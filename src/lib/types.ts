@@ -127,17 +127,27 @@ export type LessonTimeByLessonId = Record<
 
 /**
  * Module-completion gate (universal, 100% threshold): section 0 is always open; any later
- * section unlocks only once the previous section's actual classroom AND hands-on time both meet
- * its planned minutes. A section with 0 planned minutes in a category is vacuously met for that
+ * section unlocks once the previous section's actual classroom AND hands-on time both meet its
+ * planned minutes. A section with 0 planned minutes in a category is vacuously met for that
  * category.
+ *
+ * Exemption (D-18): a section is also unlocked if every one of its lessons is already in
+ * `completedLessonIds` -- a learner whose completion predates `LessonTimeSpent` (seeded or real,
+ * from before this gate existed) is not retroactively locked out of a course they already
+ * finished just because no actual-time rows exist for it.
  */
 export function isSectionUnlocked(
   course: Course,
   lessonTimeByLessonId: LessonTimeByLessonId,
   sectionIndex: number,
+  completedLessonIds: readonly string[] = [],
 ): boolean {
   if (sectionIndex === 0) return true;
   const previous = course.sections[sectionIndex - 1];
+
+  const completedSet = new Set(completedLessonIds);
+  if (previous.lessons.every((lesson) => completedSet.has(lesson.id))) return true;
+
   const plannedClassroomMinutes = sectionDurationMinutes(previous);
   const plannedHandsOnMinutes = sectionHandsOnMinutes(previous);
   let actualClassroomSeconds = 0;

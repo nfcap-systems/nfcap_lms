@@ -11,10 +11,11 @@ export function assertSectionUnlockedForLesson(
   course: Course,
   lessonTimeByLessonId: LessonTimeByLessonId,
   lessonId: string,
+  completedLessonIds: readonly string[] = [],
 ): boolean {
   const sectionIndex = course.sections.findIndex((section) =>
     section.lessons.some((lesson) => lesson.id === lessonId),
   );
   if (sectionIndex === -1) return true; // lesson not found on this course -- not this guard's concern
-  return isSectionUnlocked(course, lessonTimeByLessonId, sectionIndex);
+  return isSectionUnlocked(course, lessonTimeByLessonId, sectionIndex, completedLessonIds);
 }
