@@ -286,9 +286,14 @@ model LessonTimeSpent {
   lessonId     String
   lesson       Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   seconds      Int        @default(0)
-  /// Hands-on (OJT) actual minutes, manually logged by the learner — never written by the
+  /// Hands-on (OJT) actual minutes — Admin-marked attendance only (full credit of the lesson's
+  /// planned hands-on minutes per mark), never learner self-reported and never written by the
   /// passive heartbeat that writes `seconds`.
   handsOnSeconds Int      @default(0)
+  /// Supabase auth.users.id of the Admin who marked attendance, same app-enforced-FK convention
+  /// as Enrollment.learnerId. Null until marked.
+  handsOnMarkedByAdminId String?
+  handsOnMarkedAt        DateTime?
   updatedAt    DateTime   @updatedAt
 
   @@unique([enrollmentId, lessonId])
@@ -1022,6 +1027,10 @@ model Cohort {
   pathway   Pathway?  @relation(fields: [pathwayId], references: [id])
   startDate DateTime
   endDate   DateTime?
+  /// At most one Cohort is active at a time, enforced by setActiveCohort's atomic swap
+  /// (src/lib/actions/cohorts.ts), not a DB constraint. New registrations auto-assign into
+  /// whichever cohort has this set.
+  isActive  Boolean   @default(false)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
