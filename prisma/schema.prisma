@@ -270,6 +270,7 @@ model Enrollment {
   certificate         Certificate?
   snapshots           EnrollmentSnapshot[]
   lessonTimeSpent     LessonTimeSpent[]
+  weekStatuses        CourseWeekStatus[]
 
   @@unique([learnerId, courseId])
   @@index([learnerId])
@@ -1247,6 +1248,22 @@ model EnrollmentSnapshot {
   capturedAt        DateTime   @default(now())
 
   @@index([enrollmentId, capturedAt])
+}
+
+/// Weekly Hours Tracking (docs/superpowers/plans/2026-12-10-weekly-hours-tracking.md). One row per
+/// (enrollment, week), overwritten daily by the cron sweep — current status, not a day-by-day log.
+/// Cohort-only: a self-enrolled learner's enrollment never gets rows here.
+model CourseWeekStatus {
+  id           String     @id @default(cuid())
+  enrollmentId String
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  weekNumber   Int
+  classroomMet Boolean
+  handsOnMet   Boolean
+  checkedAt    DateTime   @updatedAt
+
+  @@unique([enrollmentId, weekNumber])
+  @@index([enrollmentId])
 }
 
 /// Eligibility Self-Check (Phase 5) — LRN10b. learnerId nullable since this is a pre-screening
