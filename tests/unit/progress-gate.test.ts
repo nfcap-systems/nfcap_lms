@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '@/lib/prisma';
-import { recordLessonTime, markLessonComplete, recordHandsOnMinutes } from '@/lib/actions/progress';
+import { recordLessonTime, markLessonComplete } from '@/lib/actions/progress';
 import { mockAuthUser } from '../setup/auth-mock';
 import { createCourse, enrollLearner, fakeUserId } from '../setup/fixtures';
 
@@ -51,11 +51,10 @@ describe('module-completion gate (server-side)', () => {
     expect(result).toEqual({ ok: false, error: expect.stringContaining('Complete') });
   });
 
-  it('markLessonComplete and recordHandsOnMinutes are gated the same way', async () => {
+  it('markLessonComplete is gated by the module-completion lock', async () => {
     const { course, lesson10 } = await createTwoSectionCourse();
 
     expect((await markLessonComplete(course.slug, lesson10.id)).ok).toBe(false);
-    expect((await recordHandsOnMinutes(course.slug, lesson10.id, 10)).ok).toBe(false);
   });
 
   it('allows writes once the previous section is fully logged', async () => {

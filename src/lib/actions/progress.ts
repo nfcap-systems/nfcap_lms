@@ -41,6 +41,7 @@ import {
 import { getCourseStatus } from '@/lib/course-status';
 import { getCredentialsForLearner, type Credential } from '@/lib/data/credentials';
 import { assertSectionUnlockedForLesson, SECTION_LOCKED_MESSAGE } from '@/lib/progress-gate';
+import { canMarkHandsOnAttendance } from '@/lib/data/weekly-schedule';
 
 /** Expected validation/business-rule failures are returned, not thrown — the same reasoning as
  * WioaActionResult in src/lib/actions/wioa.ts (CLAUDE.md's "Error handling convention",
@@ -243,36 +244,51 @@ export async function recordLessonTime(
   return { ok: true };
 }
 
-/** Hands-on (OJT) time is never auto-tracked by page telemetry — same as DOL RAPIDS/union JATC
- * systems — so this is a discrete, self-reported entry the learner submits explicitly, unlike
- * the passive `recordLessonTime` heartbeat. Revalidates immediately (same pattern as
- * `markLessonComplete`), since this is an infrequent explicit action, not a 30s heartbeat tick. */
-export async function recordHandsOnMinutes(
+/** Hands-on (OJT) time is Admin-verified attendance, never learner self-report (see
+ * docs/superpowers/specs/2026-12-10-attendance-and-weekly-ui-design.md) -- Admin's mark *is* what
+ * populates handsOnSeconds, full credit of the lesson's planned minutes at once. Per-lesson
+ * upsert: re-marking overwrites handsOnMarkedAt/handsOnMarkedByAdminId, no separate unmark. */
+export async function markHandsOnAttendance(
   courseSlug: string,
+  learnerId: string,
   lessonId: string,
-  minutes: number,
 ): Promise<ProgressActionResult> {
-  const user = await requireUser();
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 480) {
-    return { ok: false, error: 'Enter a whole number of minutes between 1 and 480.' };
-  }
+  const admin = await requireAdmin();
   try {
-    const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
-    if (!(await checkSectionUnlocked(enrollment.id, courseSlug, lessonId))) {
-      return { ok: false, error: SECTION_LOCKED_MESSAGE };
+    const course = await getCourseBySlug(courseSlug);
+    const lesson = course?.sections.flatMap((s) => s.lessons).find((l) => l.id === lessonId);
+    if (!lesson) {
+      return { ok: false, error: 'Lesson not found.' };
     }
+    if (lesson.handsOnMinutes === 0) {
+      return { ok: false, error: 'This lesson has no hands-on component.' };
+    }
+    if (!(await canMarkHandsOnAttendance(learnerId, courseSlug, lessonId))) {
+      return { ok: false, error: "This lesson's hands-on session hasn't happened yet." };
+    }
+    const enrollment = await getOrCreateEnrollment(learnerId, courseSlug);
     await prisma.lessonTimeSpent.upsert({
       where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
-      update: { handsOnSeconds: { increment: minutes * 60 } },
-      create: { enrollmentId: enrollment.id, lessonId, handsOnSeconds: minutes * 60 },
+      update: {
+        handsOnSeconds: lesson.handsOnMinutes * 60,
+        handsOnMarkedByAdminId: admin.id,
+        handsOnMarkedAt: new Date(),
+      },
+      create: {
+        enrollmentId: enrollment.id,
+        lessonId,
+        handsOnSeconds: lesson.handsOnMinutes * 60,
+        handsOnMarkedByAdminId: admin.id,
+        handsOnMarkedAt: new Date(),
+      },
     });
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Could not log this hands-on time.',
+      error: err instanceof Error ? err.message : 'Could not mark hands-on attendance.',
     };
   }
-  revalidateLearnerViews(user.id, courseSlug);
+  revalidateLearnerViews(learnerId, courseSlug);
   return { ok: true };
 }
 
