@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Badge } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import {
@@ -38,6 +39,7 @@ export function ThisWeekPanel({
   currentWeekNumber,
   todayWeekdayIndex,
   actual,
+  courseId,
 }: {
   weeks: WeekPlan[];
   /** null for a self-paced learner (no cohort membership). */
@@ -45,6 +47,8 @@ export function ThisWeekPanel({
   todayWeekdayIndex: number;
   /** Actual logged time for the current week's section only; ignored when self-paced. */
   actual: { classroomSeconds: number; handsOnSeconds: number };
+  /** For linking each calendar chip to its own lesson. */
+  courseId: string;
 }) {
   const isCohort = currentWeekNumber !== null;
   const [selectedWeek, setSelectedWeek] = useState(currentWeekNumber ?? weeks[0]?.weekNumber ?? 1);
@@ -167,35 +171,67 @@ export function ThisWeekPanel({
                     padding: '6px 2px',
                   }}
                 >
-                  {dayBlocks.map((block, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: 1,
-                      }}
-                    >
-                      <Icon
-                        name={BLOCK_ICON[block.kind]}
-                        className="h-3 w-3"
-                        style={{ color: isToday ? 'var(--status-pending)' : 'var(--ink-muted)' }}
-                      />
-                      <span
-                        style={{
-                          fontSize: 10,
-                          fontWeight: 600,
-                          color: isToday ? 'var(--status-pending)' : 'var(--ink-muted)',
-                        }}
+                  {dayBlocks.map((block, i) => {
+                    const chipContent = (
+                      <>
+                        <Icon
+                          name={BLOCK_ICON[block.kind]}
+                          className="h-3 w-3"
+                          style={{ color: isToday ? 'var(--status-pending)' : 'var(--ink-muted)' }}
+                        />
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 600,
+                            color: isToday ? 'var(--status-pending)' : 'var(--ink-muted)',
+                          }}
+                        >
+                          {BLOCK_LABEL[block.kind]}
+                        </span>
+                        {block.lessonTitle && (
+                          <span
+                            title={block.lessonTitle}
+                            style={{
+                              fontSize: 9,
+                              color: 'var(--ink-muted)',
+                              maxWidth: '100%',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              padding: '0 2px',
+                            }}
+                          >
+                            {block.lessonTitle}
+                          </span>
+                        )}
+                        <span style={{ fontSize: 9.5, color: 'var(--ink-muted)' }}>
+                          {Math.round((block.minutes / 60) * 10) / 10}h
+                        </span>
+                      </>
+                    );
+                    const chipStyle = {
+                      display: 'flex',
+                      flexDirection: 'column' as const,
+                      alignItems: 'center',
+                      gap: 1,
+                      width: '100%',
+                      textDecoration: 'none',
+                      cursor: block.lessonId ? 'pointer' : 'default',
+                    };
+                    return block.lessonId ? (
+                      <Link
+                        key={i}
+                        href={`/learner/courses/${courseId}/learn/${block.lessonId}`}
+                        style={chipStyle}
                       >
-                        {BLOCK_LABEL[block.kind]}
-                      </span>
-                      <span style={{ fontSize: 9.5, color: 'var(--ink-muted)' }}>
-                        {Math.round((block.minutes / 60) * 10) / 10}h
-                      </span>
-                    </div>
-                  ))}
+                        {chipContent}
+                      </Link>
+                    ) : (
+                      <div key={i} style={chipStyle}>
+                        {chipContent}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

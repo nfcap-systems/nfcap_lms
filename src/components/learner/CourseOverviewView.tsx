@@ -441,6 +441,7 @@ export function CourseOverviewView({
                   currentWeekNumber={currentWeek}
                   todayWeekdayIndex={weeklySchedule.todayWeekdayIndex}
                   actual={actual}
+                  courseId={course.id}
                 />
               );
             })()}

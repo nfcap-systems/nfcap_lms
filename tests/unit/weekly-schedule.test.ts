@@ -89,7 +89,27 @@ describe('getCourseWeeklySyllabus', () => {
 
     expect(syllabus).toHaveLength(1);
     expect(syllabus[0].weekNumber).toBe(1);
-    expect(syllabus[0].blocks).toEqual([{ weekday: 'MONDAY', kind: 'LECTURE', minutes: 60 }]);
+    expect(syllabus[0].blocks).toEqual([
+      { weekday: 'MONDAY', kind: 'LECTURE', minutes: 60, lessonId: lesson.id, lessonTitle: 'L1' },
+    ]);
+  });
+
+  it('includes the owning lesson id and title on each schedule block', async () => {
+    const course = await createCourse();
+    const section = await prisma.section.create({
+      data: { courseId: course.id, title: 'Week 1 content', order: 1 },
+    });
+    const lesson = await prisma.lesson.create({
+      data: { sectionId: section.id, title: 'L1', type: 'TEXT', durationMinutes: 60, order: 1 },
+    });
+    await prisma.lessonScheduleBlock.create({
+      data: { lessonId: lesson.id, weekday: 'FRIDAY', kind: 'HANDS_ON', minutes: 60, order: 1 },
+    });
+
+    const weeks = await getCourseWeeklySyllabus(course.slug);
+    const block = weeks[0].blocks.find((b) => b.kind === 'HANDS_ON');
+    expect(block?.lessonId).toBe(lesson.id);
+    expect(block?.lessonTitle).toBe(lesson.title);
   });
 });
 

@@ -9,6 +9,11 @@ export type ScheduleBlockView = {
   weekday: Weekday;
   kind: 'LECTURE' | 'HANDS_ON' | 'REVIEW';
   minutes: number;
+  /** The lesson this block belongs to -- ThisWeekPanel's calendar chips name and link to it
+   * rather than showing a bare hour total. Optional since computeWeekStatus/
+   * computeExpectedMinutesByToday's existing test fixtures build blocks without it. */
+  lessonId?: string;
+  lessonTitle?: string;
 };
 
 export type WeekPlan = {

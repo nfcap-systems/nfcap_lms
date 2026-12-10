@@ -46,6 +46,8 @@ export async function getCourseWeeklySyllabus(courseSlug: string): Promise<WeekP
           title: true,
           lessons: {
             select: {
+              id: true,
+              title: true,
               scheduleBlocks: { select: { weekday: true, kind: true, minutes: true } },
             },
           },
@@ -58,7 +60,13 @@ export async function getCourseWeeklySyllabus(courseSlug: string): Promise<WeekP
     weekNumber: index + 1,
     sectionId: section.id,
     sectionTitle: section.title,
-    blocks: section.lessons.flatMap((lesson) => lesson.scheduleBlocks),
+    blocks: section.lessons.flatMap((lesson) =>
+      lesson.scheduleBlocks.map((block) => ({
+        ...block,
+        lessonId: lesson.id,
+        lessonTitle: lesson.title,
+      })),
+    ),
   }));
 }
 
