@@ -1,46 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { cn } from '@/lib/cn';
-import { markLessonComplete, recordHandsOnMinutes, recordLessonTime } from '@/lib/actions/progress';
+import { markLessonComplete, recordLessonTime } from '@/lib/actions/progress';
 import { courseDurationMinutes, flattenLessons } from '@/lib/types';
 import type { Course } from '@/lib/types';
 import { formatTimeSpent } from '@/lib/format-time-spent';
 import { LessonContent } from './LessonContent';
-
-const HANDS_ON_STEP_MINUTES = 5;
-const HANDS_ON_MAX_MINUTES = 480;
-
-function stepperButtonStyle(side: 'left' | 'right'): CSSProperties {
-  return {
-    width: 26,
-    height: 26,
-    border: '1px solid var(--nfcap-border)',
-    background: 'var(--surface)',
-    color: 'var(--ink)',
-    fontSize: 14,
-    cursor: 'pointer',
-    borderRadius: side === 'left' ? '6px 0 0 6px' : '0 6px 6px 0',
-  };
-}
-
-const stepperValueStyle: CSSProperties = {
-  width: 40,
-  height: 26,
-  borderTop: '1px solid var(--nfcap-border)',
-  borderBottom: '1px solid var(--nfcap-border)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  fontSize: 12.5,
-  fontWeight: 600,
-  fontVariantNumeric: 'tabular-nums',
-};
 
 /** LRN04-Player — a discrete screen per lesson (`/learner/courses/[courseId]/learn/[lessonId]`).
  * The board's own sidebar lists Quiz as the last row after every lesson, so it's appended here
@@ -65,17 +36,6 @@ export function LessonPlayerView({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [handsOnMinutesValue, setHandsOnMinutesValue] = useState(0);
-  const [loggingHandsOn, setLoggingHandsOn] = useState(false);
-  // Resets the stepper when the lesson changes, during render rather than in an effect —
-  // react-hooks/set-state-in-effect flags a synchronous setState at the top of an effect body;
-  // this is React's documented pattern for "adjust state when a prop changes" instead
-  // (https://react.dev/learn/you-might-not-need-an-effect).
-  const [prevLessonId, setPrevLessonId] = useState(lessonId);
-  if (lessonId !== prevLessonId) {
-    setPrevLessonId(lessonId);
-    setHandsOnMinutesValue(0);
-  }
 
   const flat = flattenLessons(course);
   const lessonsTargetMinutes = courseDurationMinutes(course);
@@ -148,22 +108,6 @@ export function LessonPlayerView({
       const result = await markLessonComplete(course.id, active.lesson.id);
       if (result.ok) {
         toast.success('Lesson marked complete');
-        router.refresh();
-      } else {
-        setError(result.error);
-      }
-    });
-  }
-
-  function handleLogHandsOn() {
-    setError(null);
-    setLoggingHandsOn(true);
-    startTransition(async () => {
-      const result = await recordHandsOnMinutes(course.id, active.lesson.id, handsOnMinutesValue);
-      setLoggingHandsOn(false);
-      if (result.ok) {
-        toast.success('Hands-on time logged');
-        setHandsOnMinutesValue(0);
         router.refresh();
       } else {
         setError(result.error);
@@ -280,45 +224,12 @@ export function LessonPlayerView({
           </div>
 
           {hasHandsOn && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                marginTop: 12,
-                fontSize: 12.5,
-                color: 'var(--ink-muted)',
-                flexWrap: 'wrap',
-              }}
-            >
-              Log hands-on time
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  onClick={() => setHandsOnMinutesValue((v) => Math.max(0, v - HANDS_ON_STEP_MINUTES))}
-                  style={stepperButtonStyle('left')}
-                >
-                  –
-                </button>
-                <div style={stepperValueStyle}>{handsOnMinutesValue}</div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setHandsOnMinutesValue((v) => Math.min(HANDS_ON_MAX_MINUTES, v + HANDS_ON_STEP_MINUTES))
-                  }
-                  style={stepperButtonStyle('right')}
-                >
-                  +
-                </button>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={handsOnMinutesValue === 0 || loggingHandsOn}
-                onClick={handleLogHandsOn}
-              >
-                Apply
-              </Button>
+            <div style={{ marginTop: 12 }}>
+              <Badge tone={handsOnActualSeconds >= handsOnTargetSeconds ? 'success' : 'pending'}>
+                {handsOnActualSeconds >= handsOnTargetSeconds
+                  ? 'Hands-on time confirmed by staff'
+                  : 'Hands-on time: pending staff confirmation'}
+              </Badge>
             </div>
           )}
         </div>
