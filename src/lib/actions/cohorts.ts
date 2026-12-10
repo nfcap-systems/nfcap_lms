@@ -36,6 +36,23 @@ export async function createCohort(params: {
   return cohort.id;
 }
 
+/** Exactly one Cohort is active at a time. Registration (`assignLearnerToActiveCohortIfAny`,
+ * src/lib/actions/cohorts.ts) assigns new learners into whichever cohort this points at. */
+export async function setActiveCohort(cohortId: string): Promise<void> {
+  const admin = await requireAdmin();
+  await prisma.$transaction([
+    prisma.cohort.updateMany({ where: { isActive: true }, data: { isActive: false } }),
+    prisma.cohort.update({ where: { id: cohortId }, data: { isActive: true } }),
+  ]);
+  await logAuditEvent({
+    actor: admin,
+    action: 'SET_ACTIVE_COHORT',
+    targetType: 'Cohort',
+    targetId: cohortId,
+  });
+  revalidatePath('/admin');
+}
+
 export async function updateCohort(
   cohortId: string,
   params: { name?: string; startDate?: Date; endDate?: Date | null },

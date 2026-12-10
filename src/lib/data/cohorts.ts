@@ -97,6 +97,13 @@ export async function getAllCohorts(): Promise<Cohort[]> {
   });
 }
 
+/** `null` when no cohort is currently active — a visible, catchable Admin gap (design doc's
+ * anti-goals), not a silent dead end. */
+export async function getActiveCohortId(): Promise<string | null> {
+  const cohort = await prisma.cohort.findFirst({ where: { isActive: true }, select: { id: true } });
+  return cohort?.id ?? null;
+}
+
 export type CohortOption = { id: string; name: string };
 
 /** Minimal cohort list for the Enrollment tab's assignment dropdown — CLAUDE.md's "narrowest
