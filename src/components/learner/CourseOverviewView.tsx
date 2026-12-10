@@ -1,6 +1,6 @@
 'use client';
 
-import { useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -15,6 +15,7 @@ import {
   courseLessonCount,
   flattenLessons,
   isSectionUnlocked,
+  sectionUnlockProgress,
 } from '@/lib/types';
 import type { Course } from '@/lib/types';
 import type { CourseProgress } from '@/lib/data/progress';
@@ -80,6 +81,29 @@ export function CourseOverviewView({
   const quizPassed = Boolean(progress?.quizAttempt?.passed);
   const evidence = progress?.evidence;
   const hero = HERO_PHOTOS[course.pathwayOrder % HERO_PHOTOS.length];
+
+  // Default: the first locked section and the section holding the next incomplete lesson start
+  // expanded, everything else collapsed -- a reasonable default for a 10-section/43-lesson course
+  // rendering as one flat list ("looking bad", per the kickoff design doc).
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(() => {
+    const defaults = new Set<string>();
+    const lessonTimeByLessonId = progress?.lessonTimeByLessonId ?? {};
+    const nextLesson = flat.find((f) => !completedLessonIds.includes(f.lesson.id));
+    if (nextLesson) defaults.add(nextLesson.sectionId);
+    const firstLockedIndex = course.sections.findIndex(
+      (_, i) => !isSectionUnlocked(course, lessonTimeByLessonId, i, completedLessonIds),
+    );
+    if (firstLockedIndex !== -1) defaults.add(course.sections[firstLockedIndex].id);
+    return defaults;
+  });
+  function toggleSection(sectionId: string) {
+    setExpandedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(sectionId)) next.delete(sectionId);
+      else next.add(sectionId);
+      return next;
+    });
+  }
 
   function handleEnroll() {
     startTransition(async () => {
@@ -256,16 +280,43 @@ export function CourseOverviewView({
                 completedLessonIds,
               );
               const previousSection = course.sections[sectionIndex - 1];
+              const sectionDone = section.lessons.filter((l) =>
+                completedLessonIds.includes(l.id),
+              ).length;
+              const expanded = expandedSections.has(section.id);
+              let lockedProgressText: string | null = null;
+              if (!sectionUnlocked) {
+                const prog = sectionUnlockProgress(course, lessonTimeByLessonId, sectionIndex);
+                const classroomShort = prog.classroomPlannedMinutes * 60 - prog.classroomActualSeconds;
+                const handsOnShort = prog.handsOnPlannedMinutes * 60 - prog.handsOnActualSeconds;
+                if (classroomShort > 0) {
+                  lockedProgressText = `${formatTimeSpent(prog.classroomActualSeconds)} of ${formatTimeSpent(prog.classroomPlannedMinutes * 60)} classroom logged — ${formatTimeSpent(classroomShort)} to go`;
+                } else if (handsOnShort > 0) {
+                  lockedProgressText = `${formatTimeSpent(prog.handsOnActualSeconds)} of ${formatTimeSpent(prog.handsOnPlannedMinutes * 60)} hands-on logged — ${formatTimeSpent(handsOnShort)} to go`;
+                }
+              }
               return (
                 <div key={section.id}>
-                  <div
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(section.id)}
                     style={{
                       display: 'flex',
+                      width: '100%',
                       alignItems: 'center',
                       gap: 7,
                       padding: sectionUnlocked ? '14px 20px 8px' : '14px 20px 4px',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      textAlign: 'left',
                     }}
                   >
+                    <Icon
+                      name={expanded ? 'chevron-up' : 'chevron-down'}
+                      className="h-3 w-3"
+                      style={{ color: 'var(--ink-faint)', flexShrink: 0 }}
+                    />
                     {!sectionUnlocked && (
                       <Icon name="lock" className="h-3 w-3" style={{ color: 'var(--ink-faint)' }} />
                     )}
@@ -281,13 +332,16 @@ export function CourseOverviewView({
                       {section.code && <span style={{ marginRight: 6 }}>{section.code}</span>}
                       {section.title}
                     </span>
-                    {!sectionUnlocked && previousSection && (
+                    <span style={{ fontSize: 12, color: 'var(--ink-faint)', fontWeight: 500 }}>
+                      · {sectionDone} of {section.lessons.length}
+                    </span>
+                    {!sectionUnlocked && (
                       <span style={{ fontSize: 12, color: 'var(--ink-faint)', fontWeight: 500 }}>
-                        · unlocks after &quot;{previousSection.title}&quot;
+                        · {lockedProgressText ?? `unlocks after "${previousSection?.title}"`}
                       </span>
                     )}
-                  </div>
-                  {section.lessons.map((lesson) => {
+                  </button>
+                  {expanded && section.lessons.map((lesson) => {
                     const complete = completedLessonIds.includes(lesson.id);
                     const canOpen = enrolled && sectionUnlocked;
                     return (

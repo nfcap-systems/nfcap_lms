@@ -3,6 +3,7 @@ import {
   sectionDurationMinutes,
   sectionHandsOnMinutes,
   isSectionUnlocked,
+  sectionUnlockProgress,
   type Course,
 } from '@/lib/types';
 
@@ -80,5 +81,16 @@ describe('isSectionUnlocked', () => {
   it('(D-18) a partially-complete previous section still falls back to the time check', () => {
     const completedLessonIds = ['lesson-0-0']; // only one of section 0's two lessons
     expect(isSectionUnlocked(course, {}, 1, completedLessonIds)).toBe(false);
+  });
+});
+
+describe('sectionUnlockProgress', () => {
+  it('returns actual and planned minutes for the previous section', () => {
+    const times = { 'lesson-0-0': { classroomSeconds: 60 * 60, handsOnSeconds: 0 } };
+    const progress = sectionUnlockProgress(course, times, 1);
+    expect(progress.classroomPlannedMinutes).toBe(90); // section 0: 60 + 30
+    expect(progress.classroomActualSeconds).toBe(60 * 60);
+    expect(progress.handsOnPlannedMinutes).toBe(0);
+    expect(progress.handsOnActualSeconds).toBe(0);
   });
 });

@@ -136,6 +136,34 @@ export type LessonTimeByLessonId = Record<
  * from before this gate existed) is not retroactively locked out of a course they already
  * finished just because no actual-time rows exist for it.
  */
+/** The previous section's planned-vs-actual classroom/hands-on minutes -- the same summation
+ * `isSectionUnlocked` compares against, pulled out so the locked-section UI (CourseOverviewView)
+ * can show quantified progress instead of a bare lock. Assumes `sectionIndex >= 1`, same as its
+ * one caller below. */
+export function sectionUnlockProgress(
+  course: Course,
+  lessonTimeByLessonId: LessonTimeByLessonId,
+  sectionIndex: number,
+): {
+  classroomActualSeconds: number;
+  classroomPlannedMinutes: number;
+  handsOnActualSeconds: number;
+  handsOnPlannedMinutes: number;
+} {
+  const previous = course.sections[sectionIndex - 1];
+  const classroomPlannedMinutes = sectionDurationMinutes(previous);
+  const handsOnPlannedMinutes = sectionHandsOnMinutes(previous);
+  let classroomActualSeconds = 0;
+  let handsOnActualSeconds = 0;
+  for (const lesson of previous.lessons) {
+    const time = lessonTimeByLessonId[lesson.id];
+    if (!time) continue;
+    classroomActualSeconds += time.classroomSeconds;
+    handsOnActualSeconds += time.handsOnSeconds;
+  }
+  return { classroomActualSeconds, classroomPlannedMinutes, handsOnActualSeconds, handsOnPlannedMinutes };
+}
+
 export function isSectionUnlocked(
   course: Course,
   lessonTimeByLessonId: LessonTimeByLessonId,
@@ -148,19 +176,11 @@ export function isSectionUnlocked(
   const completedSet = new Set(completedLessonIds);
   if (previous.lessons.every((lesson) => completedSet.has(lesson.id))) return true;
 
-  const plannedClassroomMinutes = sectionDurationMinutes(previous);
-  const plannedHandsOnMinutes = sectionHandsOnMinutes(previous);
-  let actualClassroomSeconds = 0;
-  let actualHandsOnSeconds = 0;
-  for (const lesson of previous.lessons) {
-    const time = lessonTimeByLessonId[lesson.id];
-    if (!time) continue;
-    actualClassroomSeconds += time.classroomSeconds;
-    actualHandsOnSeconds += time.handsOnSeconds;
-  }
+  const { classroomActualSeconds, classroomPlannedMinutes, handsOnActualSeconds, handsOnPlannedMinutes } =
+    sectionUnlockProgress(course, lessonTimeByLessonId, sectionIndex);
   return (
-    actualClassroomSeconds >= plannedClassroomMinutes * 60 &&
-    actualHandsOnSeconds >= plannedHandsOnMinutes * 60
+    classroomActualSeconds >= classroomPlannedMinutes * 60 &&
+    handsOnActualSeconds >= handsOnPlannedMinutes * 60
   );
 }
 
