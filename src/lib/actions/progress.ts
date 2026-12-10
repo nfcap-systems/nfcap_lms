@@ -32,9 +32,15 @@ import {
   type WioaCaseRecord,
   type LearnerProfile,
 } from '@/lib/data/wioa';
-import { getAllCourses, getCriteriaCountsByCourseSlug, type AdminCourse } from '@/lib/data/courses';
+import {
+  getAllCourses,
+  getCourseBySlug,
+  getCriteriaCountsByCourseSlug,
+  type AdminCourse,
+} from '@/lib/data/courses';
 import { getCourseStatus } from '@/lib/course-status';
 import { getCredentialsForLearner, type Credential } from '@/lib/data/credentials';
+import { assertSectionUnlockedForLesson, SECTION_LOCKED_MESSAGE } from '@/lib/progress-gate';
 
 /** Expected validation/business-rule failures are returned, not thrown — the same reasoning as
  * WioaActionResult in src/lib/actions/wioa.ts (CLAUDE.md's "Error handling convention",
@@ -100,6 +106,26 @@ async function getOrCreateEnrollment(learnerId: string, courseSlug: string) {
   });
 }
 
+/** Module-completion gate (CLAUDE.local.md #9's lesson -- enforce once, server-side, not
+ * re-derived per UI surface). Returns true when the gate doesn't apply (course not found, lesson
+ * not found on it) -- not this check's concern. */
+async function checkSectionUnlocked(
+  enrollmentId: string,
+  courseSlug: string,
+  lessonId: string,
+): Promise<boolean> {
+  const course = await getCourseBySlug(courseSlug);
+  if (!course) return true;
+  const timeRows = await prisma.lessonTimeSpent.findMany({
+    where: { enrollmentId },
+    select: { lessonId: true, seconds: true, handsOnSeconds: true },
+  });
+  const lessonTimeByLessonId = Object.fromEntries(
+    timeRows.map((t) => [t.lessonId, { classroomSeconds: t.seconds, handsOnSeconds: t.handsOnSeconds }]),
+  );
+  return assertSectionUnlockedForLesson(course, lessonTimeByLessonId, lessonId);
+}
+
 /** Admin assignment path (WIOA_INTEGRATION_PLAN.md Section 4 — "the same 'real assignment
  * mechanism' PRODUCT_CONTEXT.md §15 already defers"). Write path only, no bulk UI — a minimal way
  * to demo a self-pay learner reaching a RESTRICTED course without a WioaCase. */
@@ -145,6 +171,9 @@ export async function markLessonComplete(
   const user = await requireUser();
   try {
     const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    if (!(await checkSectionUnlocked(enrollment.id, courseSlug, lessonId))) {
+      return { ok: false, error: SECTION_LOCKED_MESSAGE };
+    }
     await prisma.completedLesson.upsert({
       where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
       update: {},
@@ -175,6 +204,9 @@ export async function recordLessonTime(
   if (clamped === 0) return { ok: true };
   try {
     const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    if (!(await checkSectionUnlocked(enrollment.id, courseSlug, lessonId))) {
+      return { ok: false, error: SECTION_LOCKED_MESSAGE };
+    }
     // shortcut: dedupes concurrent tabs/devices on the same lesson by refusing to credit a row
     // whose time was already bumped within roughly this same heartbeat window — a second tab's
     // heartbeat landing moments after the first one's is dropped instead of double-counted. Not
@@ -218,6 +250,9 @@ export async function recordHandsOnMinutes(
   }
   try {
     const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    if (!(await checkSectionUnlocked(enrollment.id, courseSlug, lessonId))) {
+      return { ok: false, error: SECTION_LOCKED_MESSAGE };
+    }
     await prisma.lessonTimeSpent.upsert({
       where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
       update: { handsOnSeconds: { increment: minutes * 60 } },
