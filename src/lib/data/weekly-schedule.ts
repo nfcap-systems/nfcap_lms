@@ -1,21 +1,13 @@
 import { prisma } from '@/lib/prisma';
 import { getAllCourses } from '@/lib/data/courses';
+import type { ScheduleBlockView, WeekPlan } from '@/lib/weekly-schedule-calc';
 
-const WEEKDAY_ORDER = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'] as const;
-type Weekday = (typeof WEEKDAY_ORDER)[number];
-
-export type ScheduleBlockView = {
-  weekday: Weekday;
-  kind: 'LECTURE' | 'HANDS_ON' | 'REVIEW';
-  minutes: number;
-};
-
-export type WeekPlan = {
-  weekNumber: number;
-  sectionId: string;
-  sectionTitle: string;
-  blocks: ScheduleBlockView[];
-};
+export type { ScheduleBlockView, WeekPlan };
+export {
+  computeExpectedMinutesByToday,
+  meetsThreshold,
+  computeWeekStatus,
+} from '@/lib/weekly-schedule-calc';
 
 /** Sum of every earlier-`pathwayOrder` course's section count. There is exactly one `Pathway`
  * row in this project today (src/lib/data/pathway.ts's own comment) -- this assumes that and does
@@ -87,44 +79,4 @@ export async function getCurrentCohortWeekNumber(
   const pathwayWeek = Math.floor((Date.now() - startDate.getTime()) / msPerWeek) + 1;
   const courseWeek = pathwayWeek - offset;
   return Math.min(Math.max(courseWeek, 1), course.sections.length);
-}
-
-/** `shortcut: ignores cohort/learner timezone for proration; upgrade if a specific cohort's real
- * class days start landing on the wrong side of this calculation in practice.` */
-export function computeExpectedMinutesByToday(
-  blocks: ScheduleBlockView[],
-  todayWeekdayIndex: number,
-  category: 'classroom' | 'handsOn',
-): number {
-  const kinds = category === 'classroom' ? ['LECTURE', 'REVIEW'] : ['HANDS_ON'];
-  return blocks
-    .filter((b) => kinds.includes(b.kind) && WEEKDAY_ORDER.indexOf(b.weekday) <= todayWeekdayIndex)
-    .reduce((sum, b) => sum + b.minutes, 0);
-}
-
-function fullWeekMinutes(blocks: ScheduleBlockView[], category: 'classroom' | 'handsOn'): number {
-  return computeExpectedMinutesByToday(blocks, WEEKDAY_ORDER.length - 1, category);
-}
-
-export function meetsThreshold(actualSeconds: number, expectedMinutes: number): boolean {
-  return actualSeconds >= expectedMinutes * 60 * 0.8;
-}
-
-/** Null when the week's full-week planned total is 0 in both categories -- no plan means nothing
- * to report on, not a fabricated "met" or a false "not met". */
-export function computeWeekStatus(
-  blocks: ScheduleBlockView[],
-  actual: { classroomSeconds: number; handsOnSeconds: number },
-  todayWeekdayIndex: number,
-): { classroomMet: boolean; handsOnMet: boolean } | null {
-  const totalClassroom = fullWeekMinutes(blocks, 'classroom');
-  const totalHandsOn = fullWeekMinutes(blocks, 'handsOn');
-  if (totalClassroom === 0 && totalHandsOn === 0) return null;
-
-  const expectedClassroom = computeExpectedMinutesByToday(blocks, todayWeekdayIndex, 'classroom');
-  const expectedHandsOn = computeExpectedMinutesByToday(blocks, todayWeekdayIndex, 'handsOn');
-  return {
-    classroomMet: meetsThreshold(actual.classroomSeconds, expectedClassroom),
-    handsOnMet: meetsThreshold(actual.handsOnSeconds, expectedHandsOn),
-  };
 }

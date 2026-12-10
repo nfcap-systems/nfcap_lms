@@ -215,4 +215,21 @@ describe('getBehindOnHoursLearners', () => {
     expect(behind[0].weekNumber).toBe(2);
     expect(behind[0].handsOnMet).toBe(false);
   });
+
+  it('does not flag a learner who failed a past week but has since caught up', async () => {
+    const { course } = await createCourseWithOneLesson();
+    const cohort = await createCohort();
+    const learnerId = fakeUserId();
+    await addCohortMember(cohort.id, learnerId);
+    const enrollment = await enrollLearner(learnerId, course.id);
+    await prisma.courseWeekStatus.create({
+      data: { enrollmentId: enrollment.id, weekNumber: 2, classroomMet: false, handsOnMet: true },
+    });
+    await prisma.courseWeekStatus.create({
+      data: { enrollmentId: enrollment.id, weekNumber: 5, classroomMet: true, handsOnMet: true },
+    });
+
+    const behind = await getBehindOnHoursLearners(cohort.id);
+    expect(behind).toHaveLength(0);
+  });
 });

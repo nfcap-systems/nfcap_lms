@@ -8,7 +8,7 @@ import {
   computeWeekStatus,
   type WeekPlan,
   type ScheduleBlockView,
-} from '@/lib/data/weekly-schedule';
+} from '@/lib/weekly-schedule-calc';
 import { formatTimeSpent } from '@/lib/format-time-spent';
 
 const WEEKDAYS: { weekday: ScheduleBlockView['weekday']; label: string }[] = [

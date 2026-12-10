@@ -212,10 +212,7 @@ export async function getBehindOnHoursLearners(cohortId: string): Promise<Behind
   if (learnerIds.length === 0) return [];
 
   const statuses = await prisma.courseWeekStatus.findMany({
-    where: {
-      enrollment: { learnerId: { in: learnerIds } },
-      OR: [{ classroomMet: false }, { handsOnMet: false }],
-    },
+    where: { enrollment: { learnerId: { in: learnerIds } } },
     select: {
       weekNumber: true,
       classroomMet: true,
@@ -224,6 +221,9 @@ export async function getBehindOnHoursLearners(cohortId: string): Promise<Behind
     },
   });
 
+  // Each enrollment has at most one row per week, frozen once that week ends -- take the
+  // most recent week's row (not the most recent *unmet* one) so a learner who has since
+  // caught up doesn't stay flagged against a long-past failed week.
   const latestByEnrollmentCourse = new Map<string, (typeof statuses)[number]>();
   for (const s of statuses) {
     const key = `${s.enrollment.learnerId}:${s.enrollment.course.title}`;
@@ -233,6 +233,7 @@ export async function getBehindOnHoursLearners(cohortId: string): Promise<Behind
 
   const rosterById = new Map(roster.map((l) => [l.id, l]));
   return [...latestByEnrollmentCourse.values()]
+    .filter((s) => !s.classroomMet || !s.handsOnMet)
     .map((s) => ({
       id: s.enrollment.learnerId,
       name: rosterById.get(s.enrollment.learnerId)?.name ?? 'Unknown learner',
