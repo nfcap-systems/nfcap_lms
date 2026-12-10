@@ -1,6 +1,10 @@
 import { prisma } from '@/lib/prisma';
 import { getAllCourses } from '@/lib/data/courses';
-import type { ScheduleBlockView, WeekPlan } from '@/lib/weekly-schedule-calc';
+import {
+  latestHandsOnWeekdayIndex,
+  type ScheduleBlockView,
+  type WeekPlan,
+} from '@/lib/weekly-schedule-calc';
 
 export type { ScheduleBlockView, WeekPlan };
 export {
@@ -8,6 +12,15 @@ export {
   meetsThreshold,
   computeWeekStatus,
 } from '@/lib/weekly-schedule-calc';
+
+/** Mon-Fri map to WEEKDAY_ORDER's 0-4; weekend days map past Friday (5), since every scheduled
+ * weekday that week has by then already occurred. */
+function todayWeekdayIndex(): number {
+  const jsDay = new Date().getDay(); // 0=Sun..6=Sat
+  if (jsDay === 0) return 5; // Sunday: past Friday
+  if (jsDay === 6) return 5; // Saturday: past Friday
+  return jsDay - 1; // Mon(1)->0 .. Fri(5)->4
+}
 
 /** Sum of every earlier-`pathwayOrder` course's section count. There is exactly one `Pathway`
  * row in this project today (src/lib/data/pathway.ts's own comment) -- this assumes that and does
@@ -79,4 +92,45 @@ export async function getCurrentCohortWeekNumber(
   const pathwayWeek = Math.floor((Date.now() - startDate.getTime()) / msPerWeek) + 1;
   const courseWeek = pathwayWeek - offset;
   return Math.min(Math.max(courseWeek, 1), course.sections.length);
+}
+
+/** True once this lesson's hands-on session could actually have happened for this learner --
+ * "on or after that weekday has occurred at least once", never "today is exactly that weekday",
+ * so a learner who falls behind and catches up later still gets credit. False when the lesson has
+ * no hands-on component, or the learner has no cohort (should not happen post-signup-assignment,
+ * but defended anyway). */
+export async function canMarkHandsOnAttendance(
+  learnerId: string,
+  courseSlug: string,
+  lessonId: string,
+): Promise<boolean> {
+  const course = await prisma.course.findUnique({
+    where: { slug: courseSlug },
+    select: {
+      sections: {
+        orderBy: { order: 'asc' },
+        select: {
+          lessons: {
+            select: { id: true, scheduleBlocks: { select: { weekday: true, kind: true, minutes: true } } },
+          },
+        },
+      },
+    },
+  });
+  if (!course) return false;
+
+  const sectionIndex = course.sections.findIndex((s) => s.lessons.some((l) => l.id === lessonId));
+  if (sectionIndex === -1) return false;
+  const lesson = course.sections[sectionIndex].lessons.find((l) => l.id === lessonId)!;
+
+  const latestIdx = latestHandsOnWeekdayIndex(lesson.scheduleBlocks as ScheduleBlockView[]);
+  if (latestIdx === null) return false;
+
+  const currentWeek = await getCurrentCohortWeekNumber(learnerId, courseSlug);
+  if (currentWeek === null) return false;
+
+  const lessonWeekNumber = sectionIndex + 1;
+  if (lessonWeekNumber < currentWeek) return true;
+  if (lessonWeekNumber > currentWeek) return false;
+  return todayWeekdayIndex() >= latestIdx;
 }

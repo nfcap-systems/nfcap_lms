@@ -2,7 +2,7 @@
 // this directly without risking the DB-querying half of weekly-schedule.ts ending up in the
 // client bundle depending on the bundler's tree-shaking.
 
-const WEEKDAY_ORDER = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'] as const;
+export const WEEKDAY_ORDER = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'] as const;
 export type Weekday = (typeof WEEKDAY_ORDER)[number];
 
 export type ScheduleBlockView = {
@@ -29,6 +29,17 @@ export function computeExpectedMinutesByToday(
   return blocks
     .filter((b) => kinds.includes(b.kind) && WEEKDAY_ORDER.indexOf(b.weekday) <= todayWeekdayIndex)
     .reduce((sum, b) => sum + b.minutes, 0);
+}
+
+/** The latest (never the earliest) scheduled HANDS_ON weekday for a lesson -- Admin may only mark
+ * attendance once this weekday has actually occurred, so when a hands-on block is split across
+ * days, gating on the earliest would let a future day be certified before it happens. Null when
+ * the lesson has no hands-on component at all. */
+export function latestHandsOnWeekdayIndex(blocks: ScheduleBlockView[]): number | null {
+  const indices = blocks
+    .filter((b) => b.kind === 'HANDS_ON')
+    .map((b) => WEEKDAY_ORDER.indexOf(b.weekday));
+  return indices.length === 0 ? null : Math.max(...indices);
 }
 
 function fullWeekMinutes(blocks: ScheduleBlockView[], category: 'classroom' | 'handsOn'): number {

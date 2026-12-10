@@ -6,8 +6,10 @@ import {
   getCourseWeeklySyllabus,
   computeExpectedMinutesByToday,
   computeWeekStatus,
+  canMarkHandsOnAttendance,
   type ScheduleBlockView,
 } from '@/lib/data/weekly-schedule';
+import { latestHandsOnWeekdayIndex } from '@/lib/weekly-schedule-calc';
 import { mockAuthUser } from '../setup/auth-mock';
 import { createCourse, createCohort, addCohortMember, fakeUserId } from '../setup/fixtures';
 
@@ -115,5 +117,111 @@ describe('computeWeekStatus', () => {
     expect(computeWeekStatus(blocks, { classroomSeconds: 240 * 60, handsOnSeconds: 0 }, 0)!.classroomMet).toBe(
       true,
     ); // 240/300 = 80%
+  });
+});
+
+describe('latestHandsOnWeekdayIndex', () => {
+  it('returns the index of the latest HANDS_ON block', () => {
+    const blocks: ScheduleBlockView[] = [
+      { weekday: 'MONDAY', kind: 'LECTURE', minutes: 120 },
+      { weekday: 'FRIDAY', kind: 'HANDS_ON', minutes: 60 },
+    ];
+    expect(latestHandsOnWeekdayIndex(blocks)).toBe(4); // FRIDAY
+  });
+
+  it('returns null when there is no HANDS_ON block', () => {
+    const blocks: ScheduleBlockView[] = [{ weekday: 'MONDAY', kind: 'LECTURE', minutes: 120 }];
+    expect(latestHandsOnWeekdayIndex(blocks)).toBeNull();
+  });
+
+  it('picks the later of two HANDS_ON blocks split across days', () => {
+    const blocks: ScheduleBlockView[] = [
+      { weekday: 'WEDNESDAY', kind: 'HANDS_ON', minutes: 30 },
+      { weekday: 'FRIDAY', kind: 'HANDS_ON', minutes: 30 },
+    ];
+    expect(latestHandsOnWeekdayIndex(blocks)).toBe(4);
+  });
+});
+
+describe('canMarkHandsOnAttendance', () => {
+  let learnerId: string;
+
+  beforeEach(() => {
+    learnerId = fakeUserId();
+    mockAuthUser('LEARNER', learnerId);
+  });
+
+  async function setupCourseWithFridayHandsOn(cohortStartDate: Date) {
+    const course = await createCourse();
+    const section = await prisma.section.create({
+      data: { courseId: course.id, title: 'Week 1', order: 1 },
+    });
+    const lesson = await prisma.lesson.create({
+      data: { sectionId: section.id, title: 'L1', type: 'TEXT', durationMinutes: 60, order: 1 },
+    });
+    await prisma.lessonScheduleBlock.create({
+      data: { lessonId: lesson.id, weekday: 'FRIDAY', kind: 'HANDS_ON', minutes: 60, order: 1 },
+    });
+    const cohort = await prisma.cohort.create({
+      data: { name: 'Test Cohort', startDate: cohortStartDate },
+    });
+    await addCohortMember(cohort.id, learnerId);
+    return { course, lesson };
+  }
+
+  it('is false when the lesson has no hands-on component', async () => {
+    const course = await createCourse();
+    const section = await prisma.section.create({
+      data: { courseId: course.id, title: 'Week 1', order: 1 },
+    });
+    const lesson = await prisma.lesson.create({
+      data: { sectionId: section.id, title: 'L1', type: 'TEXT', durationMinutes: 60, order: 1 },
+    });
+    const cohort = await prisma.cohort.create({ data: { name: 'Test Cohort', startDate: new Date() } });
+    await addCohortMember(cohort.id, learnerId);
+
+    expect(await canMarkHandsOnAttendance(learnerId, course.slug, lesson.id)).toBe(false);
+  });
+
+  it('is true once the learner is in a later week than the lesson’s own week', async () => {
+    // cohort started 14 days ago -> learner is well into week 3; week 1's Friday is long past.
+    const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    const { course, lesson } = await setupCourseWithFridayHandsOn(fourteenDaysAgo);
+
+    expect(await canMarkHandsOnAttendance(learnerId, course.slug, lesson.id)).toBe(true);
+  });
+
+  it('is false for a lesson in a week later than the learner’s current week', async () => {
+    const course = await createCourse();
+    await prisma.section.create({ data: { courseId: course.id, title: 'Week 1', order: 1 } });
+    const laterSection = await prisma.section.create({
+      data: { courseId: course.id, title: 'Week 2', order: 2 },
+    });
+    const lesson = await prisma.lesson.create({
+      data: { sectionId: laterSection.id, title: 'L1', type: 'TEXT', durationMinutes: 60, order: 1 },
+    });
+    await prisma.lessonScheduleBlock.create({
+      data: { lessonId: lesson.id, weekday: 'FRIDAY', kind: 'HANDS_ON', minutes: 60, order: 1 },
+    });
+    const cohort = await prisma.cohort.create({ data: { name: 'Test Cohort', startDate: new Date() } });
+    await addCohortMember(cohort.id, learnerId);
+
+    // learner is in week 1 (cohort just started); the lesson is in week 2 -- not reachable yet.
+    expect(await canMarkHandsOnAttendance(learnerId, course.slug, lesson.id)).toBe(false);
+  });
+
+  it('is false when the learner has no cohort', async () => {
+    const course = await createCourse();
+    const section = await prisma.section.create({
+      data: { courseId: course.id, title: 'Week 1', order: 1 },
+    });
+    const lesson = await prisma.lesson.create({
+      data: { sectionId: section.id, title: 'L1', type: 'TEXT', durationMinutes: 60, order: 1 },
+    });
+    await prisma.lessonScheduleBlock.create({
+      data: { lessonId: lesson.id, weekday: 'FRIDAY', kind: 'HANDS_ON', minutes: 60, order: 1 },
+    });
+
+    expect(await canMarkHandsOnAttendance(learnerId, course.slug, lesson.id)).toBe(false);
   });
 });
