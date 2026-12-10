@@ -2,6 +2,7 @@ import { requireAdmin } from '@/lib/actions/guard';
 import { getCohortOptions } from '@/lib/data/cohorts';
 import {
   getAtRiskLearners,
+  getBehindOnHoursLearners,
   getCohortCompletionTrend,
   getTimeToComplete,
 } from '@/lib/data/reporting';
@@ -26,12 +27,13 @@ export default async function AdminAnalyticsPage() {
   // over the roster — each call below already batches internally across that cohort's members.
   const byCohort = await Promise.all(
     cohorts.map(async (cohort) => {
-      const [trend, timeToComplete, atRisk] = await Promise.all([
+      const [trend, timeToComplete, atRisk, behindOnHours] = await Promise.all([
         getCohortCompletionTrend(cohort.id),
         getTimeToComplete(cohort.id),
         getAtRiskLearners(cohort.id),
+        getBehindOnHoursLearners(cohort.id),
       ]);
-      return { cohort, trend, timeToComplete, atRisk };
+      return { cohort, trend, timeToComplete, atRisk, behindOnHours };
     }),
   );
 

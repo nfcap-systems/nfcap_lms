@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import {
   getAtRiskLearners,
+  getBehindOnHoursLearners,
   getCohortCompletionTrend,
   getTimeToComplete,
 } from '@/lib/data/reporting';
@@ -9,6 +10,7 @@ import {
   createCohort,
   addCohortMember,
   createCourseWithOneLesson,
+  enrollLearner,
   fakeUserId,
 } from '../setup/fixtures';
 
@@ -143,5 +145,74 @@ describe('getAtRiskLearners', () => {
 
     const atRisk = await getAtRiskLearners(cohort.id, 14);
     expect(atRisk).toHaveLength(0);
+  });
+});
+
+describe('getBehindOnHoursLearners', () => {
+  it('returns nothing for a cohort with no CourseWeekStatus rows', async () => {
+    const cohort = await createCohort();
+    const learnerId = fakeUserId();
+    await addCohortMember(cohort.id, learnerId);
+
+    const behind = await getBehindOnHoursLearners(cohort.id);
+    expect(behind).toHaveLength(0);
+  });
+
+  it('flags a learner with an unmet CourseWeekStatus row and reports which requirement failed', async () => {
+    const { course } = await createCourseWithOneLesson();
+    const cohort = await createCohort();
+    const learnerId = fakeUserId();
+    await addCohortMember(cohort.id, learnerId);
+    const enrollment = await enrollLearner(learnerId, course.id);
+    await prisma.courseWeekStatus.create({
+      data: {
+        enrollmentId: enrollment.id,
+        weekNumber: 2,
+        classroomMet: true,
+        handsOnMet: false,
+      },
+    });
+
+    const behind = await getBehindOnHoursLearners(cohort.id);
+    expect(behind).toHaveLength(1);
+    expect(behind[0]).toMatchObject({
+      courseTitle: course.title,
+      weekNumber: 2,
+      classroomMet: true,
+      handsOnMet: false,
+    });
+  });
+
+  it('does not flag a learner whose latest week met both requirements', async () => {
+    const { course } = await createCourseWithOneLesson();
+    const cohort = await createCohort();
+    const learnerId = fakeUserId();
+    await addCohortMember(cohort.id, learnerId);
+    const enrollment = await enrollLearner(learnerId, course.id);
+    await prisma.courseWeekStatus.create({
+      data: { enrollmentId: enrollment.id, weekNumber: 1, classroomMet: true, handsOnMet: true },
+    });
+
+    const behind = await getBehindOnHoursLearners(cohort.id);
+    expect(behind).toHaveLength(0);
+  });
+
+  it('surfaces only the most recent (highest week number) unmet row per enrollment', async () => {
+    const { course } = await createCourseWithOneLesson();
+    const cohort = await createCohort();
+    const learnerId = fakeUserId();
+    await addCohortMember(cohort.id, learnerId);
+    const enrollment = await enrollLearner(learnerId, course.id);
+    await prisma.courseWeekStatus.create({
+      data: { enrollmentId: enrollment.id, weekNumber: 1, classroomMet: false, handsOnMet: true },
+    });
+    await prisma.courseWeekStatus.create({
+      data: { enrollmentId: enrollment.id, weekNumber: 2, classroomMet: true, handsOnMet: false },
+    });
+
+    const behind = await getBehindOnHoursLearners(cohort.id);
+    expect(behind).toHaveLength(1);
+    expect(behind[0].weekNumber).toBe(2);
+    expect(behind[0].handsOnMet).toBe(false);
   });
 });

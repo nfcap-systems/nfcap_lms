@@ -187,3 +187,60 @@ export async function getAtRiskLearners(
       .sort((a, b) => (b.daysSinceActivity ?? Infinity) - (a.daysSinceActivity ?? Infinity))
   );
 }
+
+export type BehindOnHoursLearner = {
+  id: string;
+  name: string;
+  email: string;
+  courseTitle: string;
+  weekNumber: number;
+  classroomMet: boolean;
+  handsOnMet: boolean;
+};
+
+/** Weekly-hours-tracking (docs/plans/weekly-hours-tracking-kickoff.md) — distinct from
+ * `getAtRiskLearners`'s broader "stale activity" flag: this reads `CourseWeekStatus`, the nightly
+ * sweep's per-(enrollment, week) record of whether that week's planned classroom/hands-on hours
+ * were met, prorated to the day. One row can exist per week per enrollment; only the
+ * highest-`weekNumber` (most recent) unmet row per enrollment is surfaced. */
+export async function getBehindOnHoursLearners(cohortId: string): Promise<BehindOnHoursLearner[]> {
+  const [memberships, roster] = await Promise.all([
+    prisma.cohortMembership.findMany({ where: { cohortId }, select: { learnerId: true } }),
+    getLearnerRoster(),
+  ]);
+  const learnerIds = memberships.map((m) => m.learnerId);
+  if (learnerIds.length === 0) return [];
+
+  const statuses = await prisma.courseWeekStatus.findMany({
+    where: {
+      enrollment: { learnerId: { in: learnerIds } },
+      OR: [{ classroomMet: false }, { handsOnMet: false }],
+    },
+    select: {
+      weekNumber: true,
+      classroomMet: true,
+      handsOnMet: true,
+      enrollment: { select: { learnerId: true, course: { select: { title: true } } } },
+    },
+  });
+
+  const latestByEnrollmentCourse = new Map<string, (typeof statuses)[number]>();
+  for (const s of statuses) {
+    const key = `${s.enrollment.learnerId}:${s.enrollment.course.title}`;
+    const existing = latestByEnrollmentCourse.get(key);
+    if (!existing || s.weekNumber > existing.weekNumber) latestByEnrollmentCourse.set(key, s);
+  }
+
+  const rosterById = new Map(roster.map((l) => [l.id, l]));
+  return [...latestByEnrollmentCourse.values()]
+    .map((s) => ({
+      id: s.enrollment.learnerId,
+      name: rosterById.get(s.enrollment.learnerId)?.name ?? 'Unknown learner',
+      email: rosterById.get(s.enrollment.learnerId)?.email ?? '',
+      courseTitle: s.enrollment.course.title,
+      weekNumber: s.weekNumber,
+      classroomMet: s.classroomMet,
+      handsOnMet: s.handsOnMet,
+    }))
+    .sort((a, b) => b.weekNumber - a.weekNumber);
+}

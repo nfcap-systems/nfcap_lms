@@ -98,9 +98,7 @@ export function computeExpectedMinutesByToday(
 ): number {
   const kinds = category === 'classroom' ? ['LECTURE', 'REVIEW'] : ['HANDS_ON'];
   return blocks
-    .filter(
-      (b) => kinds.includes(b.kind) && WEEKDAY_ORDER.indexOf(b.weekday) <= todayWeekdayIndex,
-    )
+    .filter((b) => kinds.includes(b.kind) && WEEKDAY_ORDER.indexOf(b.weekday) <= todayWeekdayIndex)
     .reduce((sum, b) => sum + b.minutes, 0);
 }
 

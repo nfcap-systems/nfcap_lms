@@ -6,6 +6,7 @@ import {
   getCourseUnlocksForLearner,
   type CourseUnlockRecord,
 } from '@/lib/data/progress';
+import { getCourseWeeklySyllabus, getCurrentCohortWeekNumber } from '@/lib/data/weekly-schedule';
 import { getAuthUser, getRole } from '@/lib/supabase/server';
 
 /** LRN03-CourseOverview — the course landing page. Lessons, the quiz, and evidence submission
@@ -37,7 +38,8 @@ export default async function CourseOverviewPage({
     return (
       <div className="flex flex-col items-start gap-3">
         <p className="text-sm text-[var(--ink-muted)]">Course not found.</p>
-        <Link prefetch={false}
+        <Link
+          prefetch={false}
           href="/learner/explore"
           className="text-sm font-medium text-[var(--nfcap-accent)] hover:underline"
         >
@@ -57,6 +59,11 @@ export default async function CourseOverviewPage({
   const pathway = [...published].sort((a, b) => a.pathwayOrder - b.pathwayOrder);
   const moduleIndex = pathway.findIndex((c) => c.id === course.id);
 
+  const weeks = await getCourseWeeklySyllabus(courseId);
+  const currentWeekNumber = user ? await getCurrentCohortWeekNumber(user.id, courseId) : null;
+  // Sun/Sat clamp to Mon/Fri, same formula as runWeeklyHoursStatusSweep.
+  const todayWeekdayIndex = Math.min(Math.max(new Date().getDay() - 1, 0), 4);
+
   return (
     <CourseOverviewView
       course={course}
@@ -65,6 +72,9 @@ export default async function CourseOverviewPage({
       moduleNumber={moduleIndex >= 0 ? moduleIndex + 1 : 1}
       moduleTotal={pathway.length || 1}
       previewMode={previewMode}
+      weeklySchedule={
+        weeks.length > 0 ? { weeks, currentWeekNumber, todayWeekdayIndex } : undefined
+      }
     />
   );
 }

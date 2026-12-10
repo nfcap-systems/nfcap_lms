@@ -3,7 +3,12 @@
 import { useState } from 'react';
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
 import type { CohortOption } from '@/lib/data/cohorts';
-import type { AtRiskLearner, CohortTrendPoint, TimeToComplete } from '@/lib/data/reporting';
+import type {
+  AtRiskLearner,
+  BehindOnHoursLearner,
+  CohortTrendPoint,
+  TimeToComplete,
+} from '@/lib/data/reporting';
 import { Card, CardContent } from '@/components/admin-ui/card';
 import { Badge } from '@/components/admin-ui/badge';
 import {
@@ -29,6 +34,7 @@ type CohortReport = {
   trend: CohortTrendPoint[];
   timeToComplete: TimeToComplete;
   atRisk: AtRiskLearner[];
+  behindOnHours: BehindOnHoursLearner[];
 };
 
 export function AnalyticsView({ byCohort }: { byCohort: CohortReport[] }) {
@@ -142,6 +148,52 @@ export function AnalyticsView({ byCohort }: { byCohort: CohortReport[] }) {
                     {learner.daysSinceActivity === null
                       ? 'No activity yet'
                       : `${learner.daysSinceActivity}d since last activity`}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="py-4">
+          <div className="mb-1 flex items-baseline justify-between">
+            <div className="text-sm font-semibold text-foreground">Behind on weekly hours</div>
+            <div className="text-xs text-muted-foreground">
+              Below their planned classroom/hands-on hours for this week
+            </div>
+          </div>
+          {report.behindOnHours.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No one in this cohort is behind on weekly hours.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {report.behindOnHours.map((learner) => (
+                <div
+                  key={`${learner.id}:${learner.courseTitle}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '6px 0',
+                    borderBottom: '1px solid var(--nfcap-border)',
+                  }}
+                >
+                  <div>
+                    <div className="text-sm text-foreground">{learner.name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {learner.email} · {learner.courseTitle}
+                    </div>
+                  </div>
+                  <Badge variant="outline">
+                    Week {learner.weekNumber} —{' '}
+                    {!learner.classroomMet && !learner.handsOnMet
+                      ? 'classroom & hands-on behind'
+                      : !learner.classroomMet
+                        ? 'classroom hours behind'
+                        : 'hands-on hours behind'}
                   </Badge>
                 </div>
               ))}
