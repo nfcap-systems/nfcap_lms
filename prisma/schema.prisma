@@ -440,6 +440,8 @@ enum CommunicationChannel {
 enum CommunicationStatus {
   SENT
   FAILED
+  BOUNCED
+  COMPLAINED
 }
 
 /// The 18 canonical statuses (docs/wioa/WIOA_Eligibility_Matching_App_Developer_Specification.pdf
@@ -629,6 +631,10 @@ model WioaCommunication {
   status        CommunicationStatus  @default(SENT)
   /// Set only when status is FAILED — the error sendEmail threw, for staff debugging/follow-up.
   failureReason String?
+  /// Resend's message id for this send (resend.emails.send()'s returned `data.id`) — set only for
+  /// sends made after this field was added. Lets the Resend webhook (src/app/api/webhooks/resend)
+  /// find this row later when a bounce/complaint event arrives.
+  externalMessageId String?
   sentAt        DateTime             @default(now())
 
   @@index([learnerId])
