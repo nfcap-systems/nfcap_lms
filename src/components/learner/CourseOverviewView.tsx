@@ -69,11 +69,20 @@ export function CourseOverviewView({
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [favourited, setFavourited] = useState(false);
+  // surface-muted (the badge default) is the hero band's own colour, so chips need a darker tint.
+  const heroChip = { background: 'color-mix(in srgb, var(--ink) 9%, transparent)' };
   const [descExpanded, setDescExpanded] = useState(false);
+  const [showAllSections, setShowAllSections] = useState(false);
 
   const enrolled = Boolean(progress?.enrolled);
   const completedLessonIds = progress?.completedLessonIds ?? [];
+  const SECTION_PREVIEW = 5;
+  const sectionsDone = course.sections.filter(
+    (s) => s.lessons.length > 0 && s.lessons.every((l) => completedLessonIds.includes(l.id)),
+  ).length;
+  const sectionsPct = course.sections.length
+    ? Math.round((sectionsDone / course.sections.length) * 100)
+    : 0;
   const flat = flattenLessons(course);
   const total = courseLessonCount(course);
   const done = completedLessonIds.length;
@@ -83,18 +92,13 @@ export function CourseOverviewView({
   const evidence = progress?.evidence;
   const hero = HERO_PHOTOS[course.pathwayOrder % HERO_PHOTOS.length];
 
-  // Default: the first locked section and the section holding the next incomplete lesson start
+  // Default: only the section holding the next incomplete lesson starts
   // expanded, everything else collapsed -- a reasonable default for a 10-section/43-lesson course
   // rendering as one flat list ("looking bad", per the kickoff design doc).
   const [expandedSections, setExpandedSections] = useState<Set<string>>(() => {
     const defaults = new Set<string>();
-    const lessonTimeByLessonId = progress?.lessonTimeByLessonId ?? {};
     const nextLesson = flat.find((f) => !completedLessonIds.includes(f.lesson.id));
     if (nextLesson) defaults.add(nextLesson.sectionId);
-    const firstLockedIndex = course.sections.findIndex(
-      (_, i) => !isSectionUnlocked(course, lessonTimeByLessonId, i, completedLessonIds),
-    );
-    if (firstLockedIndex !== -1) defaults.add(course.sections[firstLockedIndex].id);
     return defaults;
   });
   function toggleSection(sectionId: string) {
@@ -170,7 +174,7 @@ export function CourseOverviewView({
   const primaryCta = !enrolled
     ? { label: previewMode ? 'Preview only' : 'Get Started', onClick: previewMode ? undefined : handleEnroll, disabled: previewMode }
     : nextStep
-      ? { label: `Continue — ${nextStep.label}`, onClick: goToNextStep, disabled: false }
+      ? { label: 'Continue', onClick: goToNextStep, disabled: false }
       : { label: 'Course complete', onClick: undefined, disabled: true };
 
   return (
@@ -210,7 +214,7 @@ export function CourseOverviewView({
           always matches the page body exactly below. */}
       <div
         className="course-hero-wrap"
-        style={{ position: 'relative', marginBottom: 28, padding: '20px 0 28px' }}
+        style={{ position: 'relative', marginBottom: 28, padding: '16px 0 20px' }}
       >
         <div className="course-hero-bg" style={{ background: 'var(--surface-muted)' }} />
 
@@ -219,7 +223,7 @@ export function CourseOverviewView({
             position: 'relative',
             fontSize: 13,
             color: 'var(--ink-muted)',
-            marginBottom: 20,
+            marginBottom: 14,
           }}
         >
           <Link prefetch={false} href="/learner/my-learning" className="hover:underline">
@@ -244,7 +248,7 @@ export function CourseOverviewView({
               display: 'flex',
               alignItems: 'center',
               gap: 6,
-              marginBottom: 12,
+              marginBottom: 14,
               fontSize: 12.5,
               color: 'var(--ink-muted)',
             }}
@@ -254,7 +258,7 @@ export function CourseOverviewView({
             {course.code && <span style={{ opacity: 0.6 }}> · {course.code}</span>}
           </div>
           <h1
-            className="text-2xl sm:text-[30px]"
+            className="text-2xl sm:text-[36px]"
             style={{
               margin: 0,
               fontWeight: 700,
@@ -265,31 +269,15 @@ export function CourseOverviewView({
           >
             {course.title}
           </h1>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-            <Badge tone="neutral">{hours}h total</Badge>
-            <Badge tone="neutral">{total} lessons</Badge>
-            <Badge tone="neutral">Module {moduleNumber} of {moduleTotal}</Badge>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 18 }}>
+            <Badge tone="neutral" style={heroChip}>{hours}h total</Badge>
+            <Badge tone="neutral" style={heroChip}>{total} lessons</Badge>
+            <Badge tone="neutral" style={heroChip}>Module {moduleNumber} of {moduleTotal}</Badge>
           </div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              marginTop: 16,
-              fontSize: 13,
-              color: 'var(--ink-muted)',
-            }}
-          >
-            <Icon name="user" className="h-3.5 w-3.5" />
-            Mentor <span style={{ fontWeight: 600, color: 'var(--ink)' }}>Not yet assigned</span>
-          </div>
-          <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
+          <div style={{ display: 'flex', gap: 10, marginTop: 28 }}>
             <Button onClick={primaryCta.onClick} disabled={primaryCta.disabled}>
               {primaryCta.label}
               {!enrolled && !previewMode && <Icon name="arrow-right" className="h-4 w-4" />}
-            </Button>
-            <Button variant="outline" onClick={() => setFavourited((v) => !v)}>
-              {favourited ? 'Favourited' : 'Add to favourite'}
             </Button>
           </div>
         </div>
@@ -297,7 +285,7 @@ export function CourseOverviewView({
           <div
             style={{
               position: 'relative',
-              aspectRatio: '4 / 3',
+              aspectRatio: '16 / 9',
               borderRadius: 'var(--nfcap-radius-lg)',
               overflow: 'hidden',
               boxShadow: 'var(--nfcap-shadow-sm)',
@@ -383,31 +371,82 @@ export function CourseOverviewView({
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)' }}>
-                Course content
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 2 }}>
-                {course.sections.length} section{course.sections.length === 1 ? '' : 's'} ·{' '}
-                {total} chapters
-              </div>
-            </div>
-            <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-              {done} of {total} complete
-            </span>
-          </div>
-
           <div
             style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 20,
+              padding: 24,
               background: 'var(--surface)',
               border: '1px solid var(--nfcap-border)',
               borderRadius: 'var(--nfcap-radius-lg)',
               boxShadow: 'var(--nfcap-shadow-sm)',
-              overflow: 'hidden',
             }}
           >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                background: 'color-mix(in srgb, var(--nfcap-accent) 12%, transparent)',
+                color: 'var(--nfcap-accent)',
+              }}
+            >
+              <Icon name="book" className="h-5 w-5" />
+            </span>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 17, color: 'var(--ink)' }}>
+                Course Curriculum
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                Follow the structured learning path to complete this course
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div
+              style={{
+                height: 8,
+                borderRadius: 99,
+                background: 'var(--surface-muted)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  height: '100%',
+                  width: `${sectionsPct}%`,
+                  background: 'var(--nfcap-accent)',
+                  borderRadius: 99,
+                }}
+              />
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                marginTop: 6,
+                fontSize: 12.5,
+                color: 'var(--ink-muted)',
+              }}
+            >
+              <span>
+                {sectionsDone} of {course.sections.length} {weeklySchedule ? 'weeks' : 'sections'}{' '}
+                complete
+              </span>
+              <span>{sectionsPct}%</span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {course.sections.map((section, sectionIndex) => {
+              if (!showAllSections && sectionIndex >= SECTION_PREVIEW) return null;
               const lessonTimeByLessonId = progress?.lessonTimeByLessonId ?? {};
               const sectionUnlocked = isSectionUnlocked(
                 course,
@@ -426,88 +465,135 @@ export function CourseOverviewView({
                 const classroomShort = prog.classroomPlannedMinutes * 60 - prog.classroomActualSeconds;
                 const handsOnShort = prog.handsOnPlannedMinutes * 60 - prog.handsOnActualSeconds;
                 if (classroomShort > 0) {
-                  lockedProgressText = `${formatTimeSpent(prog.classroomActualSeconds)} of ${formatTimeSpent(prog.classroomPlannedMinutes * 60)} classroom logged — ${formatTimeSpent(classroomShort)} to go`;
+                  lockedProgressText = `${formatTimeSpent(prog.classroomActualSeconds)} / ${formatTimeSpent(prog.classroomPlannedMinutes * 60)} classroom · ${formatTimeSpent(classroomShort)} left`;
                 } else if (handsOnShort > 0) {
-                  lockedProgressText = `${formatTimeSpent(prog.handsOnActualSeconds)} of ${formatTimeSpent(prog.handsOnPlannedMinutes * 60)} hands-on logged — ${formatTimeSpent(handsOnShort)} to go`;
+                  lockedProgressText = `${formatTimeSpent(prog.handsOnActualSeconds)} / ${formatTimeSpent(prog.handsOnPlannedMinutes * 60)} hands-on · ${formatTimeSpent(handsOnShort)} left`;
                 }
               }
               return (
-                <div key={section.id} style={{ borderTop: '1px solid var(--nfcap-border)' }}>
+                <div
+                  key={section.id}
+                  style={{
+                    background: expanded && sectionUnlocked
+                      ? 'color-mix(in srgb, var(--nfcap-accent) 5%, var(--surface))'
+                      : 'var(--surface)',
+                    border: `1px solid ${expanded && sectionUnlocked ? 'color-mix(in srgb, var(--nfcap-accent) 30%, transparent)' : 'var(--nfcap-border)'}`,
+                    borderRadius: 'var(--nfcap-radius-lg)',
+                    boxShadow: 'var(--nfcap-shadow-sm)',
+                    overflow: 'hidden',
+                  }}
+                >
                   <button
                     type="button"
                     onClick={() => toggleSection(section.id)}
+                    className="course-row"
                     style={{
                       display: 'flex',
                       width: '100%',
                       flexDirection: 'column',
                       gap: 4,
-                      padding: '14px 20px',
-                      background: 'var(--surface-muted)',
+                      padding: '14px 18px',
+                      background: 'none',
                       border: 'none',
                       cursor: 'pointer',
                       textAlign: 'left',
                     }}
                   >
-                    <span style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 7 }}>
-                      {!sectionUnlocked && (
-                        <Icon
-                          name="lock"
-                          className="h-3 w-3"
-                          style={{ color: 'var(--ink-faint)', flexShrink: 0 }}
-                        />
-                      )}
+                    <span style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 12 }}>
                       <span
                         style={{
-                          flex: 1,
-                          minWidth: 0,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                          fontWeight: 600,
-                          fontSize: 13.5,
-                          color: 'var(--ink)',
-                        }}
-                      >
-                        {weeklySchedule && (
-                          <span style={{ color: 'var(--ink-muted)', marginRight: 6 }}>
-                            Week {sectionIndex + 1}
-                          </span>
-                        )}
-                        {section.code && <span style={{ marginRight: 6 }}>{section.code}</span>}
-                        {section.title}
-                      </span>
-                      <span
-                        style={{
-                          flexShrink: 0,
+                          width: 30,
+                          height: 30,
+                          borderRadius: '50%',
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 10,
-                          fontSize: 12,
-                          color: 'var(--ink-faint)',
-                          fontWeight: 500,
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          ...(!sectionUnlocked
+                            ? { color: 'var(--ink-muted)' }
+                            : sectionDone === section.lessons.length && sectionDone > 0
+                              ? { background: '#22b573', color: '#fff' }
+                              : { border: '2.5px solid var(--nfcap-accent)', color: 'var(--nfcap-accent)' }),
                         }}
                       >
-                        {sectionDone} of {section.lessons.length} chapter
-                        {section.lessons.length === 1 ? '' : 's'}
                         <Icon
-                          name={expanded ? 'chevron-up' : 'chevron-down'}
-                          className="h-3 w-3"
-                          style={{ color: 'var(--ink-faint)', flexShrink: 0 }}
+                          name={
+                            !sectionUnlocked
+                              ? 'lock'
+                              : sectionDone === section.lessons.length && sectionDone > 0
+                                ? 'check'
+                                : 'play'
+                          }
+                          className="h-3.5 w-3.5"
                         />
                       </span>
-                    </span>
-                    {!sectionUnlocked && (
                       <span
-                        style={{
-                          fontSize: 12,
-                          color: 'var(--ink-faint)',
-                          fontWeight: 500,
-                          paddingLeft: 17,
-                        }}
-                      >
-                        {lockedProgressText ?? `Unlocks after "${previousSection?.title}"`}
+                        style={{ width: 1, alignSelf: 'stretch', background: 'var(--nfcap-border)' }}
+                      />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span
+                          style={{
+                            display: 'block',
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            letterSpacing: '0.04em',
+                            textTransform: 'uppercase',
+                            color: 'var(--ink-muted)',
+                          }}
+                        >
+                          {weeklySchedule ? `Week ${sectionIndex + 1}` : `Section ${sectionIndex + 1}`}
+                          {section.code && ` · ${section.code}`}
+                        </span>
+                        <span
+                          style={{
+                            display: 'block',
+                            marginTop: 2,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            fontWeight: 600,
+                            fontSize: 14.5,
+                            color: 'var(--ink)',
+                          }}
+                        >
+                          {section.title}
+                        </span>
+                        {!sectionUnlocked && (
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              marginTop: 6,
+                              padding: '3px 10px',
+                              borderRadius: 99,
+                              background: 'color-mix(in srgb, var(--ink) 7%, transparent)',
+                              fontSize: 12,
+                              color: 'var(--ink-muted)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {lockedProgressText ?? `Unlocks after "${previousSection?.title}"`}
+                          </span>
+                        )}
                       </span>
-                    )}
+                      {!sectionUnlocked ? (
+                        <span className="badge-neutral" style={{ flexShrink: 0 }}>
+                          <Icon name="lock" className="h-3 w-3" /> Locked
+                        </span>
+                      ) : sectionDone === section.lessons.length && sectionDone > 0 ? (
+                        <span className="badge-complete" style={{ flexShrink: 0 }}>
+                          <Icon name="check" className="h-3 w-3" /> Done
+                        </span>
+                      ) : (
+                        <span className="badge-accent" style={{ flexShrink: 0 }}>
+                          {sectionDone}/{section.lessons.length} chapters
+                        </span>
+                      )}
+                      <Icon
+                        name={expanded ? 'chevron-up' : 'chevron-down'}
+                        className="h-3.5 w-3.5"
+                        style={{ color: 'var(--ink-muted)', flexShrink: 0 }}
+                      />
+                    </span>
                   </button>
                   {expanded && section.lessons.map((lesson) => {
                     const complete = completedLessonIds.includes(lesson.id);
@@ -515,6 +601,7 @@ export function CourseOverviewView({
                     return (
                       <button
                         key={lesson.id}
+                        className={sectionUnlocked ? "course-row" : undefined}
                         type="button"
                         disabled={!canOpen}
                         onClick={() =>
@@ -525,7 +612,7 @@ export function CourseOverviewView({
                           width: '100%',
                           alignItems: 'center',
                           gap: 12,
-                          padding: '13px 20px',
+                          padding: '12px 18px 12px 60px',
                           fontSize: 13.5,
                           background: 'none',
                           border: 'none',
@@ -586,6 +673,31 @@ export function CourseOverviewView({
                 </div>
               );
             })}
+            {course.sections.length > SECTION_PREVIEW && (
+              <button
+                type="button"
+                onClick={() => setShowAllSections((v) => !v)}
+                style={{
+                  display: 'flex',
+                  width: '100%',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  padding: '4px 20px',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'var(--nfcap-accent)',
+                }}
+              >
+                {showAllSections
+                  ? 'See less'
+                  : `See ${course.sections.length - SECTION_PREVIEW} more`}
+                <Icon name={showAllSections ? 'chevron-up' : 'chevron-down'} className="h-3.5 w-3.5" />
+              </button>
+            )}
             <button
               type="button"
               disabled={!enrolled || !allLessonsComplete}
@@ -595,13 +707,11 @@ export function CourseOverviewView({
                 width: '100%',
                 alignItems: 'center',
                 gap: 12,
-                padding: '13px 20px',
+                padding: '14px 18px',
                 fontSize: 13.5,
-                background: 'none',
-                border: 'none',
-                borderTopWidth: 1,
-                borderTopStyle: 'solid',
-                borderTopColor: 'var(--nfcap-border)',
+                background: 'color-mix(in srgb, var(--nfcap-accent) 8%, var(--surface))',
+                border: '1px solid color-mix(in srgb, var(--nfcap-accent) 18%, transparent)',
+                borderRadius: 'var(--nfcap-radius-lg)',
                 textAlign: 'left',
                 cursor: enrolled && allLessonsComplete ? 'pointer' : 'default',
                 color: 'var(--ink)',
@@ -625,11 +735,18 @@ export function CourseOverviewView({
                   className="h-3.5 w-3.5"
                 />
               </span>
-              <span style={{ flex: 1, color: 'var(--ink-muted)' }}>Quiz</span>
-              <span style={{ color: 'var(--ink-muted)' }}>
+              <span style={{ flex: 1 }}>
+                <span style={{ display: 'block', fontWeight: 600, color: 'var(--ink)' }}>Quiz</span>
+                <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-muted)' }}>
+                  Test your knowledge after completing the lessons
+                </span>
+              </span>
+              <span style={{ color: 'var(--ink-muted)', fontSize: 12.5 }}>
                 {course.assessment.questions.length} questions
               </span>
+              <Icon name="chevron-right" className="h-3.5 w-3.5" style={{ color: 'var(--ink-muted)' }} />
             </button>
+          </div>
           </div>
         </div>
 

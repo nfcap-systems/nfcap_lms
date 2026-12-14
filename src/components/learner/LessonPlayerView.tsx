@@ -8,10 +8,11 @@ import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { markLessonComplete, recordLessonTime } from '@/lib/actions/progress';
-import { courseDurationMinutes, flattenLessons } from '@/lib/types';
+import { flattenLessons } from '@/lib/types';
 import type { Course } from '@/lib/types';
 import { formatTimeSpent } from '@/lib/format-time-spent';
 import { LessonContent } from './LessonContent';
+import { lessonTypeLabel } from './lesson-type';
 
 /** LRN04-Player — a discrete screen per lesson (`/learner/courses/[courseId]/learn/[lessonId]`).
  * The board's own sidebar lists Quiz as the last row after every lesson, so it's appended here
@@ -36,9 +37,23 @@ export function LessonPlayerView({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // null = untouched: open on desktop, hidden on narrow screens (CSS `lp-m-closed`).
+  const [panelPref, setPanelPref] = useState<boolean | null>(null);
+  const panelOpen = panelPref !== false;
+  const setPanelOpen = setPanelPref;
+  const [tab, setTab] = useState<'Content' | 'Discussion' | 'File'>('Content');
+  const currentSectionId = flattenLessons(course).find((f) => f.lesson.id === lessonId)?.sectionId;
+  const [openSections, setOpenSections] = useState(
+    () => new Set(currentSectionId ? [currentSectionId] : []),
+  );
+  const toggleSection = (id: string) =>
+    setOpenSections((p) => {
+      const n = new Set(p);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
 
   const flat = flattenLessons(course);
-  const lessonsTargetMinutes = courseDurationMinutes(course);
   const activeIndex = flat.findIndex((f) => f.lesson.id === lessonId);
   const active = flat[activeIndex];
   const isComplete = active ? completedLessonIds.includes(active.lesson.id) : false;
@@ -52,6 +67,17 @@ export function LessonPlayerView({
   // requirement. Pauses silently while idle; the classroom rail below reflects the saved total
   // once the next heartbeat/refresh lands, not this tick-by-tick counter.
   const lastActivityAt = useRef(0);
+  // Live counter shown in the header: seconds credited since this lesson opened, added to the
+  // saved total captured at open (later prop refreshes are ignored so ticks aren't double-counted).
+  const [liveTicks, setLiveTicks] = useState(0);
+  const [savedAtOpen, setSavedAtOpen] = useState({
+    lessonId,
+    seconds: lessonTimeSpent?.classroomSeconds ?? 0,
+  });
+  if (savedAtOpen.lessonId !== lessonId) {
+    setSavedAtOpen({ lessonId, seconds: lessonTimeSpent?.classroomSeconds ?? 0 });
+    setLiveTicks(0);
+  }
   useEffect(() => {
     lastActivityAt.current = Date.now();
     const markActive = () => {
@@ -70,8 +96,13 @@ export function LessonPlayerView({
     };
     const interval = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
-      if (Date.now() - lastActivityAt.current >= IDLE_THRESHOLD_MS) return;
+      // a playing video counts as activity: someone watching full-screen sends no mouse/keyboard events.
+      const videoPlaying = Array.from(document.querySelectorAll('video')).some(
+        (v) => !v.paused && !v.ended,
+      );
+      if (!videoPlaying && Date.now() - lastActivityAt.current >= IDLE_THRESHOLD_MS) return;
       unflushed += 1;
+      setLiveTicks((t) => t + 1);
       if (unflushed >= HEARTBEAT_SECONDS) flush();
     }, 1000);
     // leaving the lesson (tab hidden/closed, or this component unmounting because the learner
@@ -91,17 +122,18 @@ export function LessonPlayerView({
   if (!active) return null;
 
   const hasHandsOn = active.lesson.handsOnMinutes > 0;
-  const classroomActualSeconds = lessonTimeSpent?.classroomSeconds ?? 0;
+  const classroomActualSeconds = savedAtOpen.seconds + liveTicks;
   const classroomTargetSeconds = active.lesson.durationMinutes * 60;
-  const classroomPct =
-    classroomTargetSeconds > 0
-      ? Math.min(100, (classroomActualSeconds / classroomTargetSeconds) * 100)
-      : 0;
   const handsOnActualSeconds = lessonTimeSpent?.handsOnSeconds ?? 0;
   const handsOnTargetSeconds = active.lesson.handsOnMinutes * 60;
-  const handsOnPct =
-    handsOnTargetSeconds > 0 ? Math.min(100, (handsOnActualSeconds / handsOnTargetSeconds) * 100) : 0;
-
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const clock = (sec: number) =>
+    sec >= 3600
+      ? `${Math.floor(sec / 3600)}:${pad(Math.floor((sec % 3600) / 60))}:${pad(sec % 60)}`
+      : `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`;
+  const estMin = Math.round(classroomTargetSeconds / 60);
+  const estLabel =
+    estMin >= 60 ? `${Math.floor(estMin / 60)}:${pad(estMin % 60)} hrs` : `${estMin} min`;
   function handleMarkComplete() {
     setError(null);
     startTransition(async () => {
@@ -117,260 +149,269 @@ export function LessonPlayerView({
 
   const prev = flat[activeIndex - 1];
   const next = flat[activeIndex + 1];
+  const go = (id: string) => router.push(`/learner/courses/${course.id}/learn/${id}`);
+  const video =
+    active.lesson.type === 'video' && active.lesson.blocks[0]?.url ? active.lesson.blocks[0] : null;
 
   return (
-    <div className="flex flex-col items-stretch gap-6 lg:flex-row lg:items-start lg:gap-6">
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-          <Link prefetch={false} href={`/learner/courses/${course.id}`} style={{ color: 'var(--ink-muted)' }}>
-            {course.title}
-          </Link>{' '}
-          <span style={{ margin: '0 6px' }}>›</span> Lesson {activeIndex + 1} of {flat.length}
-        </div>
-
-        {/* LRN04-Player puts a video lesson's player first, then its title/description in a
-            separate card below — the opposite order from LessonContent's generic reading layout
-            (badge+title, then blocks), which still applies as-is to non-video lesson types. */}
-        {active.lesson.type === 'video' && active.lesson.blocks[0]?.url ? (
-          <>
-            <div
-              style={{
-                position: 'relative',
-                borderRadius: 'var(--nfcap-radius-lg)',
-                overflow: 'hidden',
-                aspectRatio: '16 / 9',
-                boxShadow: 'var(--nfcap-shadow-md)',
-              }}
+    <div className="lp-root" data-system="learner">
+      <div className="lp-card">
+        <div className="lp-main">
+          <div className="lp-top">
+            <Link
+              prefetch={false}
+              href={`/learner/courses/${course.id}`}
+              className="lp-sq"
+              aria-label="Back to course"
             >
-              <video
-                controls
-                className="h-full w-full"
-                style={{ display: 'block', background: '#000' }}
-                src={active.lesson.blocks[0].url}
-              />
-            </div>
-            <div
-              style={{
-                background: 'var(--surface)',
-                border: '1px solid var(--nfcap-border)',
-                borderRadius: 'var(--nfcap-radius-lg)',
-                padding: 24,
-              }}
-            >
-              <div style={{ fontSize: 19, fontWeight: 600, marginBottom: 8, color: 'var(--ink)' }}>
-                {active.lesson.code && (
-                  <span style={{ marginRight: 8, fontWeight: 400, color: 'var(--ink-muted)' }}>
-                    {active.lesson.code}
-                  </span>
-                )}
-                {active.lesson.title}
+              <Icon name="chevron-right" className="h-4 w-4 rotate-180" />
+            </Link>
+            <span className="lp-top-title">{course.title}</span>
+            <div className="lp-top-time">
+              <div
+                className="lp-focus"
+                title="Counts automatically while this page is open and you're active. It pauses when you switch tabs or stop moving for a minute."
+              >
+                <Icon name="clock" className="lp-clock h-6 w-6" />
+                <span className="lp-focus-col">
+                  <b>{clock(classroomActualSeconds)}</b>
+                  <small>Time spent</small>
+                </span>
+                <span className="lp-focus-div" />
+                <span className="lp-focus-col">
+                  <b className="lp-est">{estLabel}</b>
+                  <small>Est. duration</small>
+                </span>
               </div>
-              {active.lesson.blocks[0].content && (
-                <div style={{ fontSize: 14, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
-                  {active.lesson.blocks[0].content}
+              {hasHandsOn && (
+                <div
+                  className="lp-focus lp-locked"
+                  tabIndex={0}
+                  aria-describedby="lp-practice-note"
+                >
+                  <span
+                    className={cn('lp-ring', handsOnActualSeconds <= 0 && 'lp-ring-empty')}
+                    style={{
+                      ['--p' as string]: `${Math.min(100, (handsOnActualSeconds / handsOnTargetSeconds) * 100)}%`,
+                    }}
+                  />
+                  <span className="lp-focus-col">
+                    <b>
+                      {formatTimeSpent(handsOnActualSeconds)} /{' '}
+                      {formatTimeSpent(handsOnTargetSeconds)}
+                    </b>
+                    <small>In-person · instructor</small>
+                  </span>
+                  <span aria-hidden>🔒</span>
+                  <span role="tooltip" id="lp-practice-note" className="lp-note">
+                    Practical work is done in person. Your instructor records it after each session
+                    — nothing to do here.
+                  </span>
                 </div>
               )}
             </div>
-          </>
-        ) : (
-          <LessonContent lesson={active.lesson} />
-        )}
-
-        <div>
-          <div
-            style={{
-              display: 'flex',
-              height: 10,
-              borderRadius: 999,
-              overflow: 'hidden',
-              background: 'var(--nfcap-border)',
-              width: '100%',
-            }}
-          >
-            <div
-              style={{ height: '100%', background: 'var(--nfcap-accent)', width: `${classroomPct}%` }}
-            />
-            {hasHandsOn && (
-              <div style={{ height: '100%', background: '#b4852b', width: `${handsOnPct}%` }} />
+            {(!panelOpen || panelPref === null) && (
+              <button
+                type="button"
+                className={cn('lp-reopen', panelPref === null && 'lp-m-only')}
+                onClick={() => setPanelOpen(true)}
+              >
+                Contents
+              </button>
             )}
           </div>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 8,
-              marginTop: 8,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--ink-muted)' }}>
-              <span style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--nfcap-accent)', flexShrink: 0 }} />
-              Classroom{' '}
-              <b style={{ color: 'var(--ink)', fontWeight: 600 }}>
-                {formatTimeSpent(classroomActualSeconds)}
-              </b>{' '}
-              of {formatTimeSpent(classroomTargetSeconds)}
-            </div>
-            {hasHandsOn && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, background: '#b4852b', flexShrink: 0 }} />
-                Hands-on{' '}
-                <b style={{ color: 'var(--ink)', fontWeight: 600 }}>
-                  {formatTimeSpent(handsOnActualSeconds)}
-                </b>{' '}
-                of {formatTimeSpent(handsOnTargetSeconds)}
+
+          <div className="lp-scroll">
+            <div className="lp-col">
+              <div className="lp-eyebrow">
+                Lesson {activeIndex + 1} of {flat.length} · {lessonTypeLabel[active.lesson.type]}
+                {active.lesson.durationMinutes > 0 && <> · {active.lesson.durationMinutes} min</>}
               </div>
-            )}
+              {video ? (
+                <>
+                  <h1 className="lp-h1">
+                    {active.lesson.code && <span className="lp-code">{active.lesson.code}</span>}
+                    {active.lesson.title}
+                  </h1>
+                  <video controls className="lp-video" src={video.url} />
+                  {video.content && <p className="lp-desc">{video.content}</p>}
+                </>
+              ) : (
+                <LessonContent lesson={active.lesson} />
+              )}
+            </div>
           </div>
 
-          {hasHandsOn && (
-            <div style={{ marginTop: 12 }}>
-              <Badge tone={handsOnActualSeconds >= handsOnTargetSeconds ? 'success' : 'pending'}>
-                {handsOnActualSeconds >= handsOnTargetSeconds
-                  ? 'Hands-on time confirmed by staff'
-                  : 'Hands-on time: pending staff confirmation'}
-              </Badge>
-            </div>
+          {error && (
+            <p className="lp-error" role="alert">
+              {error}
+            </p>
           )}
+
+          <div className="lp-foot">
+            <span className="lp-issue">Have an issue with this content?</span>
+            <div className="lp-actions">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!prev}
+                onClick={() => prev && go(prev.lesson.id)}
+              >
+                Back
+              </Button>
+              {isComplete ? (
+                <Badge tone="success">
+                  <Icon name="check" className="h-3 w-3" />
+                  Completed
+                </Badge>
+              ) : (
+                <Button size="sm" variant="outline" onClick={handleMarkComplete}>
+                  <Icon name="check" className="h-4 w-4" />
+                  Mark complete
+                </Button>
+              )}
+              {next ? (
+                <Button size="sm" onClick={() => go(next.lesson.id)}>
+                  Next lesson
+                </Button>
+              ) : (
+                isComplete &&
+                allLessonsComplete && (
+                  <Button
+                    size="sm"
+                    onClick={() => router.push(`/learner/courses/${course.id}/quiz`)}
+                  >
+                    Start Quiz
+                  </Button>
+                )
+              )}
+            </div>
+          </div>
         </div>
 
-        {error && (
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--status-problem)' }} role="alert">
-            {error}
-          </p>
-        )}
+        {panelOpen && (
+          <aside className={cn('lp-panel', panelPref === null && 'lp-m-closed')}>
+            <button
+              type="button"
+              className="lp-x"
+              onClick={() => setPanelOpen(false)}
+              aria-label="Close contents"
+            >
+              <Icon name="x" className="h-3.5 w-3.5" />
+            </button>
+            <div className="lp-tabs" role="tablist">
+              {(['Content', 'Discussion', 'File'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  className={cn(tab === t && 'on')}
+                  onClick={() => setTab(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
 
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            borderTop: '1px solid var(--nfcap-border)',
-            paddingTop: 20,
-          }}
-        >
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!prev}
-            onClick={() =>
-              prev && router.push(`/learner/courses/${course.id}/learn/${prev.lesson.id}`)
-            }
-          >
-            Previous lesson
-          </Button>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {isComplete ? (
-              <Badge tone="success">
-                <Icon name="check" className="h-3 w-3" />
-                Completed
-              </Badge>
-            ) : (
-              <Button size="sm" onClick={handleMarkComplete}>
-                <Icon name="check" className="h-4 w-4" />
-                Mark as Complete
-              </Button>
-            )}
-
-            {next ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => router.push(`/learner/courses/${course.id}/learn/${next.lesson.id}`)}
-              >
-                Next lesson
-                <Icon name="arrow-right" className="h-4 w-4" />
-              </Button>
-            ) : (
-              isComplete &&
-              allLessonsComplete && (
-                <Button
-                  size="sm"
-                  variant="outline"
+            {tab === 'Content' ? (
+              <div className="lp-list">
+                {course.sections.map((section) => {
+                  const done = section.lessons.filter((l) =>
+                    completedLessonIds.includes(l.id),
+                  ).length;
+                  const state =
+                    done === section.lessons.length && done > 0
+                      ? 'done'
+                      : done > 0
+                        ? 'prog'
+                        : 'none';
+                  const open = openSections.has(section.id);
+                  return (
+                    <div key={section.id}>
+                      <button
+                        type="button"
+                        className={cn('lp-row', open && 'open')}
+                        onClick={() => toggleSection(section.id)}
+                        aria-expanded={open}
+                      >
+                        <Icon name="chevron-down" className="lp-chev" />
+                        <StatusRing state={state} />
+                        <span className="lp-tx">{section.title}</span>
+                      </button>
+                      {open &&
+                        section.lessons.map((l) => (
+                          <button
+                            key={l.id}
+                            type="button"
+                            className={cn('lp-kid', l.id === lessonId && 'cur')}
+                            onClick={() => go(l.id)}
+                          >
+                            {completedLessonIds.includes(l.id) && (
+                              <Icon name="check" className="lp-ck" />
+                            )}
+                            {l.title}
+                          </button>
+                        ))}
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="lp-row"
                   onClick={() => router.push(`/learner/courses/${course.id}/quiz`)}
                 >
-                  Start Quiz
-                  <Icon name="arrow-right" className="h-4 w-4" />
-                </Button>
-              )
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div
-        className="w-full lg:sticky lg:top-[84px] lg:w-[300px] lg:shrink-0"
-        style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--nfcap-border)',
-          borderRadius: 'var(--nfcap-radius-lg)',
-          overflow: 'hidden',
-        }}
-      >
-        <div
-          style={{
-            padding: '16px 18px',
-            borderBottom: '1px solid var(--nfcap-border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-          }}
-        >
-          <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--ink)' }}>Lessons</span>
-          {lessonsTargetMinutes > 0 && (
-            <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-              {lessonsTargetMinutes} min target
-            </span>
-          )}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', padding: 8 }}>
-          {flat.map((f) => {
-            const complete = completedLessonIds.includes(f.lesson.id);
-            const isActive = f.lesson.id === lessonId;
-            return (
-              <button
-                key={f.lesson.id}
-                type="button"
-                onClick={() => router.push(`/learner/courses/${course.id}/learn/${f.lesson.id}`)}
-                className={cn('lrn-player-row', isActive && 'on')}
-              >
-                {complete ? (
-                  <Icon
-                    name="check"
-                    className="h-3.5 w-3.5"
-                    style={{ color: 'var(--status-complete)' }}
-                  />
-                ) : (
-                  <span style={{ fontSize: 12, width: 14, textAlign: 'center' }}>
-                    {f.index + 1}
-                  </span>
-                )}
-                <span style={{ flex: 1, textAlign: 'left' }}>{f.lesson.title}</span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => router.push(`/learner/courses/${course.id}/quiz`)}
-            className="lrn-player-row"
-          >
-            {quizPassed ? (
-              <Icon
-                name="check"
-                className="h-3.5 w-3.5"
-                style={{ color: 'var(--status-complete)' }}
-              />
+                  <Icon name="clipboard" className="lp-ico" />
+                  <StatusRing state={quizPassed ? 'done' : 'none'} />
+                  <span className="lp-tx">Quiz</span>
+                </button>
+              </div>
             ) : (
-              <Icon name="clipboard" className="h-3.5 w-3.5" />
+              <p className="lp-empty">
+                {tab === 'Discussion'
+                  ? 'No discussion on this lesson yet.'
+                  : 'No downloadable files for this lesson.'}
+              </p>
             )}
-            <span style={{ flex: 1, textAlign: 'left' }}>Quiz</span>
-          </button>
-        </div>
+          </aside>
+        )}
       </div>
     </div>
+  );
+}
+
+function StatusRing({ state }: { state: 'done' | 'prog' | 'none' }) {
+  if (state === 'done')
+    return (
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-label="Complete">
+        <circle cx="10" cy="10" r="10" fill="var(--status-complete)" />
+        <path
+          d="M5.8 10.4l2.8 2.8 5.6-5.8"
+          stroke="#fff"
+          strokeWidth="1.8"
+          fill="none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-label={state === 'prog' ? 'In progress' : 'Not started'}
+    >
+      <circle cx="10" cy="10" r="8.25" stroke="#d3d7dc" strokeWidth="1.5" />
+      {state === 'prog' && (
+        <path
+          d="M10 1.75A8.25 8.25 0 0 1 18.25 10"
+          stroke="var(--status-complete)"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
   );
 }
