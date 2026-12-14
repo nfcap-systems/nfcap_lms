@@ -132,11 +132,21 @@ Do not reopen decisions already closed in `PRODUCT_CONTEXT.md` or the client sco
   explicit transaction timeout, so it used Prisma's tight defaults (2s/5s) against an environment
   whose baseline Supabase connection latency is already ~1.7-2s — fixed with a 10s/20s allowance.
   See `docs/build/PHASE_2_PROGRESS.md` for the full breakdown, including required manual Supabase
-  dashboard configuration (not in git) and the one known limitation: no sending domain is verified
-  in Resend yet (no DNS access available to any candidate domain), so real email delivery is
-  restricted to one test address until that's resolved — not a blocker for continued dev, but must
-  be fixed before any real trainee/staff email can go out, and is specifically why Account
-  Settings' email-change confirmation couldn't be delivery-tested end-to-end.
+  dashboard configuration (not in git). **The domain-verification limitation is resolved as of
+  2026-12-09** — `mail.niadc.com` is verified in Resend (DKIM/SPF added via GoDaddy DNS), wired into
+  both the app's own `sendEmail()` (staging secrets `RESEND_API_KEY`/`EMAIL_FROM`, PR #57) and
+  Supabase Auth's SMTP sender; real signup-confirmation email confirmed delivered to a non-test
+  address on `dev-nfcap.corecloud365.com`. Account Settings' email-change confirmation can now be
+  delivery-tested, which it couldn't be before. **The 2026-12-09 non-blocking-signup decision is
+  reversed, 2026-12-11.** That decision (session established immediately on signup, dismissible
+  "verify your email" banner instead of locking `/learner` out until confirmed, matching the
+  Coursera/Udemy/LinkedIn Learning pattern) was recorded but never built. The user has since
+  decided the current blocking design is correct as-is: a learner cannot log into the system until
+  they've proven control of their own email address — identity verification before system access
+  takes priority over activation-speed optimization. Nothing further needs building here; Email
+  Verification is fully done. 2FA was considered and ruled out of scope — not in
+  `PRODUCT_CONTEXT.md` or the client scope doc, and industry pattern treats it as opt-in Account
+  Settings, not a signup gate.
 - **Phase 3 (Evidence & Competency) is built and on `stage`** as of 2026-11-23 — 11 of its 12
   features merged (PRs #13–#22), see `docs/build/PHASE_3_PROGRESS.md` for the per-feature table
   and `docs/plans/phase-3-and-design-migration-kickoff.md`'s progress log for branch/PR/merge-commit

@@ -3,6 +3,7 @@ import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { EvidenceThumbnail } from '@/components/learner/EvidenceThumbnail';
 import { SharePortfolioPanel } from '@/components/learner/SharePortfolioPanel';
+import { EmptyState } from '@/components/learner/EmptyState';
 import type { Credential } from '@/lib/data/credentials';
 
 export function PortfolioView({
@@ -102,50 +103,23 @@ export function PortfolioView({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28, minWidth: 0 }}>
           {credentials.length === 0 ? (
             <>
-              <div
-                style={{
-                  background: 'var(--surface)',
-                  border: '1px solid var(--nfcap-border)',
-                  borderRadius: 'var(--nfcap-radius-lg)',
-                  boxShadow: 'var(--nfcap-shadow-sm)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  textAlign: 'center',
-                  gap: 18,
-                  padding: '88px 24px',
-                }}
-              >
-                <div
-                  style={{
-                    width: 64,
-                    height: 64,
-                    borderRadius: '50%',
-                    background: 'var(--surface-muted)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--ink-muted)',
-                  }}
-                >
-                  <Icon name="briefcase" className="h-7 w-7" />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 430 }}>
-                  <b
-                    style={{ fontSize: 19, fontFamily: 'var(--font-display)', color: 'var(--ink)' }}
-                  >
-                    No evidence submitted yet
-                  </b>
-                  <div style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
+              <EmptyState
+                illustration="/images/empty/portfolio.svg"
+                padding="88px 24px"
+                title="No evidence submitted yet"
+                description={
+                  <>
                     Once you submit practical evidence from a lesson, it&apos;s kept here
                     automatically — organized by course, ready for review and your apprenticeship
                     records.
-                  </div>
-                </div>
-                <Link prefetch={false} href="/learner/my-learning">
-                  <Button>Go to My Learning</Button>
-                </Link>
-              </div>
+                  </>
+                }
+                actions={
+                  <Link prefetch={false} href="/learner/my-learning">
+                    <Button>Go to My Learning</Button>
+                  </Link>
+                }
+              />
               <div
                 style={{
                   display: 'flex',

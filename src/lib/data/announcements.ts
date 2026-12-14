@@ -10,6 +10,8 @@ export type Announcement = {
   audience: AnnouncementAudience;
   publishedAt: string;
   expiresAt: string | null;
+  linkUrl: string | null;
+  linkLabel: string | null;
   read: boolean;
 };
 
@@ -54,6 +56,8 @@ export async function getActiveAnnouncementsForViewer(
     audience: a.audience,
     publishedAt: a.publishedAt.toISOString(),
     expiresAt: a.expiresAt?.toISOString() ?? null,
+    linkUrl: a.linkUrl,
+    linkLabel: a.linkLabel,
     read: readIds.has(a.id),
   }));
 }

@@ -11,7 +11,6 @@ import { Icon } from '@/components/icons';
 import { enroll } from '@/lib/actions/progress';
 import {
   courseDurationMinutes,
-  courseHandsOnMinutes,
   courseLessonCount,
   flattenLessons,
   isSectionUnlocked,
@@ -70,6 +69,8 @@ export function CourseOverviewView({
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
+  const [favourited, setFavourited] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
 
   const enrolled = Boolean(progress?.enrolled);
   const completedLessonIds = progress?.completedLessonIds ?? [];
@@ -145,10 +146,35 @@ export function CourseOverviewView({
     else router.push(`/learner/courses/${course.id}/evidence`);
   }
 
+  // Shared by the "Your progress" weekly-status pill and ThisWeekPanel below, so the current
+  // week's logged time is computed once rather than twice.
+  const currentWeekNumber = weeklySchedule?.currentWeekNumber ?? null;
+  const currentWeekSection = currentWeekNumber ? course.sections[currentWeekNumber - 1] : undefined;
+  const lessonTimeByLessonId = progress?.lessonTimeByLessonId ?? {};
+  const currentWeekActual = currentWeekSection
+    ? currentWeekSection.lessons.reduce(
+        (sum, lesson) => {
+          const time = lessonTimeByLessonId[lesson.id];
+          return time
+            ? {
+                classroomSeconds: sum.classroomSeconds + time.classroomSeconds,
+                handsOnSeconds: sum.handsOnSeconds + time.handsOnSeconds,
+              }
+            : sum;
+        },
+        { classroomSeconds: 0, handsOnSeconds: 0 },
+      )
+    : { classroomSeconds: 0, handsOnSeconds: 0 };
   const hours = Math.round((courseDurationMinutes(course) / 60) * 10) / 10;
 
+  const primaryCta = !enrolled
+    ? { label: previewMode ? 'Preview only' : 'Get Started', onClick: previewMode ? undefined : handleEnroll, disabled: previewMode }
+    : nextStep
+      ? { label: `Continue — ${nextStep.label}`, onClick: goToNextStep, disabled: false }
+      : { label: 'Course complete', onClick: undefined, disabled: true };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', maxWidth: 1040, margin: '0 auto', width: '100%' }}>
       {previewMode && (
         <div
           className="flex-wrap"
@@ -178,76 +204,199 @@ export function CourseOverviewView({
           </Link>
         </div>
       )}
-      {/* Hero */}
+
+      {/* Breadcrumb + hero share one continuous tinted band: the band itself is a full-bleed
+          layer behind both, while the breadcrumb/hero content stays in normal flow so its width
+          always matches the page body exactly below. */}
       <div
-        className="h-[200px] sm:h-[280px]"
-        style={{
-          position: 'relative',
-          borderRadius: 'var(--nfcap-radius-lg)',
-          overflow: 'hidden',
-          marginBottom: 28,
-        }}
+        className="course-hero-wrap"
+        style={{ position: 'relative', marginBottom: 28, padding: '20px 0 28px' }}
       >
-        <Image src={hero} alt="" fill style={{ objectFit: 'cover' }} />
+        <div className="course-hero-bg" style={{ background: 'var(--surface-muted)' }} />
+
         <div
           style={{
-            position: 'absolute',
-            inset: 0,
-            background: 'linear-gradient(180deg, rgba(10,12,16,0.35) 0%, rgba(10,12,16,0.85) 100%)',
-          }}
-        />
-        <div
-          className="px-4 pb-4 sm:px-7 sm:pb-6"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            alignItems: 'flex-end',
+            position: 'relative',
+            fontSize: 13,
+            color: 'var(--ink-muted)',
+            marginBottom: 20,
           }}
         >
-          <div>
-            <div
-              style={{
-                fontSize: 12,
-                color: '#93c5fd',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                marginBottom: 8,
-              }}
-            >
-              {course.category} <span style={{ opacity: 0.6 }}>/</span> Module {moduleNumber} of{' '}
-              {moduleTotal}
-            </div>
-            <div
-              className="text-2xl sm:text-[30px]"
-              style={{
-                fontWeight: 700,
-                fontFamily: 'var(--font-display)',
-                color: '#fff',
-                lineHeight: 1.1,
-              }}
-            >
-              {course.title}
-            </div>
-            <div style={{ display: 'flex', gap: 20, marginTop: 14, flexWrap: 'wrap' }}>
-              {course.code && <MetaChip icon="clipboard">{course.code}</MetaChip>}
-              <MetaChip icon="clock">{hours}h total</MetaChip>
-              <MetaChip icon="book">{total} lessons</MetaChip>
-              <MetaChip icon="clipboard">1 practical evidence submission</MetaChip>
-            </div>
+          <Link prefetch={false} href="/learner/my-learning" className="hover:underline">
+            My Learning
+          </Link>
+          <span style={{ margin: '0 6px', opacity: 0.6 }}>/</span>
+          <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{course.title}</span>
+        </div>
+
+        <div
+          className="grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+          style={{
+            position: 'relative',
+            display: 'grid',
+            gap: 16,
+            alignItems: 'center',
+          }}
+        >
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              marginBottom: 12,
+              fontSize: 12.5,
+              color: 'var(--ink-muted)',
+            }}
+          >
+            <Icon name="book" className="h-3.5 w-3.5" />
+            {course.category}
+            {course.code && <span style={{ opacity: 0.6 }}> · {course.code}</span>}
           </div>
+          <h1
+            className="text-2xl sm:text-[30px]"
+            style={{
+              margin: 0,
+              fontWeight: 700,
+              fontFamily: 'var(--font-display)',
+              color: 'var(--ink)',
+              lineHeight: 1.15,
+            }}
+          >
+            {course.title}
+          </h1>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+            <Badge tone="neutral">{hours}h total</Badge>
+            <Badge tone="neutral">{total} lessons</Badge>
+            <Badge tone="neutral">Module {moduleNumber} of {moduleTotal}</Badge>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              marginTop: 16,
+              fontSize: 13,
+              color: 'var(--ink-muted)',
+            }}
+          >
+            <Icon name="user" className="h-3.5 w-3.5" />
+            Mentor <span style={{ fontWeight: 600, color: 'var(--ink)' }}>Not yet assigned</span>
+          </div>
+          <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
+            <Button onClick={primaryCta.onClick} disabled={primaryCta.disabled}>
+              {primaryCta.label}
+              {!enrolled && !previewMode && <Icon name="arrow-right" className="h-4 w-4" />}
+            </Button>
+            <Button variant="outline" onClick={() => setFavourited((v) => !v)}>
+              {favourited ? 'Favourited' : 'Add to favourite'}
+            </Button>
+          </div>
+        </div>
+        <div style={{ width: '100%' }}>
+          <div
+            style={{
+              position: 'relative',
+              aspectRatio: '4 / 3',
+              borderRadius: 'var(--nfcap-radius-lg)',
+              overflow: 'hidden',
+              boxShadow: 'var(--nfcap-shadow-sm)',
+            }}
+          >
+            <Image src={hero} alt="" fill style={{ objectFit: 'cover' }} />
+          </div>
+        </div>
         </div>
       </div>
 
       <div
-        className="grid-cols-1 lg:grid-cols-[2fr_1fr]"
+        className="grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
         style={{ display: 'grid', gap: 32, alignItems: 'start' }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--ink)' }}>
-            {course.description}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
+          <p
+            style={{
+              margin: 0,
+              fontSize: 14.5,
+              lineHeight: 1.6,
+              color: 'var(--ink)',
+              display: descExpanded ? 'block' : '-webkit-box',
+              WebkitLineClamp: descExpanded ? undefined : 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: descExpanded ? 'visible' : 'hidden',
+            }}
+          >
+            {course.description}{' '}
+            <button
+              type="button"
+              onClick={() => setDescExpanded((v) => !v)}
+              style={{
+                display: 'inline',
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: 'var(--nfcap-accent)',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {descExpanded ? 'Show less' : 'Read more'}
+            </button>
           </p>
+
+          {/* Certificate of completion */}
+          <div
+            style={{
+              background: 'var(--surface)',
+              border: '1px solid var(--nfcap-border)',
+              borderRadius: 'var(--nfcap-radius-lg)',
+              boxShadow: 'var(--nfcap-shadow-sm)',
+              padding: 20,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 16,
+            }}
+          >
+            <div
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: '50%',
+                background: 'var(--status-complete-bg)',
+                color: 'var(--status-complete)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Icon name="award" className="h-5 w-5" />
+            </div>
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)' }}>
+                Obtain a Certificate of Completion
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--ink-muted)', marginTop: 4 }}>
+                Finish every lesson, pass the quiz, and submit practical evidence to earn your
+                certificate for this module.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)' }}>
+                Course content
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                {course.sections.length} section{course.sections.length === 1 ? '' : 's'} ·{' '}
+                {total} chapters
+              </div>
+            </div>
+            <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+              {done} of {total} complete
+            </span>
+          </div>
 
           <div
             style={{
@@ -258,19 +407,6 @@ export function CourseOverviewView({
               overflow: 'hidden',
             }}
           >
-            <div
-              style={{
-                padding: '16px 20px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <span style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)' }}>Lessons</span>
-              <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                {done} of {total} complete
-              </span>
-            </div>
             {course.sections.map((section, sectionIndex) => {
               const lessonTimeByLessonId = progress?.lessonTimeByLessonId ?? {};
               const sectionUnlocked = isSectionUnlocked(
@@ -296,48 +432,80 @@ export function CourseOverviewView({
                 }
               }
               return (
-                <div key={section.id}>
+                <div key={section.id} style={{ borderTop: '1px solid var(--nfcap-border)' }}>
                   <button
                     type="button"
                     onClick={() => toggleSection(section.id)}
                     style={{
                       display: 'flex',
                       width: '100%',
-                      alignItems: 'center',
-                      gap: 7,
-                      padding: sectionUnlocked ? '14px 20px 8px' : '14px 20px 4px',
-                      background: 'none',
+                      flexDirection: 'column',
+                      gap: 4,
+                      padding: '14px 20px',
+                      background: 'var(--surface-muted)',
                       border: 'none',
                       cursor: 'pointer',
                       textAlign: 'left',
                     }}
                   >
-                    <Icon
-                      name={expanded ? 'chevron-up' : 'chevron-down'}
-                      className="h-3 w-3"
-                      style={{ color: 'var(--ink-faint)', flexShrink: 0 }}
-                    />
-                    {!sectionUnlocked && (
-                      <Icon name="lock" className="h-3 w-3" style={{ color: 'var(--ink-faint)' }} />
-                    )}
-                    <span
-                      style={{
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                        color: 'var(--ink-muted)',
-                      }}
-                    >
-                      {section.code && <span style={{ marginRight: 6 }}>{section.code}</span>}
-                      {section.title}
+                    <span style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 7 }}>
+                      {!sectionUnlocked && (
+                        <Icon
+                          name="lock"
+                          className="h-3 w-3"
+                          style={{ color: 'var(--ink-faint)', flexShrink: 0 }}
+                        />
+                      )}
+                      <span
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          fontWeight: 600,
+                          fontSize: 13.5,
+                          color: 'var(--ink)',
+                        }}
+                      >
+                        {weeklySchedule && (
+                          <span style={{ color: 'var(--ink-muted)', marginRight: 6 }}>
+                            Week {sectionIndex + 1}
+                          </span>
+                        )}
+                        {section.code && <span style={{ marginRight: 6 }}>{section.code}</span>}
+                        {section.title}
+                      </span>
+                      <span
+                        style={{
+                          flexShrink: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          fontSize: 12,
+                          color: 'var(--ink-faint)',
+                          fontWeight: 500,
+                        }}
+                      >
+                        {sectionDone} of {section.lessons.length} chapter
+                        {section.lessons.length === 1 ? '' : 's'}
+                        <Icon
+                          name={expanded ? 'chevron-up' : 'chevron-down'}
+                          className="h-3 w-3"
+                          style={{ color: 'var(--ink-faint)', flexShrink: 0 }}
+                        />
+                      </span>
                     </span>
-                    <span style={{ fontSize: 12, color: 'var(--ink-faint)', fontWeight: 500 }}>
-                      · {sectionDone} of {section.lessons.length}
-                    </span>
                     {!sectionUnlocked && (
-                      <span style={{ fontSize: 12, color: 'var(--ink-faint)', fontWeight: 500 }}>
-                        · {lockedProgressText ?? `unlocks after "${previousSection?.title}"`}
+                      <span
+                        style={{
+                          fontSize: 12,
+                          color: 'var(--ink-faint)',
+                          fontWeight: 500,
+                          paddingLeft: 17,
+                        }}
+                      >
+                        {lockedProgressText ?? `Unlocks after "${previousSection?.title}"`}
                       </span>
                     )}
                   </button>
@@ -467,38 +635,9 @@ export function CourseOverviewView({
 
         <div
           className="lg:sticky lg:top-[84px]"
-          style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
         >
-          {enrolled &&
-            weeklySchedule &&
-            (() => {
-              const currentWeek = weeklySchedule.currentWeekNumber;
-              const currentSection = currentWeek ? course.sections[currentWeek - 1] : undefined;
-              const lessonTimeByLessonId = progress?.lessonTimeByLessonId ?? {};
-              const actual = currentSection
-                ? currentSection.lessons.reduce(
-                    (sum, lesson) => {
-                      const time = lessonTimeByLessonId[lesson.id];
-                      return time
-                        ? {
-                            classroomSeconds: sum.classroomSeconds + time.classroomSeconds,
-                            handsOnSeconds: sum.handsOnSeconds + time.handsOnSeconds,
-                          }
-                        : sum;
-                    },
-                    { classroomSeconds: 0, handsOnSeconds: 0 },
-                  )
-                : { classroomSeconds: 0, handsOnSeconds: 0 };
-              return (
-                <ThisWeekPanel
-                  weeks={weeklySchedule.weeks}
-                  currentWeekNumber={currentWeek}
-                  todayWeekdayIndex={weeklySchedule.todayWeekdayIndex}
-                  actual={actual}
-                  courseId={course.id}
-                />
-              );
-            })()}
+          {/* Details content */}
           <div
             style={{
               background: 'var(--surface)',
@@ -506,140 +645,123 @@ export function CourseOverviewView({
               borderRadius: 'var(--nfcap-radius-lg)',
               boxShadow: 'var(--nfcap-shadow-sm)',
               padding: 22,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
             }}
           >
-            {enrolled ? (
-              <>
-                <div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontSize: 13,
-                      color: 'var(--ink-muted)',
-                    }}
-                  >
-                    <span>Your progress</span>
-                    <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{percent}%</span>
-                  </div>
-                  <div
-                    style={{
-                      height: 6,
-                      background: 'var(--nfcap-border)',
-                      borderRadius: 'var(--radius-full)',
-                      overflow: 'hidden',
-                      marginTop: 8,
-                    }}
-                  >
-                    <div
-                      style={{
-                        height: '100%',
-                        width: `${percent}%`,
-                        background: 'var(--nfcap-accent)',
-                      }}
-                    />
-                  </div>
-                </div>
-                {progress && progress.timeSpentSeconds > 0 && (
-                  <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                    Time spent: {formatTimeSpent(progress.timeSpentSeconds)} of{' '}
-                    {formatTimeSpent(courseDurationMinutes(course) * 60)} target
-                  </div>
-                )}
-                {progress && courseHandsOnMinutes(course) > 0 && (
-                  <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                    Hands-on: {formatTimeSpent(progress.handsOnSecondsSpent)} of{' '}
-                    {formatTimeSpent(courseHandsOnMinutes(course) * 60)}
-                  </div>
-                )}
-                {nextStep ? (
-                  <Button
-                    style={{ width: '100%', justifyContent: 'center' }}
-                    onClick={goToNextStep}
-                  >
-                    Continue — {nextStep.label}
-                  </Button>
-                ) : (
-                  <Badge tone="success" style={{ width: 'fit-content' }}>
-                    <Icon name="check" className="h-3 w-3" />
-                    Course complete
-                  </Badge>
-                )}
-              </>
-            ) : previewMode ? (
-              <Button style={{ width: '100%', justifyContent: 'center' }} disabled>
-                Preview only — not enrolled
-              </Button>
-            ) : (
-              <Button style={{ width: '100%', justifyContent: 'center' }} onClick={handleEnroll}>
-                Enroll in Course
-                <Icon name="arrow-right" className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-
-          {/* Mentor stays "Not yet assigned" — no mentor-assignment model exists in
-              prisma/schema.prisma (docs/build/LRN01_HOME_DRIFT.md point 1). */}
-          <div
-            style={{
-              background: 'var(--surface)',
-              border: '1px solid var(--nfcap-border)',
-              borderRadius: 'var(--nfcap-radius-lg)',
-              boxShadow: 'var(--nfcap-shadow-sm)',
-              padding: 22,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-            }}
-          >
+            <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)', marginBottom: 14 }}>
+              Details content
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <DetailRow icon="clock" text={`${hours} hours estimated`} />
+              <DetailRow icon="clipboard" text={course.category} />
+              <DetailRow icon="book" text="English" />
+              <DetailRow icon="award" text="Certificate of completion" />
+              <DetailRow icon="calendar" text="Self-paced — no due date" />
+            </div>
+            {/* Mentor stays "Not yet assigned" — no mentor-assignment model exists in
+                prisma/schema.prisma (docs/build/LRN01_HOME_DRIFT.md point 1). */}
             <div
               style={{
-                width: 38,
-                height: 38,
-                borderRadius: '50%',
-                background: 'var(--surface-muted)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--ink-muted)',
-                flexShrink: 0,
+                marginTop: 18,
+                paddingTop: 18,
+                borderTop: '1px solid var(--nfcap-border)',
               }}
             >
-              <Icon name="user" className="h-4.5 w-4.5" />
-            </div>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>Your mentor</div>
-              <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Not yet assigned</div>
+              <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)', marginBottom: 14 }}>
+                Mentor
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: '50%',
+                    background: 'var(--surface-muted)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--ink-muted)',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Icon name="user" className="h-4.5 w-4.5" />
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+                    Your mentor
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Not yet assigned</div>
+                </div>
+              </div>
             </div>
           </div>
+
+          {enrolled && weeklySchedule && (
+            <ThisWeekPanel
+              weeks={weeklySchedule.weeks}
+              currentWeekNumber={currentWeekNumber}
+              todayWeekdayIndex={weeklySchedule.todayWeekdayIndex}
+              actual={currentWeekActual}
+              courseId={course.id}
+              overallPercent={percent}
+            />
+          )}
+
+          {/* Self-paced ThisWeekPanel has no overall-% ring (cohort-only design), and courses with
+              no LessonScheduleBlock data get no ThisWeekPanel at all — both need this fallback. */}
+          {enrolled && (!weeklySchedule || currentWeekNumber === null) && (
+            <div
+              style={{
+                background: 'var(--surface)',
+                border: '1px solid var(--nfcap-border)',
+                borderRadius: 'var(--nfcap-radius-lg)',
+                boxShadow: 'var(--nfcap-shadow-sm)',
+                padding: 22,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)' }}>
+                  Your progress
+                </span>
+                <span style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)' }}>
+                  {percent}%
+                </span>
+              </div>
+              <div
+                style={{
+                  height: 6,
+                  background: 'var(--nfcap-border)',
+                  borderRadius: 'var(--radius-full)',
+                  overflow: 'hidden',
+                  marginTop: 8,
+                }}
+              >
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${percent}%`,
+                    background: 'var(--nfcap-accent)',
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-function MetaChip({
+function DetailRow({
   icon,
-  children,
+  text,
 }: {
   icon: Parameters<typeof Icon>[0]['name'];
-  children: React.ReactNode;
+  text: string;
 }) {
   return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        fontSize: 13,
-        color: '#e5e7eb',
-      }}
-    >
-      <Icon name={icon} className="h-3.5 w-3.5" />
-      {children}
-    </span>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--ink)' }}>
+      <Icon name={icon} className="h-4 w-4" style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
+      {text}
+    </div>
   );
 }

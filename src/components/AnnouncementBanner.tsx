@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
 import { markAnnouncementRead } from '@/lib/actions/announcements';
 import type { Announcement } from '@/lib/data/announcements';
 
@@ -19,7 +20,14 @@ export function AnnouncementBanner({ announcements }: { announcements: Announcem
     <div className="announce-banner">
       <span className="announce-badge">New</span>
       <span className="announce-title">{banner.title}</span>
-      <p className="announce-desc">{banner.body}</p>
+      <p className="announce-desc">
+        {banner.body}
+        {banner.linkUrl && (
+          <Link href={banner.linkUrl} className="announce-link">
+            {banner.linkLabel || 'Go to detail'} →
+          </Link>
+        )}
+      </p>
     </div>
   );
 }

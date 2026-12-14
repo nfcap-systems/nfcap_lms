@@ -1154,6 +1154,8 @@ model Announcement {
   createdBy   String
   publishedAt DateTime             @default(now())
   expiresAt   DateTime?
+  linkUrl     String?
+  linkLabel   String?
 
   @@index([audience, publishedAt])
 }

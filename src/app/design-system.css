@@ -17,6 +17,25 @@
   box-shadow: 0 0 0 5px var(--focus-ring-inner, #1f2328);
 }
 
+/* Radix moves focus onto an overlay's own content container when it opens (dropdown menu,
+   select, dialog, sheet, tooltip) — the global dual-tone ring above is meant for a user-focusable
+   control (a button, link, input), not a popup container that already has its own
+   `ring-foreground/10` outline, so it reads as an oversized stray border around the whole menu. */
+[data-slot='dropdown-menu-content']:focus-visible,
+[data-slot='dropdown-menu-sub-content']:focus-visible,
+[data-slot='select-content']:focus-visible,
+[data-slot='dialog-content']:focus-visible,
+[data-slot='sheet-content']:focus-visible,
+[data-slot='tooltip-content']:focus-visible {
+  outline: none;
+  /* Restores Tailwind's shadow-md + ring-foreground/10 look (same property our box-shadow
+     override above would otherwise blank out) rather than leaving the panel borderless. */
+  box-shadow:
+    0 4px 6px -1px rgb(0 0 0 / 0.1),
+    0 2px 4px -2px rgb(0 0 0 / 0.1),
+    0 0 0 1px rgb(0 0 0 / 0.1);
+}
+
 /* Buttons — FND04 */
 .btn-primary,
 .btn-secondary {
@@ -654,9 +673,9 @@
   cursor: pointer;
 }
 .chip.on {
-  background: var(--ink);
-  color: var(--surface);
-  border-color: var(--ink);
+  background: var(--nfcap-accent);
+  color: var(--nfcap-accent-contrast);
+  border-color: var(--nfcap-accent);
 }
 
 /* Row-selection checkbox column (ADM10) — a plain checkbox styled to match the data-table. */
@@ -900,6 +919,18 @@
   font-size: 13px;
   color: var(--ink);
   font-family: var(--font-body);
+}
+/* Override the global dual-tone a11y focus ring (design-system.css's :focus-visible) for this one
+   small 32px search box — the full-size ring reads as a heavy black border here; a slim accent
+   ring on the pill itself still shows focus without overwhelming it. */
+.dtsearch:focus-within {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nfcap-accent) 35%, transparent);
+  border-color: var(--nfcap-accent);
+}
+.dtsearch input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 .dt-filter {
   display: flex;
@@ -1607,7 +1638,7 @@ button.resrow {
    ============================================================================ */
 .lshell-page {
   min-height: 100vh;
-  background: var(--surface-muted);
+  background: var(--surface);
 }
 /* Matches the board's own outer content wrapper on every LearnerHeader-importing board (Home,
    Portfolio, Certificates, Explore: `max-width:1300px;margin:0 auto;padding:36px 24px 56px`) —
@@ -1619,6 +1650,30 @@ button.resrow {
   max-width: 1300px;
   margin: 0 auto;
   padding: 36px 24px 56px;
+}
+/* LRN03-CourseOverview hero — the tinted band is a full-bleed layer positioned behind the
+   breadcrumb + hero content (the standard "100vw, pulled back by its own half-width" escape),
+   since the learner shell has no side nav to collide with. The content itself stays in normal
+   flow inside .lshell-main so its width always matches the page body exactly, with no separate
+   width math to keep in sync. */
+.course-hero-bg {
+  position: absolute;
+  inset: 0;
+  left: 50%;
+  width: 100vw;
+  margin-left: -50vw;
+  z-index: 0;
+}
+/* Cancels .lshell-main's own top padding so the hero band sits flush under the header instead of
+   leaving a gap — scoped to this page only, not a change to the shared shell padding every other
+   learner page still relies on. */
+.course-hero-wrap {
+  margin-top: -36px;
+}
+@media (max-width: 760px) {
+  .course-hero-wrap {
+    margin-top: -20px;
+  }
 }
 /* Ported literally from the design canvas's LearnerHeader.dc.html — a two-row sticky header
    (utility row + nav strip), not the floating rounded-card bar this used to be. Board uses
@@ -1802,14 +1857,33 @@ button.resrow {
   cursor: pointer;
   text-decoration: none;
 }
-.toplink svg {
-  width: 16px;
-  height: 16px;
+.toplink-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--nfcap-radius-full, 9999px);
+  background: color-mix(in srgb, var(--nfcap-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--nfcap-accent) 35%, transparent);
   flex-shrink: 0;
+}
+.toplink svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--nfcap-accent);
 }
 .toplink.on {
   color: var(--ink);
   border-bottom-color: var(--nfcap-accent);
+}
+.toplink.on .toplink-icon {
+  background: var(--nfcap-accent);
+  border-color: var(--nfcap-accent);
+}
+.toplink.on .toplink-icon svg {
+  color: var(--nfcap-accent-contrast);
 }
 .toplink-badge {
   display: inline-flex;
@@ -2327,6 +2401,101 @@ button.resrow {
   flex-direction: column;
 }
 
+/* LRN03-MyLearning's "Continue Learning" card — image + badges + title + progress/Continue row,
+   plus a dim footer strip naming the next lesson (ref: two-up cards above the All Materials
+   grid). */
+.cl-card {
+  background: var(--surface-muted);
+  border: 1px solid var(--nfcap-border);
+  border-radius: var(--nfcap-radius-lg);
+  box-shadow: var(--nfcap-shadow-sm);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.cl-card-top {
+  background: var(--surface);
+  display: flex;
+  gap: 16px;
+  padding: 10px;
+  border-bottom: 1px solid var(--nfcap-border);
+  border-radius: 0 0 var(--nfcap-radius-lg) var(--nfcap-radius-lg);
+}
+.cl-card-thumb {
+  width: 180px;
+  height: 128px;
+  border-radius: var(--nfcap-radius-lg);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.cl-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+.cl-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cl-card-title {
+  font-weight: 700;
+  font-size: 15.5px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.cl-card-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+}
+.cl-card-progress-row .lbl {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.cl-card-progress-row .bar-wrap {
+  flex: 1;
+}
+.cl-card-progress-row .bar {
+  height: 5px;
+  background: var(--nfcap-border);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.cl-card-progress-row .fill {
+  height: 100%;
+  background: var(--status-complete);
+}
+.cl-card-foot {
+  background: var(--surface-muted);
+  border-radius: 0 0 var(--nfcap-radius-lg) var(--nfcap-radius-lg);
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cl-card-foot a {
+  color: var(--nfcap-accent);
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cl-card-badges .catalog-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 /* Phase 3.7 — per-criterion review (ADM11-PerCriterionReview, LRN06-EvidenceCriteria). */
 .critrow {
   display: flex;
@@ -2723,6 +2892,16 @@ button.resrow {
   justify-content: center;
   flex-shrink: 0;
 }
+/* Differentiates the 3 greeting-row stat icons by meaning instead of one flat accent tint on
+   all of them (Trenning reference, img-20.png) — reuses the already-approved status-complete
+   token for the one tile that represents a finished achievement, not a new color. */
+.stat-tile .ic.achievement {
+  background: var(--status-complete-bg);
+  color: var(--status-complete);
+}
+.stat-tile svg {
+  flex-shrink: 0;
+}
 .stat-tile .n {
   font-size: 19px;
   font-weight: 700;
@@ -2760,6 +2939,14 @@ button.resrow {
   font-size: 13.5px;
   color: var(--ink);
   margin: 6px 0 0;
+}
+.announce-link {
+  display: inline-block;
+  margin-left: 8px;
+  font-weight: 600;
+  color: var(--nfcap-accent);
+  text-decoration: underline;
+  white-space: nowrap;
 }
 .sec-head {
   display: flex;
