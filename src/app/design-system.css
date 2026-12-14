@@ -4763,6 +4763,19 @@ button.resrow {
 .lp-focus-col b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .lp-focus-col .lp-est { font-size: 13px; }
 .lp-focus-col small { font-size: 10px; color: var(--ink-muted); }
+/* Idle overlay: scaled-up .lp-focus pill over a blurred lesson. docs: temp_ss/LRN-idle-overlay-preview.html */
+.lp-idle { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(15,23,42,.35); backdrop-filter: blur(6px); animation: lp-idle-in .4s ease; }
+@keyframes lp-idle-in { from { opacity: 0; } }
+.lp-idle-pill { display: flex; align-items: center; gap: 20px; padding: 14px 32px 14px 20px; border: 1px solid var(--nfcap-border); border-radius: 999px; background: var(--surface); box-shadow: 0 6px 18px rgba(20,33,61,.12); }
+.lp-idle-col { display: flex; flex-direction: column; line-height: 1.1; }
+.lp-idle-col b { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lp-idle-col .lp-idle-est { font-size: 22px; }
+.lp-idle-col small { font-size: 12px; color: var(--ink-muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.lp-idle-paused b { font-size: 22px; color: #92400e; }
+.lp-idle-div { width: 1px; height: 44px; background: var(--nfcap-border); }
+.lp-idle-hint { margin: 0; font-size: 14px; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.4); }
+@media (max-width: 767px) { .lp-idle-pill { flex-wrap: wrap; justify-content: center; border-radius: 24px; padding: 16px 20px; gap: 12px 16px; } .lp-idle-div { display: none; } }
+@media (prefers-reduced-motion: reduce) { .lp-idle { animation: none; } }
 .lp-focus-div { width: 1px; height: 26px; background: var(--nfcap-border); }
 @media (max-width: 480px) { .lp-focus-div, .lp-focus-col:last-child { display: none; } }
 @media (max-width: 767px) { .lp-top-time .lp-focus + .lp-focus { display: none; } }

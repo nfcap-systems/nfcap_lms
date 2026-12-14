@@ -78,10 +78,13 @@ export function LessonPlayerView({
     setSavedAtOpen({ lessonId, seconds: lessonTimeSpent?.classroomSeconds ?? 0 });
     setLiveTicks(0);
   }
+  // When the timer paused (last activity + threshold), or null while active; drives the idle overlay.
+  const [idleSince, setIdleSince] = useState<number | null>(null);
   useEffect(() => {
     lastActivityAt.current = Date.now();
     const markActive = () => {
       lastActivityAt.current = Date.now();
+      setIdleSince(null);
     };
     const events = ['mousemove', 'keydown', 'scroll', 'touchstart'] as const;
     events.forEach((e) => window.addEventListener(e, markActive));
@@ -100,7 +103,11 @@ export function LessonPlayerView({
       const videoPlaying = Array.from(document.querySelectorAll('video')).some(
         (v) => !v.paused && !v.ended,
       );
-      if (!videoPlaying && Date.now() - lastActivityAt.current >= IDLE_THRESHOLD_MS) return;
+      if (!videoPlaying && Date.now() - lastActivityAt.current >= IDLE_THRESHOLD_MS) {
+        setIdleSince((s) => s ?? lastActivityAt.current + IDLE_THRESHOLD_MS);
+        return;
+      }
+      setIdleSince(null);
       unflushed += 1;
       setLiveTicks((t) => t + 1);
       if (unflushed >= HEARTBEAT_SECONDS) flush();
@@ -289,6 +296,15 @@ export function LessonPlayerView({
           </div>
         </div>
 
+        {idleSince !== null && (
+          <IdleOverlay
+            since={idleSince}
+            timeLabel={classroomActualSeconds}
+            estLabel={estLabel}
+            clock={clock}
+          />
+        )}
+
         {panelOpen && (
           <aside className={cn('lp-panel', panelPref === null && 'lp-m-closed')}>
             <button
@@ -376,6 +392,47 @@ export function LessonPlayerView({
           </aside>
         )}
       </div>
+    </div>
+  );
+}
+
+// Own component so the per-second idle counter doesn't re-render the whole player.
+function IdleOverlay({
+  since,
+  timeLabel,
+  estLabel,
+  clock,
+}: {
+  since: number;
+  timeLabel: number;
+  estLabel: string;
+  clock: (sec: number) => string;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="lp-idle" role="status" aria-live="polite">
+      <div className="lp-idle-pill">
+        <Icon name="clock" className="lp-clock h-10 w-10" />
+        <span className="lp-idle-col">
+          <b>{clock(timeLabel)}</b>
+          <small>Time spent</small>
+        </span>
+        <span className="lp-idle-div" />
+        <span className="lp-idle-col">
+          <b className="lp-idle-est">{estLabel}</b>
+          <small>Est. duration</small>
+        </span>
+        <span className="lp-idle-div" />
+        <span className="lp-idle-col lp-idle-paused">
+          <b>You&apos;re idle</b>
+          <small>Timer paused · idle {clock(Math.max(0, Math.floor((now - since) / 1000)))}</small>
+        </span>
+      </div>
+      <p className="lp-idle-hint">Move your mouse, press a key or tap to continue</p>
     </div>
   );
 }
