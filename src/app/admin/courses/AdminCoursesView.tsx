@@ -54,7 +54,11 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
   function togglePublished(course: AdminCourse) {
     startTransition(async () => {
       try {
-        await setCoursePublished(course.id, !course.published);
+        const result = await setCoursePublished(course.id, !course.published);
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
         toast.success(course.published ? 'Course unpublished' : 'Course published');
         router.refresh();
       } catch (e) {
@@ -69,7 +73,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
       c.title,
       c.category,
       c.access === 'restricted' ? 'Restricted' : 'Open',
-      c.published ? 'Published' : 'Unpublished',
+      c.published ? 'Published' : 'Draft',
       String(c.sections.length),
       String(courseLessonCount(c)),
     ]);
@@ -138,7 +142,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                 <SelectContent>
                   <SelectItem value="all">All</SelectItem>
                   <SelectItem value="published">Published</SelectItem>
-                  <SelectItem value="unpublished">Unpublished</SelectItem>
+                  <SelectItem value="unpublished">Draft</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -223,7 +227,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                   >
                     <span style={{ fontWeight: 700, fontSize: 14.5 }}>{course.title}</span>
                     <span className={course.published ? 'badge-complete' : 'badge-neutral'}>
-                      {course.published ? 'Published' : 'Unpublished'}
+                      {course.published ? 'Published' : 'Draft'}
                     </span>
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
@@ -280,7 +284,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                 header: 'Status',
                 cell: (course) => (
                   <span className={course.published ? 'badge-complete' : 'badge-neutral'}>
-                    {course.published ? 'Published' : 'Unpublished'}
+                    {course.published ? 'Published' : 'Draft'}
                   </span>
                 ),
               },

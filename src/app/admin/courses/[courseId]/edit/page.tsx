@@ -10,6 +10,7 @@ import {
 } from '@/components/admin-ui/breadcrumb';
 import { Icon } from '@/components/icons';
 import { Badge } from '@/components/ui';
+import { PublishButton } from '@/components/admin/PublishButton';
 import { CurriculumBuilderView } from '@/components/admin/CurriculumBuilderView';
 import { getAssessmentCriteria, getCourseBySlug } from '@/lib/data/courses';
 import { getAllBankQuestions } from '@/lib/data/quiz-bank';
@@ -72,19 +73,22 @@ export default async function CurriculumBuilderPage({
               </Badge>
             )}
             <Badge tone={course.published ? 'success' : 'neutral'}>
-              {course.published ? 'Published' : 'Unpublished'}
+              {course.published ? 'Published' : 'Draft'}
             </Badge>
           </div>
         </div>
-        <Link
-          href={`/learner/courses/${course.id}?preview=1`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn-secondary btn-sm shrink-0"
-        >
-          <Icon name="arrow-right" className="size-4" />
-          Preview as Learner
-        </Link>
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            href={`/learner/courses/${course.id}?preview=1`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-secondary btn-sm"
+          >
+            <Icon name="arrow-right" className="size-4" />
+            Preview as Learner
+          </Link>
+          <PublishButton course={course} />
+        </div>
       </div>
       <CurriculumBuilderView
         course={course}

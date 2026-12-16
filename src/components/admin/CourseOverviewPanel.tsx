@@ -7,6 +7,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/admin-ui/breadcrumb';
+import { PublishButton } from '@/components/admin/PublishButton';
 import { Icon, type IconName } from '@/components/icons';
 import { Badge } from '@/components/ui';
 import type { AdminCourse } from '@/lib/data/courses';
@@ -157,6 +158,7 @@ export function CourseOverviewPanel({ course }: { course: AdminCourse }) {
         >
           Preview
         </Link>
+        <PublishButton course={course} />
         <p className="text-center text-xs text-muted-foreground">
           {course.published ? 'Learners can see this course.' : 'Only admins can see this course.'}
         </p>
