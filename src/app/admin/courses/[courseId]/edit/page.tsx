@@ -11,9 +11,9 @@ export default async function CurriculumBuilderPage({
   searchParams,
 }: {
   params: Promise<{ courseId: string }>;
-  searchParams: Promise<{ section?: string }>;
+  searchParams: Promise<{ section?: string; lesson?: string; newLesson?: string }>;
 }) {
-  const [{ courseId }, { section }] = await Promise.all([params, searchParams]);
+  const [{ courseId }, { section, lesson, newLesson }] = await Promise.all([params, searchParams]);
   const [course, criteria, bankQuestions, sessions, cohortOptions] = await Promise.all([
     getCourseBySlug(courseId),
     getAssessmentCriteria(courseId),
@@ -34,6 +34,8 @@ export default async function CurriculumBuilderPage({
         sessions={sessions}
         cohortOptions={cohortOptions}
         initialSectionId={section}
+        initialLessonId={lesson}
+        newLesson={newLesson === '1'}
       />
     </div>
   );

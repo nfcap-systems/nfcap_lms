@@ -84,6 +84,32 @@ export async function createCourse(input: NewCourseInput): Promise<{ slug: strin
   return { slug: course.slug };
 }
 
+/** Autosave target for General Information. The slug stays as it was created. */
+export async function updateCourseDetails(
+  slug: string,
+  details: { title: string; description: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  const title = details.title.trim();
+  if (!title) return { ok: false, error: 'A course needs a title.' };
+  if (!details.description.trim()) {
+    const course = await prisma.course.findUniqueOrThrow({
+      where: { slug },
+      select: { isPublished: true },
+    });
+    if (course.isPublished) return { ok: false, error: 'A published course needs a description.' };
+  }
+  await prisma.course.update({
+    where: { slug },
+    data: { title, description: details.description },
+  });
+  revalidateCourseLists();
+  revalidatePath(`/admin/courses/${slug}`);
+  revalidatePath(`/admin/courses/${slug}/edit`);
+  revalidatePath(`/learner/courses/${slug}`);
+  return { ok: true };
+}
+
 /** An unpublished course is closed to learners, enrolled or not, until it is republished
  * (docs/superpowers/specs/2026-12-16-course-editor-design.md, goal 8). */
 export async function setCoursePublished(

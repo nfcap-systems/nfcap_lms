@@ -1,7 +1,6 @@
-import { notFound } from 'next/navigation';
-import { LessonEditorPage } from '@/components/admin/CurriculumBuilderView';
-import { getCourseBySlug } from '@/lib/data/courses';
+import { redirect } from 'next/navigation';
 
+/** Old URL, kept so bookmarks keep working: lessons are created inside the editor now. */
 export default async function NewLessonPage({
   params,
   searchParams,
@@ -10,15 +9,6 @@ export default async function NewLessonPage({
   searchParams: Promise<{ section?: string }>;
 }) {
   const [{ courseId }, { section }] = await Promise.all([params, searchParams]);
-  const course = await getCourseBySlug(courseId);
-  const target = course?.sections.find((s) => s.id === section);
-  if (!course || !target) notFound();
-
-  return (
-    <LessonEditorPage
-      key={target.id}
-      state={{ mode: 'add', sectionId: target.id, sectionTitle: target.title }}
-      courseSlug={course.id}
-    />
-  );
+  const query = section ? `?section=${encodeURIComponent(section)}&newLesson=1` : '';
+  redirect(`/admin/courses/${courseId}/edit${query}`);
 }

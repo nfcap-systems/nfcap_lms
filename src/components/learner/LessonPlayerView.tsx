@@ -242,6 +242,14 @@ export function LessonPlayerView({
                   </h1>
                   <video controls className="lp-video" src={video.url} />
                   {video.content && <p className="lp-desc">{video.content}</p>}
+                  {active.lesson.blocks.length > 1 && (
+                    <div className="mt-5">
+                      <LessonContent
+                        lesson={{ ...active.lesson, blocks: active.lesson.blocks.slice(1) }}
+                        hideTitle
+                      />
+                    </div>
+                  )}
                 </>
               ) : (
                 <LessonContent lesson={active.lesson} />

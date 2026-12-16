@@ -1,13 +1,17 @@
 import { Icon } from '@/components/icons';
 import type { ContentBlock, Lesson } from '@/lib/types';
 
-export function LessonContent({ lesson }: { lesson: Lesson }) {
+export function LessonContent({ lesson, hideTitle }: { lesson: Lesson; hideTitle?: boolean }) {
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="text-lg font-semibold text-[var(--ink)]">
-        {lesson.code && <span className="mr-2 font-normal text-[var(--ink-muted)]">{lesson.code}</span>}
-        {lesson.title}
-      </h2>
+      {!hideTitle && (
+        <h2 className="text-lg font-semibold text-[var(--ink)]">
+          {lesson.code && (
+            <span className="mr-2 font-normal text-[var(--ink-muted)]">{lesson.code}</span>
+          )}
+          {lesson.title}
+        </h2>
+      )}
 
       {lesson.blocks.length === 0 ? (
         <p className="text-sm text-[var(--ink-muted)]">This lesson has no content yet.</p>

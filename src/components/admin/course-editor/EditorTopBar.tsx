@@ -24,6 +24,7 @@ export function EditorTopBar({ course }: { course: AdminCourse }) {
           timeZone: 'UTC',
         })}
       </span>
+      <span id="editor-save-state" aria-live="polite" className="text-xs text-muted-foreground" />
       <div className="flex min-w-0 flex-1 basis-48 items-center justify-center gap-2">
         <h1 className="truncate text-sm font-semibold" title={course.title}>
           {course.title}
