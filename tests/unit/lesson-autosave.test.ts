@@ -102,6 +102,21 @@ describe('lesson autosave actions', () => {
     expect((await read()).blocks).toHaveLength(1);
   });
 
+  it('two overlapping saves leave one set of blocks, not both', async () => {
+    const { course, id, read } = await setup();
+    const save = (label: string) =>
+      saveLesson(course.slug, id, {
+        title: label,
+        durationMinutes: 5,
+        handsOnMinutes: 0,
+        blocks: Array.from({ length: 40 }, (_, i) => text(`${label} ${i}`)),
+      });
+    for (let round = 0; round < 15; round++) {
+      await Promise.all([save('a'), save('b'), save('c')]);
+      expect((await read()).blocks).toHaveLength(40);
+    }
+  }, 60_000);
+
   it('is admin-only', async () => {
     const { course, id } = await setup();
     mockAuthUser('LEARNER', fakeUserId());

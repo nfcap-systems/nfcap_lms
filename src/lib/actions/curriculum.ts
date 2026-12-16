@@ -170,6 +170,17 @@ export async function saveLesson(
 
   const type = deriveLessonType(current.type.toLowerCase() as LessonType, doc.blocks);
   await prisma.$transaction([
+    // First on purpose: its row lock makes an overlapping save wait, so that save's deleteMany
+    // sees these blocks. After the deleteMany, both sets of blocks would survive.
+    prisma.lesson.update({
+      where: { id: lessonId },
+      data: {
+        title: doc.title.trim() || 'Untitled lesson',
+        type: PrismaLessonType[type.toUpperCase() as Uppercase<LessonType>],
+        durationMinutes: doc.durationMinutes,
+        handsOnMinutes: doc.handsOnMinutes,
+      },
+    }),
     prisma.contentBlock.deleteMany({ where: { lessonId } }),
     prisma.contentBlock.createMany({
       data: doc.blocks.map((block, order) => ({
@@ -180,15 +191,6 @@ export async function saveLesson(
         url: block.url || null,
         order,
       })),
-    }),
-    prisma.lesson.update({
-      where: { id: lessonId },
-      data: {
-        title: doc.title.trim() || 'Untitled lesson',
-        type: PrismaLessonType[type.toUpperCase() as Uppercase<LessonType>],
-        durationMinutes: doc.durationMinutes,
-        handsOnMinutes: doc.handsOnMinutes,
-      },
     }),
   ]);
   await revalidateCourse(courseSlug);
