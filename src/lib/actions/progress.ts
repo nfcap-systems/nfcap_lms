@@ -86,11 +86,20 @@ function revalidateLearnerViews(learnerId: string, courseSlug: string) {
  * access at all, the RESTRICTED lock was UI-only). Asks exactly one question per
  * docs/wioa/WIOA_INTEGRATION_PLAN.md Section 4: is the course OPEN, or does a CourseUnlock row exist
  * for this learner + course — never WioaCase or LearnerProfile.fundingSource directly. */
-async function getOrCreateEnrollment(learnerId: string, courseSlug: string) {
+async function getOrCreateEnrollment(
+  learnerId: string,
+  courseSlug: string,
+  opts?: { allowDraft?: boolean },
+) {
   const course = await prisma.course.findUniqueOrThrow({
     where: { slug: courseSlug },
-    select: { id: true, access: true },
+    select: { id: true, access: true, isPublished: true },
   });
+
+  if (!course.isPublished && !opts?.allowDraft) {
+    // SAFE-THROW: converted to { ok: false, error } by every caller, like the restricted check below.
+    throw new Error('This course is not available right now.');
+  }
 
   if (course.access === 'RESTRICTED') {
     const unlock = await prisma.courseUnlock.findUnique({
@@ -270,7 +279,8 @@ export async function markHandsOnAttendance(
     if (!(await canMarkHandsOnAttendance(learnerId, courseSlug, lessonId))) {
       return { ok: false, error: "This lesson's hands-on session hasn't happened yet." };
     }
-    const enrollment = await getOrCreateEnrollment(learnerId, courseSlug);
+    // Admin recording a session that already happened must work even if the course is now a draft.
+    const enrollment = await getOrCreateEnrollment(learnerId, courseSlug, { allowDraft: true });
     await prisma.lessonTimeSpent.upsert({
       where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
       update: {

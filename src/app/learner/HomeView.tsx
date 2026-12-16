@@ -106,7 +106,7 @@ export function HomeView({
   }
 
   const enrolledCourses = allCourses
-    .filter((c) => progressMap[c.id]?.enrolled)
+    .filter((c) => c.published && progressMap[c.id]?.enrolled)
     .sort((a, b) => a.pathwayOrder - b.pathwayOrder);
 
   // Same rule as CourseOverviewView's gate on `/learner/courses/[courseId]`: a restricted course

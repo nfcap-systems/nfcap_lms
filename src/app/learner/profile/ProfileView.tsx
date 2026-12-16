@@ -23,7 +23,7 @@ export function ProfileView({
   memberSince: string;
 }) {
   const enrolledCourses = [...courses]
-    .filter((c) => progressMap[c.id]?.enrolled)
+    .filter((c) => c.published && progressMap[c.id]?.enrolled)
     .sort((a, b) => a.pathwayOrder - b.pathwayOrder);
 
   const totalLessonsCompleted = enrolledCourses.reduce(

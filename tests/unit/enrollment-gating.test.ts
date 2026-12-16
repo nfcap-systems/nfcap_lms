@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import { enroll, markLessonComplete, grantCourseUnlock } from '@/lib/actions/progress';
 import { mockAuthUser } from '../setup/auth-mock';
-import { createCourse, fakeUserId } from '../setup/fixtures';
+import { createCourse, createCourseWithOneLesson, fakeUserId } from '../setup/fixtures';
 
 describe('enrollment gating', () => {
   let learnerId: string;
@@ -56,6 +56,31 @@ describe('enrollment gating', () => {
     const result = await markLessonComplete(course.slug, 'lesson-1');
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/restricted/i);
+  });
+
+  it('refuses to enroll in an unpublished course', async () => {
+    const course = await createCourse({ access: 'OPEN' });
+    await prisma.course.update({ where: { id: course.id }, data: { isPublished: false } });
+
+    expect(await enroll(course.slug)).toEqual({
+      ok: false,
+      error: 'This course is not available right now.',
+    });
+    expect(await prisma.enrollment.count({ where: { courseId: course.id } })).toBe(0);
+  });
+
+  it('an enrolled learner cannot complete a lesson while the course is unpublished', async () => {
+    const { course, lesson } = await createCourseWithOneLesson();
+    expect(await enroll(course.slug)).toEqual({ ok: true });
+
+    await prisma.course.update({ where: { id: course.id }, data: { isPublished: false } });
+    expect(await markLessonComplete(course.slug, lesson.id)).toEqual({
+      ok: false,
+      error: 'This course is not available right now.',
+    });
+
+    await prisma.course.update({ where: { id: course.id }, data: { isPublished: true } });
+    expect(await markLessonComplete(course.slug, lesson.id)).toEqual({ ok: true });
   });
 
   it('non-admins cannot grant a course unlock', async () => {
