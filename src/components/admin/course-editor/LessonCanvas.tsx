@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/admin-ui/dropdown-menu';
 import { Icon, type IconName } from '@/components/icons';
+import { RichTextEditor } from './RichTextEditor';
 import { lessonTypeIcon, lessonTypeLabel } from '@/components/learner/lesson-type';
 import type { LessonDocument } from '@/lib/actions/curriculum';
 import { cn } from '@/lib/cn';
@@ -79,7 +80,7 @@ const blockTypes: { type: ContentBlockType; label: string; icon: IconName }[] = 
 const gutterButton =
   'grid h-11 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:h-7 lg:w-6';
 const bare =
-  'w-full border-0 bg-transparent p-0 text-foreground outline-none placeholder:text-muted-foreground/60';
+  'doc-field w-full border-0 bg-transparent p-0 text-foreground outline-none placeholder:text-muted-foreground/60';
 const chip =
   'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs text-muted-foreground focus-within:border-primary lg:min-h-8';
 
@@ -357,6 +358,10 @@ function BlockBody({
   block: CanvasBlock;
   onPatch: (patch: Partial<CanvasBlock>) => void;
 }) {
+  if (block.type === 'text') {
+    return <RichTextEditor content={block.content} onChange={(content) => onPatch({ content })} />;
+  }
+
   const text = textStyles[block.type];
   if (text) {
     return (

@@ -1,4 +1,5 @@
 import { Icon } from '@/components/icons';
+import { renderRichText } from '@/lib/rich-text';
 import type { ContentBlock, Lesson } from '@/lib/types';
 
 export function LessonContent({ lesson, hideTitle }: { lesson: Lesson; hideTitle?: boolean }) {
@@ -93,13 +94,18 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
       );
     case 'text':
     default:
-      return block.content.startsWith('Remember:') ? (
-        <p className="rounded-lg bg-[var(--surface-muted)] px-4 py-3 text-base leading-relaxed text-[var(--ink)]">
-          <b>Remember:</b>
-          {block.content.slice('Remember:'.length)}
-        </p>
-      ) : (
-        <p className="text-base leading-relaxed text-[var(--ink)]">{block.content}</p>
+      return (
+        renderRichText(block.content) ??
+        (block.content.startsWith('Remember:') ? (
+          <p className="rounded-lg bg-[var(--surface-muted)] px-4 py-3 text-base leading-relaxed text-[var(--ink)]">
+            <b>Remember:</b>
+            {block.content.slice('Remember:'.length)}
+          </p>
+        ) : (
+          <p className="text-base leading-relaxed whitespace-pre-line text-[var(--ink)]">
+            {block.content}
+          </p>
+        ))
       );
   }
 }

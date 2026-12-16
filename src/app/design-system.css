@@ -4818,3 +4818,10 @@ button.resrow {
 .lp-opening span { font-size: 13px; color: var(--ink-muted); }
 .lp-m-only { display: none; }
 @media (max-width: 1023px) { .lp-m-closed { display: none; } .lp-m-only { display: block; } }
+
+/* Course editor lesson canvas: the text reads as a document, so the caret is the focus indicator. */
+.doc-field:focus,
+.doc-field:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
