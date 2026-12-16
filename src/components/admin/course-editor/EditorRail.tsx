@@ -88,11 +88,22 @@ export function EditorRail({
   onDuplicateLesson: (lesson: Lesson) => void;
   onDeleteLesson: (lesson: Lesson) => void;
 }) {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  // Closed by default, except the section holding the lesson you opened the editor on.
+  const [open, setOpen] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        course.sections
+          .filter(
+            (s) =>
+              selection.type === 'lesson' && s.lessons.some((l) => l.id === selection.lessonId),
+          )
+          .map((s) => s.id),
+      ),
+  );
   function toggle(sectionId: string) {
-    const next = new Set(collapsed);
+    const next = new Set(open);
     if (!next.delete(sectionId)) next.add(sectionId);
-    setCollapsed(next);
+    setOpen(next);
   }
 
   return (
@@ -136,13 +147,13 @@ export function EditorRail({
                   type="button"
                   onClick={() => toggle(section.id)}
                   className={iconButton}
-                  aria-expanded={!collapsed.has(section.id)}
-                  aria-label={`${collapsed.has(section.id) ? 'Expand' : 'Collapse'} ${section.title}`}
+                  aria-expanded={open.has(section.id)}
+                  aria-label={`${open.has(section.id) ? 'Collapse' : 'Expand'} ${section.title}`}
                 >
                   <ChevronRight
                     className={cn(
                       'size-4 transition-transform',
-                      !collapsed.has(section.id) && 'rotate-90',
+                      open.has(section.id) && 'rotate-90',
                     )}
                   />
                 </button>
@@ -179,7 +190,7 @@ export function EditorRail({
               </div>
 
               <ol
-                hidden={collapsed.has(section.id)}
+                hidden={!open.has(section.id)}
                 className="mt-1 ml-4 flex flex-col gap-1.5 border-l pl-3 [&[hidden]]:hidden"
               >
                 {section.lessons.map((lesson, i) => {
