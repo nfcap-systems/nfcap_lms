@@ -63,6 +63,7 @@ function mapCourse(db: DbCourse): AdminCourse {
     access: db.access === 'RESTRICTED' ? 'restricted' : 'open',
     pathwayOrder: db.pathwayOrder,
     evidencePrompt: db.evidencePrompt,
+    thumbnail: db.thumbnail,
     published: db.isPublished,
     updatedAt: db.updatedAt,
     sections: db.sections.map((section) => ({

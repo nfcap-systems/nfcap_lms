@@ -1,5 +1,6 @@
 'use client';
 
+import { thumbnailBackground } from '@/lib/course-thumbnails';
 import * as React from 'react';
 import { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -21,6 +22,9 @@ import {
   SelectValue,
 } from '@/components/admin-ui/select';
 import { downloadCsvFile } from '@/lib/download';
+
+const listThumbnail = (value: string | null | undefined) =>
+  thumbnailBackground(value) ?? thumbnailBackground('g:slate');
 
 type StatusFilter = 'all' | 'published' | 'unpublished';
 type AccessFilter = 'all' | 'open' | 'restricted';
@@ -217,6 +221,10 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                   onClick={() => router.push(`/admin/courses/${course.id}`)}
                 >
                   <div
+                    className="mb-3 h-20 rounded-lg"
+                    style={{ background: listThumbnail(course.thumbnail) }}
+                  />
+                  <div
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
@@ -262,6 +270,11 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                 header: 'Course',
                 cell: (course) => (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span
+                      aria-hidden
+                      className="h-9 w-14 shrink-0 rounded-md"
+                      style={{ background: listThumbnail(course.thumbnail) }}
+                    />
                     {course.access === 'restricted' && (
                       <Icon
                         name="lock"

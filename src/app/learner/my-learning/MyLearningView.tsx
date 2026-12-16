@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import { courseImage } from '@/lib/course-thumbnails';
 import Link from 'next/link';
 import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -76,7 +77,9 @@ export function MyLearningView({
     .filter((c) => statusFilter === 'all' || statusBucket(c, progressMap[c.id]) === statusFilter)
     .filter((c) => c.title.toLowerCase().includes(search.toLowerCase()))
     .slice()
-    .sort((a, b) => (sortByTitle ? a.title.localeCompare(b.title) : a.pathwayOrder - b.pathwayOrder));
+    .sort((a, b) =>
+      sortByTitle ? a.title.localeCompare(b.title) : a.pathwayOrder - b.pathwayOrder,
+    );
 
   if (pathway.length === 0) {
     return (
@@ -144,243 +147,238 @@ export function MyLearningView({
   return (
     <div className="flex flex-col gap-6">
       {continueCourses.length > 0 && (
-            <div className="flex flex-col gap-3">
-              <div className="lrn-sechead">
-                <h2>Continue Learning</h2>
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {continueCourses.map((course, index) => {
-                  // The footer names a different, real course to advance to next — the next
-                  // module in pathway order, not a fabricated recommendation.
-                  const sortedPathway = [...pathway].sort(
-                    (a, b) => a.pathwayOrder - b.pathwayOrder,
-                  );
-                  const advanceCourse =
-                    sortedPathway[sortedPathway.findIndex((c) => c.id === course.id) + 1];
-
-                  return (
-                    <ContinueLearningCard
-                      key={course.id}
-                      course={course}
-                      progress={progressMap[course.id]}
-                      photoSrc={MODULE_PHOTOS[index % MODULE_PHOTOS.length]}
-                      advanceCourse={advanceCourse}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
+        <div className="flex flex-col gap-3">
           <div className="lrn-sechead">
-            <h2>
-              All Materials{' '}
-              <span style={{ fontWeight: 400, color: 'var(--ink-muted)' }}>
-                ({filteredCourses.length})
-              </span>
-            </h2>
+            <h2>Continue Learning</h2>
           </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {continueCourses.map((course, index) => {
+              // The footer names a different, real course to advance to next — the next
+              // module in pathway order, not a fabricated recommendation.
+              const sortedPathway = [...pathway].sort((a, b) => a.pathwayOrder - b.pathwayOrder);
+              const advanceCourse =
+                sortedPathway[sortedPathway.findIndex((c) => c.id === course.id) + 1];
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              flexWrap: 'wrap',
-            }}
-          >
-            <div className="toolbar">
-              {STATUS_FILTERS.map(({ key, label }) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={statusFilter === key ? 'chip on' : 'chip'}
-                  onClick={() => setStatusFilter(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <div className="dtsearch">
-                <Icon name="search" className="h-3.5 w-3.5" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search..."
+              return (
+                <ContinueLearningCard
+                  key={course.id}
+                  course={course}
+                  progress={progressMap[course.id]}
+                  photoSrc={MODULE_PHOTOS[index % MODULE_PHOTOS.length]}
+                  advanceCourse={advanceCourse}
                 />
-              </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button type="button" className="dt-filter">
-                    <Icon name="chevron-down" className="h-3.5 w-3.5" />
-                    Sort by: {sortByTitle ? 'Title' : 'Order'}
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => setSortByTitle(false)}>
-                    Pathway order
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setSortByTitle(true)}>
-                    Title (A–Z)
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <div className="viewtoggle">
-                <button
-                  type="button"
-                  className={view === 'grid' ? 'on' : ''}
-                  aria-label="Grid view"
-                  onClick={() => setView('grid')}
-                >
-                  <Icon name="grid" className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  className={view === 'list' ? 'on' : ''}
-                  aria-label="List view"
-                  onClick={() => setView('list')}
-                >
-                  <Icon name="list" className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
+              );
+            })}
           </div>
+        </div>
+      )}
 
-          {filteredCourses.length === 0 ? (
-            <p style={{ fontSize: 13.5, color: 'var(--ink-muted)' }}>
-              No materials match these filters.
-            </p>
-          ) : view === 'grid' ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {filteredCourses.map((course, index) => {
-                const progress = progressMap[course.id];
-                const locked = isLocked(course);
-                const status = getCourseStatus(course, progress);
+      <div className="lrn-sechead">
+        <h2>
+          All Materials{' '}
+          <span style={{ fontWeight: 400, color: 'var(--ink-muted)' }}>
+            ({filteredCourses.length})
+          </span>
+        </h2>
+      </div>
 
-                if (locked) {
-                  return (
-                    <button
-                      key={course.id}
-                      type="button"
-                      className="lrn-mcard"
-                      style={{ opacity: 0.65 }}
-                      onClick={() => setLockedCourse(course)}
-                    >
-                      <div
-                        className="thumb"
-                        style={{
-                          background: 'var(--nfcap-border)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: 'var(--ink-faint)',
-                        }}
-                      >
-                        <Icon name="lock" className="h-6 w-6" />
-                      </div>
-                      <div className="lrn-mcard-body">
-                        <div className="t">{course.title}</div>
-                        <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                          {LOCKED_COURSE_COPY}
-                        </div>
-                        <Badge tone="neutral" style={{ width: 'fit-content' }}>
-                          <Icon name="lock" className="h-3 w-3" />
-                          Locked
-                        </Badge>
-                      </div>
-                    </button>
-                  );
-                }
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
+        }}
+      >
+        <div className="toolbar">
+          {STATUS_FILTERS.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              className={statusFilter === key ? 'chip on' : 'chip'}
+              onClick={() => setStatusFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="dtsearch">
+            <Icon name="search" className="h-3.5 w-3.5" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search..."
+            />
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className="dt-filter">
+                <Icon name="chevron-down" className="h-3.5 w-3.5" />
+                Sort by: {sortByTitle ? 'Title' : 'Order'}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setSortByTitle(false)}>
+                Pathway order
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setSortByTitle(true)}>Title (A–Z)</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className="viewtoggle">
+            <button
+              type="button"
+              className={view === 'grid' ? 'on' : ''}
+              aria-label="Grid view"
+              onClick={() => setView('grid')}
+            >
+              <Icon name="grid" className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              className={view === 'list' ? 'on' : ''}
+              aria-label="List view"
+              onClick={() => setView('list')}
+            >
+              <Icon name="list" className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
 
-                return (
-                  <button
-                    key={course.id}
-                    type="button"
-                    className="lrn-mcard"
-                    onClick={() => router.push(`/learner/courses/${course.id}`)}
-                  >
-                    <Image
-                      src={MODULE_PHOTOS[index % MODULE_PHOTOS.length]}
-                      alt=""
-                      width={300}
-                      height={112}
-                      className="thumb"
-                    />
-                    <div className="lrn-mcard-body">
-                      <div className="t">{course.title}</div>
-                      <Badge tone={courseStatusTone[status]} style={{ width: 'fit-content' }}>
-                        {courseStatusLabel[status]}
-                      </Badge>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="cert-row-list">
-              {filteredCourses.map((course, index) => {
-                const progress = progressMap[course.id];
-                const locked = isLocked(course);
-                const status = getCourseStatus(course, progress);
+      {filteredCourses.length === 0 ? (
+        <p style={{ fontSize: 13.5, color: 'var(--ink-muted)' }}>
+          No materials match these filters.
+        </p>
+      ) : view === 'grid' ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          {filteredCourses.map((course, index) => {
+            const progress = progressMap[course.id];
+            const locked = isLocked(course);
+            const status = getCourseStatus(course, progress);
 
-                return (
-                  <button
-                    key={course.id}
-                    type="button"
-                    className="cert-row"
+            if (locked) {
+              return (
+                <button
+                  key={course.id}
+                  type="button"
+                  className="lrn-mcard"
+                  style={{ opacity: 0.65 }}
+                  onClick={() => setLockedCourse(course)}
+                >
+                  <div
+                    className="thumb"
                     style={{
-                      width: '100%',
-                      background: 'none',
-                      border: 'none',
-                      borderBottom: '1px solid var(--nfcap-border)',
-                      cursor: 'pointer',
-                      textAlign: 'left',
+                      background: 'var(--nfcap-border)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--ink-faint)',
                     }}
-                    onClick={() =>
-                      locked ? setLockedCourse(course) : router.push(`/learner/courses/${course.id}`)
-                    }
                   >
-                    <Image
-                      src={MODULE_PHOTOS[index % MODULE_PHOTOS.length]}
-                      alt=""
-                      width={44}
-                      height={44}
-                      style={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: 'var(--nfcap-radius-md)',
-                        objectFit: 'cover',
-                        flexShrink: 0,
-                        opacity: locked ? 0.6 : 1,
-                      }}
-                    />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--ink)' }}>
-                        {course.title}
-                      </div>
+                    <Icon name="lock" className="h-6 w-6" />
+                  </div>
+                  <div className="lrn-mcard-body">
+                    <div className="t">{course.title}</div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                      {LOCKED_COURSE_COPY}
                     </div>
-                    {locked ? (
-                      <Badge tone="neutral" style={{ width: 'fit-content' }}>
-                        <Icon name="lock" className="h-3 w-3" />
-                        Locked
-                      </Badge>
-                    ) : (
-                      <Badge tone={courseStatusTone[status]} style={{ width: 'fit-content' }}>
-                        {courseStatusLabel[status]}
-                      </Badge>
-                    )}
-                    <Icon
-                      name="chevron-right"
-                      className="h-4 w-4"
-                      style={{ color: 'var(--ink-faint)', flexShrink: 0 }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                    <Badge tone="neutral" style={{ width: 'fit-content' }}>
+                      <Icon name="lock" className="h-3 w-3" />
+                      Locked
+                    </Badge>
+                  </div>
+                </button>
+              );
+            }
+
+            return (
+              <button
+                key={course.id}
+                type="button"
+                className="lrn-mcard"
+                onClick={() => router.push(`/learner/courses/${course.id}`)}
+              >
+                <Image
+                  {...courseImage(course, MODULE_PHOTOS[index % MODULE_PHOTOS.length])}
+                  alt=""
+                  width={300}
+                  height={112}
+                  className="thumb"
+                />
+                <div className="lrn-mcard-body">
+                  <div className="t">{course.title}</div>
+                  <Badge tone={courseStatusTone[status]} style={{ width: 'fit-content' }}>
+                    {courseStatusLabel[status]}
+                  </Badge>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="cert-row-list">
+          {filteredCourses.map((course, index) => {
+            const progress = progressMap[course.id];
+            const locked = isLocked(course);
+            const status = getCourseStatus(course, progress);
+
+            return (
+              <button
+                key={course.id}
+                type="button"
+                className="cert-row"
+                style={{
+                  width: '100%',
+                  background: 'none',
+                  border: 'none',
+                  borderBottom: '1px solid var(--nfcap-border)',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+                onClick={() =>
+                  locked ? setLockedCourse(course) : router.push(`/learner/courses/${course.id}`)
+                }
+              >
+                <Image
+                  {...courseImage(course, MODULE_PHOTOS[index % MODULE_PHOTOS.length], {
+                    width: 44,
+                    height: 44,
+                    borderRadius: 'var(--nfcap-radius-md)',
+                    objectFit: 'cover',
+                    flexShrink: 0,
+                    opacity: locked ? 0.6 : 1,
+                  })}
+                  alt=""
+                  width={44}
+                  height={44}
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--ink)' }}>
+                    {course.title}
+                  </div>
+                </div>
+                {locked ? (
+                  <Badge tone="neutral" style={{ width: 'fit-content' }}>
+                    <Icon name="lock" className="h-3 w-3" />
+                    Locked
+                  </Badge>
+                ) : (
+                  <Badge tone={courseStatusTone[status]} style={{ width: 'fit-content' }}>
+                    {courseStatusLabel[status]}
+                  </Badge>
+                )}
+                <Icon
+                  name="chevron-right"
+                  className="h-4 w-4"
+                  style={{ color: 'var(--ink-faint)', flexShrink: 0 }}
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <LockedCourseDialog course={lockedCourse} onClose={() => setLockedCourse(null)} />
     </div>

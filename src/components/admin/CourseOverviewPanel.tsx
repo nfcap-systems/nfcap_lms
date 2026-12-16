@@ -11,6 +11,7 @@ import { PublishButton } from '@/components/admin/PublishButton';
 import { Icon, type IconName } from '@/components/icons';
 import { Badge } from '@/components/ui';
 import type { AdminCourse } from '@/lib/data/courses';
+import { thumbnailBackground } from '@/lib/course-thumbnails';
 import { courseLessonCount } from '@/lib/types';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -33,6 +34,7 @@ export function CourseOverviewPanel({ course }: { course: AdminCourse }) {
     .reduce((sum, l) => sum + l.durationMinutes + l.handsOnMinutes, 0);
   const duration =
     minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
+  const thumbnail = thumbnailBackground(course.thumbnail);
   const editHref = `/admin/courses/${course.id}/edit`;
 
   return (
@@ -53,6 +55,8 @@ export function CourseOverviewPanel({ course }: { course: AdminCourse }) {
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
+
+        {thumbnail && <div className="h-40 rounded-xl border" style={{ background: thumbnail }} />}
 
         <div className="flex flex-col items-start gap-3 border-b pb-6">
           <Badge tone={course.published ? 'success' : 'neutral'}>
@@ -81,7 +85,9 @@ export function CourseOverviewPanel({ course }: { course: AdminCourse }) {
           </details>
         ) : (
           <p className="text-sm leading-relaxed whitespace-pre-line">
-            {course.description || <span className="text-muted-foreground">No description yet.</span>}
+            {course.description || (
+              <span className="text-muted-foreground">No description yet.</span>
+            )}
           </p>
         )}
 

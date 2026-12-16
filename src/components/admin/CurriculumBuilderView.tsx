@@ -48,6 +48,7 @@ import type {
 } from '@/lib/types';
 import type { BankQuestion } from '@/lib/data/quiz-bank';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/admin-ui/sheet';
+import { ThumbnailBanner } from './course-editor/ThumbnailBanner';
 import { EditorRail, type RailSelection } from './course-editor/EditorRail';
 
 type QuestionEditorTarget = { mode: 'add' } | { mode: 'edit'; question: QuizQuestion };
@@ -360,6 +361,7 @@ export function CurriculumBuilderView({
 function GeneralInfoPanel({ course, onAddSection }: { course: Course; onAddSection: () => void }) {
   return (
     <div className="flex flex-col gap-4">
+      <ThumbnailBanner slug={course.id} thumbnail={course.thumbnail} />
       <Card>
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
