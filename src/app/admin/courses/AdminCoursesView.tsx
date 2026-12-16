@@ -290,7 +290,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
             rowActionsLabel={(course) => `Actions for ${course.title}`}
             rowActions={(course) => (
               <>
-                <DropdownMenuItem onSelect={() => router.push(`/admin/courses/${course.id}`)}>
+                <DropdownMenuItem onSelect={() => router.push(`/admin/courses/${course.id}/edit`)}>
                   <Icon name="edit" className="h-4 w-4" />
                   Edit curriculum
                 </DropdownMenuItem>

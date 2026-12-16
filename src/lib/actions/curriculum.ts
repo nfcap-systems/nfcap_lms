@@ -11,6 +11,7 @@ import type { ContentBlockType, LessonType } from '@/lib/types';
 
 function revalidateCourse(courseSlug: string) {
   revalidatePath(`/admin/courses/${courseSlug}`);
+  revalidatePath(`/admin/courses/${courseSlug}/edit`);
   revalidatePath(`/learner/courses/${courseSlug}`);
 }
 

@@ -1185,7 +1185,7 @@ export function LessonEditorPage({
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const backHref = `/admin/courses/${courseSlug}?section=${state.sectionId}`;
+  const backHref = `/admin/courses/${courseSlug}/edit?section=${state.sectionId}`;
   const onClose = () => router.push(backHref);
 
   function runAndRefresh(action: Promise<void>, successMessage?: string) {
