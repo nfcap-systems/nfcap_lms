@@ -283,7 +283,7 @@ export function CurriculumBuilderView({
 
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-8">
-      <aside className="hidden w-72 shrink-0 lg:block">{rail}</aside>
+      <aside className="hidden w-72 shrink-0 lg:block lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain">{rail}</aside>
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <div className="flex flex-col lg:hidden">
           <SheetTrigger className="btn-secondary min-h-11 justify-center">
