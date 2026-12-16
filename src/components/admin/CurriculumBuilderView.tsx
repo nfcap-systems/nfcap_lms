@@ -55,10 +55,6 @@ type RailSelection =
   | { type: 'criteria' }
   | { type: 'sessions' };
 
-type LessonEditorTarget =
-  | { mode: 'add'; sectionId: string; sectionTitle: string }
-  | { mode: 'edit'; sectionId: string; lessonId: string };
-
 type QuestionEditorTarget = { mode: 'add' } | { mode: 'edit'; question: QuizQuestion };
 
 type SectionDialogTarget = 'add' | { editSectionId: string };
@@ -97,18 +93,21 @@ export function CurriculumBuilderView({
   bankQuestions,
   sessions,
   cohortOptions,
+  initialSectionId,
 }: {
   course: Course;
   criteria: AssessmentCriterion[];
   bankQuestions: BankQuestion[];
   sessions: CourseSessionForAdmin[];
   cohortOptions: CohortOption[];
+  initialSectionId?: string;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [railSelection, setRailSelection] = useState<RailSelection>({ type: 'general' });
+  const [railSelection, setRailSelection] = useState<RailSelection>(
+    initialSectionId ? { type: 'section', sectionId: initialSectionId } : { type: 'general' },
+  );
   const [sectionDialog, setSectionDialog] = useState<SectionDialogTarget | null>(null);
-  const [lessonEditor, setLessonEditor] = useState<LessonEditorTarget | null>(null);
   const [questionEditor, setQuestionEditor] = useState<QuestionEditorTarget | null>(null);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<ConfirmDeleteState | null>(null);
@@ -146,13 +145,6 @@ export function CurriculumBuilderView({
   const selectedSection =
     railSelection.type === 'section'
       ? course.sections.find((s) => s.id === railSelection.sectionId)
-      : undefined;
-
-  const editingLesson =
-    lessonEditor?.mode === 'edit'
-      ? course.sections
-          .find((s) => s.id === lessonEditor.sectionId)
-          ?.lessons.find((l) => l.id === lessonEditor.lessonId)
       : undefined;
 
   return (
@@ -211,14 +203,10 @@ export function CurriculumBuilderView({
               section={selectedSection}
               onRenameSection={() => setSectionDialog({ editSectionId: selectedSection.id })}
               onAddLesson={() =>
-                setLessonEditor({
-                  mode: 'add',
-                  sectionId: selectedSection.id,
-                  sectionTitle: selectedSection.title,
-                })
+                router.push(`/admin/courses/${course.id}/lessons/new?section=${selectedSection.id}`)
               }
               onEditLesson={(lessonId) =>
-                setLessonEditor({ mode: 'edit', sectionId: selectedSection.id, lessonId })
+                router.push(`/admin/courses/${course.id}/lessons/${lessonId}`)
               }
               onDeleteLesson={(lesson) =>
                 setConfirmDelete({
@@ -271,25 +259,6 @@ export function CurriculumBuilderView({
             const { editSectionId } = sectionDialog;
             runAndRefresh(updateSection(course.id, editSectionId, title), 'Section updated');
           }}
-        />
-      )}
-
-      {lessonEditor?.mode === 'add' && (
-        <LessonEditorDialog
-          key={`add-${lessonEditor.sectionId}`}
-          state={lessonEditor}
-          courseSlug={course.id}
-          onClose={() => setLessonEditor(null)}
-          runAndRefresh={runAndRefresh}
-        />
-      )}
-      {lessonEditor?.mode === 'edit' && editingLesson && (
-        <LessonEditorDialog
-          key={editingLesson.id}
-          state={{ mode: 'edit', sectionId: lessonEditor.sectionId, lesson: editingLesson }}
-          courseSlug={course.id}
-          onClose={() => setLessonEditor(null)}
-          runAndRefresh={runAndRefresh}
         />
       )}
 
@@ -1205,24 +1174,37 @@ type LessonEditorState =
   | { mode: 'add'; sectionId: string; sectionTitle: string }
   | { mode: 'edit'; sectionId: string; lesson: Lesson };
 
-function LessonEditorDialog({
+/** Full-page add/edit lesson form (replaces the old modal). Edit mode saves block changes live,
+ * exactly as the dialog did; add mode collects everything locally and saves once. */
+export function LessonEditorPage({
   state,
   courseSlug,
-  onClose,
-  runAndRefresh,
 }: {
   state: LessonEditorState;
   courseSlug: string;
-  onClose: () => void;
-  runAndRefresh: (action: Promise<void>, successMessage?: string) => void;
 }) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const backHref = `/admin/courses/${courseSlug}?section=${state.sectionId}`;
+  const onClose = () => router.push(backHref);
+
+  function runAndRefresh(action: Promise<void>, successMessage?: string) {
+    startTransition(async () => {
+      try {
+        await action;
+        if (successMessage) toast.success(successMessage);
+        router.refresh();
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : 'Something went wrong.');
+      }
+    });
+  }
+
   const isEdit = state.mode === 'edit';
   const [title, setTitle] = useState(isEdit ? state.lesson.title : '');
   const [type, setType] = useState<LessonType>(isEdit ? state.lesson.type : 'text');
   const [duration, setDuration] = useState(isEdit ? state.lesson.durationMinutes : 5);
-  const [handsOnMinutes, setHandsOnMinutes] = useState(
-    isEdit ? state.lesson.handsOnMinutes : 0,
-  );
+  const [handsOnMinutes, setHandsOnMinutes] = useState(isEdit ? state.lesson.handsOnMinutes : 0);
   const [localBlocks, setLocalBlocks] = useState<EditableBlock[]>([]);
 
   const blocks: EditableBlock[] = isEdit
@@ -1313,54 +1295,14 @@ function LessonEditorDialog({
   }
 
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      className="sm:max-w-2xl"
-      title={isEdit ? 'Edit lesson' : 'Add lesson'}
-      description={!isEdit ? `Adding to "${state.sectionTitle}"` : undefined}
-      footer={
-        isEdit ? (
-          <>
-            <Button variant="ghost" onClick={onClose}>
-              Close
-            </Button>
-            <Button
-              disabled={!title.trim()}
-              onClick={() =>
-                runAndRefresh(
-                  updateLesson(courseSlug, state.lesson.id, {
-                    title: title.trim(),
-                    type,
-                    durationMinutes: duration,
-                    handsOnMinutes,
-                  }),
-                  'Lesson updated',
-                )
-              }
-            >
-              Save details
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              disabled={!title.trim()}
-              onClick={() => {
-                runAndRefresh(submitAddLesson(), 'Lesson added');
-                onClose();
-              }}
-            >
-              Add lesson
-            </Button>
-          </>
-        )
-      }
-    >
-      <div className="flex max-h-[60vh] flex-col gap-5 overflow-y-auto pr-1">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-xl font-semibold">{isEdit ? 'Edit lesson' : 'Add lesson'}</h1>
+        {!isEdit && (
+          <p className="text-sm text-muted-foreground">{`Adding to "${state.sectionTitle}"`}</p>
+        )}
+      </div>
+      <div className="flex flex-col gap-5">
         <LabeledField label="Lesson title" htmlFor="lesson-title">
           <Input
             id="lesson-title"
@@ -1406,10 +1348,8 @@ function LessonEditorDialog({
         </div>
 
         <div className="flex flex-col gap-3 border-t pt-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-foreground">Content</h3>
-            <AddContentPicker onPick={addBlock} />
-          </div>
+          <h3 className="text-sm font-semibold text-foreground">Content</h3>
+          <AddContentPicker onPick={addBlock} />
           {blocks.length === 0 ? (
             <p className="text-xs text-muted-foreground">No content blocks yet.</p>
           ) : (
@@ -1429,42 +1369,60 @@ function LessonEditorDialog({
           )}
         </div>
       </div>
-    </Dialog>
+
+      <div className="flex justify-end gap-2 border-t pt-4">
+        <Button variant="ghost" onClick={onClose}>
+          {isEdit ? 'Back to course' : 'Cancel'}
+        </Button>
+        {isEdit ? (
+          <Button
+            disabled={!title.trim()}
+            onClick={() =>
+              runAndRefresh(
+                updateLesson(courseSlug, state.lesson.id, {
+                  title: title.trim(),
+                  type,
+                  durationMinutes: duration,
+                  handsOnMinutes,
+                }),
+                'Lesson updated',
+              )
+            }
+          >
+            Save details
+          </Button>
+        ) : (
+          <Button
+            disabled={!title.trim()}
+            onClick={() => {
+              runAndRefresh(
+                submitAddLesson().then(() => router.push(backHref)),
+                'Lesson added',
+              );
+            }}
+          >
+            Add lesson
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
+// Inline buttons, not a popup: the lesson dialog is a native <dialog> with a scrolling body, which
+// clips an absolutely-positioned menu.
 function AddContentPicker({ onPick }: { onPick: (type: ContentBlockType) => void }) {
-  const [open, setOpen] = useState(false);
   return (
-    <div className="relative">
-      <Button size="sm" variant="outline" onClick={() => setOpen((o) => !o)}>
-        <Icon name="plus" className="size-4" />
-        Content
-      </Button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-0" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-10 mt-1 w-48 rounded-lg border bg-card p-1 shadow-md">
-            {blockTypeOrder.map((t) => {
-              const meta = blockTypeMeta[t];
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => {
-                    onPick(t);
-                    setOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-                >
-                  <Icon name={meta.icon} className="size-4 text-muted-foreground" />
-                  {meta.label}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
+    <div className="flex flex-wrap gap-2">
+      {blockTypeOrder.map((t) => {
+        const meta = blockTypeMeta[t];
+        return (
+          <Button key={t} size="sm" variant="outline" onClick={() => onPick(t)}>
+            <Icon name={meta.icon} className="size-4 text-muted-foreground" />
+            {meta.label}
+          </Button>
+        );
+      })}
     </div>
   );
 }

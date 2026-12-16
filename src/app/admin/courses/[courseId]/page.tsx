@@ -1,4 +1,12 @@
 import Link from 'next/link';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/admin-ui/breadcrumb';
 import { Icon } from '@/components/icons';
 import { Badge } from '@/components/ui';
 import { CurriculumBuilderView } from '@/components/admin/CurriculumBuilderView';
@@ -33,13 +41,27 @@ export default async function CurriculumBuilderPage({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-2">
-          <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-            Courses / <b style={{ color: 'var(--ink)' }}>{course.title}</b> / Curriculum
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="flex min-w-0 flex-col gap-3">
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink asChild>
+                  <Link href="/admin/courses">Courses</Link>
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem className="min-w-0">
+                <BreadcrumbPage className="max-w-[40ch] truncate" title={course.title}>
+                  {course.title}
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>Curriculum</BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+          <div className="flex flex-wrap items-center gap-2">
             <Badge tone="neutral">{course.category}</Badge>
             {course.access === 'restricted' && (
               <Badge tone="neutral">
@@ -56,7 +78,7 @@ export default async function CurriculumBuilderPage({
           href={`/learner/courses/${course.id}?preview=1`}
           target="_blank"
           rel="noopener noreferrer"
-          className="btn-secondary btn-sm"
+          className="btn-secondary btn-sm shrink-0"
         >
           <Icon name="arrow-right" className="size-4" />
           Preview as Learner
