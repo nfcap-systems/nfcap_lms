@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import {
   Calendar,
   ChevronRight,
@@ -87,6 +88,13 @@ export function EditorRail({
   onDuplicateLesson: (lesson: Lesson) => void;
   onDeleteLesson: (lesson: Lesson) => void;
 }) {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  function toggle(sectionId: string) {
+    const next = new Set(collapsed);
+    if (!next.delete(sectionId)) next.add(sectionId);
+    setCollapsed(next);
+  }
+
   return (
     <nav aria-label="Course contents" className="flex flex-col">
       <PanelRow
@@ -126,8 +134,22 @@ export function EditorRail({
               >
                 <button
                   type="button"
+                  onClick={() => toggle(section.id)}
+                  className={iconButton}
+                  aria-expanded={!collapsed.has(section.id)}
+                  aria-label={`${collapsed.has(section.id) ? 'Expand' : 'Collapse'} ${section.title}`}
+                >
+                  <ChevronRight
+                    className={cn(
+                      'size-4 transition-transform',
+                      !collapsed.has(section.id) && 'rotate-90',
+                    )}
+                  />
+                </button>
+                <button
+                  type="button"
                   onClick={() => onSelect({ type: 'section', sectionId: section.id })}
-                  className="min-h-11 min-w-0 flex-1 truncate px-2 text-left text-sm font-semibold lg:min-h-9"
+                  className="min-h-11 min-w-0 flex-1 truncate pr-2 text-left text-sm font-semibold lg:min-h-9"
                   title={section.title}
                 >
                   {section.title}
@@ -156,7 +178,10 @@ export function EditorRail({
                 </button>
               </div>
 
-              <ol className="mt-1 ml-4 flex flex-col gap-1.5 border-l pl-3">
+              <ol
+                hidden={collapsed.has(section.id)}
+                className="mt-1 ml-4 flex flex-col gap-1.5 border-l pl-3 [&[hidden]]:hidden"
+              >
                 {section.lessons.map((lesson, i) => {
                   const active = selection.type === 'lesson' && selection.lessonId === lesson.id;
                   return (
