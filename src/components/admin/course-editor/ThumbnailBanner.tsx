@@ -48,10 +48,22 @@ export function ThumbnailBanner({
           data-testid="course-thumbnail"
         >
           <div className="absolute right-3 bottom-3 flex gap-2">
-            <Button size="sm" variant="secondary" disabled={pending} onClick={() => setOpen(true)}>
+            <Button
+              size="sm"
+              variant="secondary"
+              style={{ background: 'var(--background)' }}
+              disabled={pending}
+              onClick={() => setOpen(true)}
+            >
               Update
             </Button>
-            <Button size="sm" variant="secondary" disabled={pending} onClick={() => save(null)}>
+            <Button
+              size="sm"
+              variant="secondary"
+              style={{ background: 'var(--background)' }}
+              disabled={pending}
+              onClick={() => save(null)}
+            >
               Remove
             </Button>
           </div>
