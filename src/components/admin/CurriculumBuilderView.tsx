@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Icon, type IconName } from '@/components/icons';
 import { lessonTypeIcon, lessonTypeLabel } from '@/components/learner/lesson-type';
-import { cn } from '@/lib/cn';
 import { Badge, Button, Card, CardContent, Dialog, Input, Textarea } from '@/components/ui';
 import {
   Select,
@@ -26,6 +25,7 @@ import {
   deleteLesson,
   deleteQuestion,
   deleteSection,
+  duplicateLesson,
   moveContentBlock,
   moveCriterion,
   updateContentBlock,
@@ -47,13 +47,8 @@ import type {
   Section,
 } from '@/lib/types';
 import type { BankQuestion } from '@/lib/data/quiz-bank';
-
-type RailSelection =
-  | { type: 'general' }
-  | { type: 'section'; sectionId: string }
-  | { type: 'assessment' }
-  | { type: 'criteria' }
-  | { type: 'sessions' };
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/admin-ui/sheet';
+import { EditorRail, type RailSelection } from './course-editor/EditorRail';
 
 type QuestionEditorTarget = { mode: 'add' } | { mode: 'edit'; question: QuizQuestion };
 
@@ -112,6 +107,7 @@ export function CurriculumBuilderView({
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<ConfirmDeleteState | null>(null);
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   function runAndRefresh(action: Promise<void>, successMessage?: string) {
     startTransition(async () => {
@@ -147,31 +143,79 @@ export function CurriculumBuilderView({
       ? course.sections.find((s) => s.id === railSelection.sectionId)
       : undefined;
 
+  function select(selection: RailSelection) {
+    setRailSelection(selection);
+    setDrawerOpen(false);
+  }
+
+  function confirmDeleteLesson(lesson: Lesson) {
+    setConfirmDelete({
+      title: 'Delete lesson?',
+      description: `"${lesson.title}" will be permanently removed.`,
+      onConfirm: () => {
+        runAndRefresh(deleteLesson(course.id, lesson.id), 'Lesson deleted');
+        setConfirmDelete(null);
+      },
+    });
+  }
+
+  const addLessonTo = (sectionId: string) =>
+    router.push(`/admin/courses/${course.id}/lessons/new?section=${sectionId}`);
+  const openLesson = (lessonId: string) =>
+    router.push(`/admin/courses/${course.id}/lessons/${lessonId}`);
+
+  const rail = (
+    <EditorRail
+      course={course}
+      selection={railSelection}
+      onSelect={select}
+      onAddSection={() => setSectionDialog('add')}
+      onEditSection={(sectionId) => setSectionDialog({ editSectionId: sectionId })}
+      onDeleteSection={(section) =>
+        setConfirmDelete({
+          title: 'Delete section?',
+          description: `"${section.title}" and its ${section.lessons.length} lesson(s) will be permanently removed.`,
+          onConfirm: () => {
+            runAndRefresh(deleteSection(course.id, section.id), 'Section deleted');
+            if (railSelection.type === 'section' && railSelection.sectionId === section.id) {
+              setRailSelection({ type: 'general' });
+            }
+            setConfirmDelete(null);
+          },
+        })
+      }
+      onOpenLesson={openLesson}
+      onAddLesson={addLessonTo}
+      onDuplicateLesson={(lesson) =>
+        runAndRefresh(
+          duplicateLesson(course.id, lesson.id).then(() => undefined),
+          'Lesson duplicated',
+        )
+      }
+      onDeleteLesson={confirmDeleteLesson}
+    />
+  );
+
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-      <LeftRail
-        course={course}
-        selection={railSelection}
-        onSelect={setRailSelection}
-        onAddSection={() => setSectionDialog('add')}
-        onEditSection={(sectionId) => setSectionDialog({ editSectionId: sectionId })}
-        onDeleteSection={(section) =>
-          setConfirmDelete({
-            title: 'Delete section?',
-            description: `"${section.title}" and its ${section.lessons.length} lesson(s) will be permanently removed.`,
-            onConfirm: () => {
-              runAndRefresh(deleteSection(course.id, section.id), 'Section deleted');
-              if (railSelection.type === 'section' && railSelection.sectionId === section.id) {
-                setRailSelection({ type: 'general' });
-              }
-              setConfirmDelete(null);
-            },
-          })
-        }
-      />
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-8">
+      <aside className="hidden w-72 shrink-0 lg:block">{rail}</aside>
+      <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <div className="flex flex-col lg:hidden">
+          <SheetTrigger className="btn-secondary min-h-11 justify-center">
+            <Icon name="list" className="size-4" />
+            Course contents
+          </SheetTrigger>
+        </div>
+        <SheetContent side="top" className="max-h-[85dvh] overflow-y-auto p-4 pt-12">
+          <SheetTitle className="sr-only">Course contents</SheetTitle>
+          {rail}
+        </SheetContent>
+      </Sheet>
 
       <div className="min-w-0 flex-1">
-        {railSelection.type === 'general' && <GeneralInfoPanel course={course} />}
+        {railSelection.type === 'general' && (
+          <GeneralInfoPanel course={course} onAddSection={() => setSectionDialog('add')} />
+        )}
 
         {railSelection.type === 'criteria' && (
           <CriteriaPanel courseId={course.id} criteria={criteria} />
@@ -202,22 +246,9 @@ export function CurriculumBuilderView({
             <SectionDetailPanel
               section={selectedSection}
               onRenameSection={() => setSectionDialog({ editSectionId: selectedSection.id })}
-              onAddLesson={() =>
-                router.push(`/admin/courses/${course.id}/lessons/new?section=${selectedSection.id}`)
-              }
-              onEditLesson={(lessonId) =>
-                router.push(`/admin/courses/${course.id}/lessons/${lessonId}`)
-              }
-              onDeleteLesson={(lesson) =>
-                setConfirmDelete({
-                  title: 'Delete lesson?',
-                  description: `"${lesson.title}" will be permanently removed.`,
-                  onConfirm: () => {
-                    runAndRefresh(deleteLesson(course.id, lesson.id), 'Lesson deleted');
-                    setConfirmDelete(null);
-                  },
-                })
-              }
+              onAddLesson={() => addLessonTo(selectedSection.id)}
+              onEditLesson={openLesson}
+              onDeleteLesson={confirmDeleteLesson}
             />
           ) : (
             <p className="text-sm text-muted-foreground">Section not found.</p>
@@ -326,175 +357,39 @@ export function CurriculumBuilderView({
   );
 }
 
-function RailButton({
-  active,
-  onClick,
-  icon,
-  label,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: IconName;
-  label: string;
-}) {
+function GeneralInfoPanel({ course, onAddSection }: { course: Course; onAddSection: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-medium',
-        active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted',
-      )}
-    >
-      <Icon name={icon} className="size-4" />
-      {label}
-    </button>
-  );
-}
-
-function LeftRail({
-  course,
-  selection,
-  onSelect,
-  onAddSection,
-  onEditSection,
-  onDeleteSection,
-}: {
-  course: Course;
-  selection: RailSelection;
-  onSelect: (selection: RailSelection) => void;
-  onAddSection: () => void;
-  onEditSection: (sectionId: string) => void;
-  onDeleteSection: (section: Section) => void;
-}) {
-  return (
-    <div className="flex w-full flex-col gap-4 lg:w-72 lg:shrink-0">
+    <div className="flex flex-col gap-4">
       <Card>
-        <CardContent>
-          <RailButton
-            active={selection.type === 'general'}
-            onClick={() => onSelect({ type: 'general' })}
-            icon="file-text"
-            label="General Information"
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className="flex flex-col gap-1">
-          <div className="flex items-center justify-between pb-1">
-            <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              Sections
-            </span>
-            <button
-              type="button"
-              onClick={onAddSection}
-              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              aria-label="Add section"
-            >
-              <Icon name="plus" className="size-4" />
-            </button>
+        <CardContent className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {course.code && <Badge tone="neutral">{course.code}</Badge>}
+            <Badge tone="neutral">{course.category}</Badge>
+            {course.access === 'restricted' ? (
+              <Badge tone="neutral">
+                <Icon name="lock" className="size-3" />
+                Restricted
+              </Badge>
+            ) : (
+              <Badge tone="neutral">Open</Badge>
+            )}
           </div>
-          {course.sections.length === 0 ? (
-            <p className="px-2 py-1 text-xs text-muted-foreground">No sections yet.</p>
-          ) : (
-            course.sections.map((section) => (
-              <div
-                key={section.id}
-                className={cn(
-                  'group flex items-center gap-1 rounded-md px-2 py-1.5',
-                  selection.type === 'section' && selection.sectionId === section.id
-                    ? 'bg-primary/10 text-primary'
-                    : 'text-muted-foreground hover:bg-muted',
-                )}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelect({ type: 'section', sectionId: section.id })}
-                  className="flex-1 truncate text-left text-sm"
-                >
-                  {section.code && (
-                    <span className="mr-1.5 text-xs text-muted-foreground">{section.code}</span>
-                  )}
-                  {section.title}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onEditSection(section.id)}
-                  className="rounded p-1 opacity-0 hover:bg-card group-hover:opacity-100"
-                  aria-label={`Edit ${section.title}`}
-                >
-                  <Icon name="edit" className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteSection(section)}
-                  className="rounded p-1 text-destructive opacity-0 hover:bg-card group-hover:opacity-100"
-                  aria-label={`Delete ${section.title}`}
-                >
-                  <Icon name="trash" className="size-3.5" />
-                </button>
-              </div>
-            ))
-          )}
+          <p className="text-sm text-muted-foreground">{course.description}</p>
         </CardContent>
       </Card>
-
-      <Card>
-        <CardContent>
-          <RailButton
-            active={selection.type === 'criteria'}
-            onClick={() => onSelect({ type: 'criteria' })}
-            icon="list"
-            label="Assessment Criteria"
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent>
-          <RailButton
-            active={selection.type === 'sessions'}
-            onClick={() => onSelect({ type: 'sessions' })}
-            icon="calendar"
-            label="Sessions"
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent>
-          <RailButton
-            active={selection.type === 'assessment'}
-            onClick={() => onSelect({ type: 'assessment' })}
-            icon="clipboard"
-            label="Knowledge Assessment"
-          />
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function GeneralInfoPanel({ course }: { course: Course }) {
-  return (
-    <Card>
-      <CardContent className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {course.code && <Badge tone="neutral">{course.code}</Badge>}
-          <Badge tone="neutral">{course.category}</Badge>
-          {course.access === 'restricted' ? (
-            <Badge tone="neutral">
-              <Icon name="lock" className="size-3" />
-              Restricted
-            </Badge>
-          ) : (
-            <Badge tone="neutral">Open</Badge>
-          )}
+      {course.sections.length === 0 && (
+        <div className="flex flex-col items-center gap-1 rounded-xl border border-dashed p-8 text-center">
+          <h3 className="font-semibold">Add your first section</h3>
+          <p className="mb-3 text-sm text-muted-foreground">
+            Sections group lessons — e.g. “Safety basics”, “Surface prep”.
+          </p>
+          <Button onClick={onAddSection}>
+            <Icon name="plus" className="size-4" />
+            Add your first section
+          </Button>
         </div>
-        <p className="text-sm text-muted-foreground">{course.description}</p>
-      </CardContent>
-    </Card>
+      )}
+    </div>
   );
 }
 

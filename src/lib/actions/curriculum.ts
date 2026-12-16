@@ -9,7 +9,9 @@ import {
 import { requireAdmin } from './guard';
 import type { ContentBlockType, LessonType } from '@/lib/types';
 
-function revalidateCourse(courseSlug: string) {
+async function revalidateCourse(courseSlug: string) {
+  // Sections, lessons and blocks have no updatedAt; the editor's "Edited <date>" reads the course's.
+  await prisma.course.updateMany({ where: { slug: courseSlug }, data: { updatedAt: new Date() } });
   revalidatePath(`/admin/courses/${courseSlug}`);
   revalidatePath(`/admin/courses/${courseSlug}/edit`);
   revalidatePath(`/learner/courses/${courseSlug}`);
@@ -55,7 +57,7 @@ export async function addSection(courseSlug: string, title: string): Promise<voi
   await prisma.section.create({
     data: { courseId: course.id, title, order: (maxOrder._max.order ?? -1) + 1 },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function updateSection(
@@ -65,13 +67,13 @@ export async function updateSection(
 ): Promise<void> {
   await requireAdmin();
   await prisma.section.update({ where: { id: sectionId }, data: { title } });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function deleteSection(courseSlug: string, sectionId: string): Promise<void> {
   await requireAdmin();
   await prisma.section.delete({ where: { id: sectionId } });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export type NewBlockInput = {
@@ -118,7 +120,7 @@ export async function addLesson(
       },
     },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export type UpdateLessonInput = {
@@ -143,13 +145,52 @@ export async function updateLesson(
       handsOnMinutes: lesson.handsOnMinutes,
     },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function deleteLesson(courseSlug: string, lessonId: string): Promise<void> {
   await requireAdmin();
   await prisma.lesson.delete({ where: { id: lessonId } });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
+}
+
+export async function duplicateLesson(
+  courseSlug: string,
+  lessonId: string,
+): Promise<{ id: string }> {
+  await requireAdmin();
+  const source = await prisma.lesson.findFirstOrThrow({
+    where: { id: lessonId, section: { course: { slug: courseSlug } } },
+    include: { blocks: true },
+  });
+  const [, copy] = await prisma.$transaction([
+    prisma.lesson.updateMany({
+      where: { sectionId: source.sectionId, order: { gt: source.order } },
+      data: { order: { increment: 1 } },
+    }),
+    prisma.lesson.create({
+      data: {
+        sectionId: source.sectionId,
+        title: `${source.title} (copy)`,
+        type: source.type,
+        durationMinutes: source.durationMinutes,
+        handsOnMinutes: source.handsOnMinutes,
+        order: source.order + 1,
+        blocks: {
+          create: source.blocks.map(({ type, content, items, url, order }) => ({
+            type,
+            content,
+            items,
+            url,
+            order,
+          })),
+        },
+      },
+      select: { id: true },
+    }),
+  ]);
+  await revalidateCourse(courseSlug);
+  return { id: copy.id };
 }
 
 export async function addContentBlock(lessonId: string, block: NewBlockInput): Promise<void> {
@@ -168,7 +209,7 @@ export async function addContentBlock(lessonId: string, block: NewBlockInput): P
       order: (maxOrder._max.order ?? -1) + 1,
     },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export type UpdateBlockInput = {
@@ -190,14 +231,14 @@ export async function updateContentBlock(blockId: string, block: UpdateBlockInpu
       url: block.url,
     },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function deleteContentBlock(blockId: string): Promise<void> {
   await requireAdmin();
   const courseSlug = await courseSlugForBlock(blockId);
   await prisma.contentBlock.delete({ where: { id: blockId } });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function moveContentBlock(
@@ -222,7 +263,7 @@ export async function moveContentBlock(
     prisma.contentBlock.update({ where: { id: current.id }, data: { order: neighbor.order } }),
     prisma.contentBlock.update({ where: { id: neighbor.id }, data: { order: current.order } }),
   ]);
-  revalidateCourse(await courseSlugForLesson(lessonId));
+  await revalidateCourse(await courseSlugForLesson(lessonId));
 }
 
 // Quiz questions are shared bank items (docs/build/LAYER1_DATA_MODEL_DESIGN.md's Quiz Bank
@@ -275,7 +316,7 @@ export async function addQuestion(courseSlug: string, question: NewQuestionInput
       data: { assessmentId, questionId: created.id, order: (maxOrder._max.order ?? -1) + 1 },
     });
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 /** Attaches a question that already exists in the bank to another course — the actual "reuse
@@ -302,7 +343,7 @@ export async function attachExistingQuestion(
     update: {},
     create: { assessmentId, questionId, order: (maxOrder._max.order ?? -1) + 1 },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export type AssessmentSettingsInput = {
@@ -330,7 +371,7 @@ export async function updateAssessmentSettings(
     where: { id: course.assessment.id },
     data: settings,
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export type UpdateQuestionInput = {
@@ -355,7 +396,7 @@ export async function updateQuestion(
       correctIndex: question.correctIndex,
     },
   });
-  for (const slug of await attachedCourseSlugs(questionId)) revalidateCourse(slug);
+  for (const slug of await attachedCourseSlugs(questionId)) await revalidateCourse(slug);
 }
 
 /** Creates a question in the bank attached to nothing — a draft, visible in Quiz Bank's Drafts
@@ -387,7 +428,7 @@ export async function deleteQuestion(courseSlug: string, questionId: string): Pr
   await prisma.assessmentQuestion.deleteMany({
     where: { assessmentId: course.assessment.id, questionId },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 /** Deletes a question from the bank entirely, regardless of how many courses use it — Quiz Bank's
@@ -397,7 +438,7 @@ export async function deleteQuestionEverywhere(questionId: string): Promise<void
   await requireAdmin();
   const slugs = await attachedCourseSlugs(questionId);
   await prisma.quizQuestion.delete({ where: { id: questionId } });
-  for (const slug of slugs) revalidateCourse(slug);
+  for (const slug of slugs) await revalidateCourse(slug);
 }
 
 export type NewCriterionInput = {
@@ -430,7 +471,7 @@ export async function addCriterion(
       order: (maxOrder._max.order ?? -1) + 1,
     },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export type UpdateCriterionInput = {
@@ -455,13 +496,13 @@ export async function updateCriterion(
       mandatoryForCertification: criterion.mandatoryForCertification,
     },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function deleteCriterion(courseSlug: string, criterionId: string): Promise<void> {
   await requireAdmin();
   await prisma.assessmentCriterion.delete({ where: { id: criterionId } });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function moveCriterion(
@@ -497,5 +538,5 @@ export async function moveCriterion(
       data: { order: current.order },
     }),
   ]);
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
