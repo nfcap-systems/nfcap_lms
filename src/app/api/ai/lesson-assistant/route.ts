@@ -5,7 +5,7 @@ import { buildInstructions } from '@/lib/ai/prompt';
 import { makeProgressTool } from '@/lib/ai/progress-tool';
 import { TRAILER_SEPARATOR, isLessonGrounded } from '@/lib/ai/protocol';
 import { OUT_OF_SCOPE_REPLY, isOutOfScope } from '@/lib/ai/prefilter';
-import { allowMessage } from '@/lib/ai/rate-limit';
+import { allowMessage, msUntilAllowed } from '@/lib/ai/rate-limit';
 import { getCourseBySlug } from '@/lib/data/courses';
 import { getCourseProgress, getCourseUnlocksForLearner } from '@/lib/data/progress';
 import { assertSectionUnlockedForLesson } from '@/lib/progress-gate';
@@ -67,7 +67,12 @@ export async function POST(request: Request) {
   if (!lesson) return json('not_found', 404);
 
   if (!process.env.MOONSHOT_API_KEY) return json('unavailable', 503);
-  if (!allowMessage(user.id)) return json('rate_limited', 429);
+  if (!allowMessage(user.id)) {
+    return Response.json(
+      { error: 'rate_limited', retryAfterSec: Math.ceil(msUntilAllowed(user.id) / 1000) },
+      { status: 429, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
 
   const question = messages[messages.length - 1].content;
   if (isOutOfScope(question)) return text(OUT_OF_SCOPE_REPLY, 'refusal');
@@ -95,12 +100,15 @@ export async function POST(request: Request) {
             answer += chunk;
             controller.enqueue(enc.encode(chunk));
           }
-          // Citation is added here, not by the model, and only for lesson-grounded answers.
-          if (isLessonGrounded(answer, (await result.toolCalls).length > 0)) {
-            controller.enqueue(
-              enc.encode(TRAILER_SEPARATOR + JSON.stringify({ cite: lesson.title })),
-            );
-          }
+          // Trailer is added here, not by the model: a citation only for lesson-grounded answers,
+          // a progress marker when the progress tool ran.
+          const usedTools = (await result.toolCalls).length > 0;
+          const trailer = usedTools
+            ? { progress: true }
+            : isLessonGrounded(answer, false)
+              ? { cite: lesson.title }
+              : null;
+          if (trailer) controller.enqueue(enc.encode(TRAILER_SEPARATOR + JSON.stringify(trailer)));
           controller.close();
         } catch (e) {
           controller.error(e);

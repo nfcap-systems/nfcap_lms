@@ -1,9 +1,9 @@
 // Fixed phrases the model must use verbatim, and the stream trailer the server appends. Shared by
 // the prompt, the route and (Step 4) the UI — keep free of server-only imports.
-export const NOT_FOUND = "I couldn't find that in this lesson.";
+export const NOT_FOUND = 'I couldn’t find this in your course material.';
 export const QUIZ_REDIRECT =
   "I can't help with quiz answers. Review the lesson and try the quiz yourself.";
-export const GENERAL_REFUSAL = 'I can only help with what is in this lesson.';
+export const GENERAL_REFUSAL = 'I can only answer questions about your NFCAP course material.';
 
 /** Separates the streamed answer from a JSON trailer, e.g. `{"cite":"Lesson title"}`. */
 export const TRAILER_SEPARATOR = '\u001e';
@@ -13,4 +13,24 @@ export function isLessonGrounded(answer: string, usedTools: boolean): boolean {
   if (usedTools) return false;
   const a = answer.trim();
   return a.length > 0 && ![NOT_FOUND, QUIZ_REDIRECT, GENERAL_REFUSAL].some((p) => a.startsWith(p));
+}
+
+export type Trailer = { cite?: string; progress?: boolean };
+
+/** Splits a (possibly still-streaming) response into answer text and its optional JSON trailer. */
+export function splitTrailer(raw: string): { text: string; trailer: Trailer | null } {
+  const i = raw.indexOf(TRAILER_SEPARATOR);
+  if (i === -1) return { text: raw, trailer: null };
+  try {
+    return { text: raw.slice(0, i), trailer: JSON.parse(raw.slice(i + 1)) as Trailer };
+  } catch {
+    return { text: raw.slice(0, i), trailer: null }; // trailer still arriving
+  }
+}
+
+/** "2 h 14 min" / "9 min" for the rate-limit reset notice. */
+export function formatReset(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.max(1, Math.ceil((sec % 3600) / 60));
+  return h ? `${h} h ${m} min` : `${m} min`;
 }

@@ -3,7 +3,14 @@ import { lessonToText, MAX_LESSON_CHARS } from '@/lib/ai/lesson-text';
 import { isOutOfScope } from '@/lib/ai/prefilter';
 import { MAX_MESSAGES, WINDOW_MS, allowMessage, resetRateLimitForTests } from '@/lib/ai/rate-limit';
 import { summarizeProgress } from '@/lib/ai/progress-tool';
-import { GENERAL_REFUSAL, NOT_FOUND, QUIZ_REDIRECT, isLessonGrounded } from '@/lib/ai/protocol';
+import {
+  GENERAL_REFUSAL,
+  NOT_FOUND,
+  QUIZ_REDIRECT,
+  isLessonGrounded,
+  splitTrailer,
+  formatReset,
+} from '@/lib/ai/protocol';
 import type { CourseProgress } from '@/lib/data/progress';
 import type { Course, Lesson } from '@/lib/types';
 
@@ -96,5 +103,17 @@ describe('summarizeProgress', () => {
       timeSpentSeconds: 0,
     } as unknown as CourseProgress);
     expect(r.nextLesson).toBeNull();
+  });
+});
+
+describe('splitTrailer / formatReset', () => {
+  it('splits text from a complete trailer and tolerates a partial one', () => {
+    expect(splitTrailer('hi')).toEqual({ text: 'hi', trailer: null });
+    expect(splitTrailer('hi\u001e{"cite":"L"}')).toEqual({ text: 'hi', trailer: { cite: 'L' } });
+    expect(splitTrailer('hi\u001e{"ci')).toEqual({ text: 'hi', trailer: null });
+  });
+  it('formats reset time', () => {
+    expect(formatReset(8040)).toBe('2 h 14 min');
+    expect(formatReset(30)).toBe('1 min');
   });
 });
