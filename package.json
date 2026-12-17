@@ -32,7 +32,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:db:down": "docker compose -f docker-compose.test.yml down -v"
+    "test:db:down": "docker compose -f docker-compose.test.yml down -v",
+    "ai:golden": "node --env-file=.env ./node_modules/vitest/vitest.mjs run --config vitest.golden.config.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -44,6 +45,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@heroicons/react": "^2.2.0",
+    "@mastra/core": "^1.89.0",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
     "@react-pdf/renderer": "^4.9.1",

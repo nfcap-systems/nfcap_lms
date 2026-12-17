@@ -7,6 +7,7 @@ import { Icon } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { isNavItemActive } from '@/lib/nav';
 import type { NavItem } from '@/lib/nav';
+import { HeaderAssistant } from '@/components/learner/LessonAssistant';
 import { GlobalSearch } from './GlobalSearch';
 import { LogoutButton } from './LogoutButton';
 
@@ -68,6 +69,14 @@ export function LearnerHeader({
   const [prevPathname, setPrevPathname] = useState(pathname);
   const [accountOpen, setAccountOpen] = useState(false);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const askAiRef = useRef<HTMLButtonElement>(null);
+  // Return focus to the header button after the panel closes (see LessonAssistant's focus effect).
+  const aiWasOpen = useRef(false);
+  useEffect(() => {
+    if (!aiOpen && aiWasOpen.current) askAiRef.current?.focus();
+    aiWasOpen.current = aiOpen;
+  }, [aiOpen]);
   const accountRef = useRef<HTMLDivElement>(null);
   const mobileAccountRef = useRef<HTMLDivElement>(null);
   const closeTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -186,10 +195,15 @@ export function LearnerHeader({
             <span className="lhdr-brand-word">NFCAP</span>
           </Link>
 
-          <button type="button" disabled className="lhdr-askai">
+          <button
+            ref={askAiRef}
+            type="button"
+            className={cn('lhdr-askai', aiOpen && 'on')}
+            aria-expanded={aiOpen}
+            onClick={() => setAiOpen((open) => !open)}
+          >
             <Icon name="sparkles" className="h-3.5 w-3.5" />
             Ask AI
-            <span className="lhdr-askai-badge">Soon</span>
           </button>
           <div className="lhdr-vdivider" />
 
@@ -366,6 +380,19 @@ export function LearnerHeader({
                 {extraNavSlot}
               </div>
             )}
+            <button
+              type="button"
+              className="lhdr-sheet-row"
+              onClick={() => {
+                setMoreSheetOpen(false);
+                setAiOpen(true);
+              }}
+            >
+              <span className="ic">
+                <Icon name="sparkles" className="h-5 w-5" />
+              </span>
+              <span className="t">Ask AI</span>
+            </button>
             {/* Inert pending a real Inbox UI — same disabled state as the desktop icon button. */}
             <div className="lhdr-sheet-row disabled" aria-disabled="true">
               <span className="ic">
@@ -379,6 +406,7 @@ export function LearnerHeader({
           </div>
         </>
       )}
+      <HeaderAssistant open={aiOpen} onOpenChange={setAiOpen} />
     </header>
   );
 }

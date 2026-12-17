@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
   // the curriculum layer is separate, future work that requires the Redis cache handler and the
   // WIOA-consumer audit described in docs/build/PERFORMANCE_PLAN.md §5.1 first.
   cacheComponents: true,
+  // Mastra is imported only from AI routes and must not be bundled.
+  serverExternalPackages: ['@mastra/*'],
   experimental: {
     // WIOA document uploads (src/lib/actions/wioa.ts) go through a Server Action; the framework
     // default of 1MB is smaller than a typical scanned document or phone photo.

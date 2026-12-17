@@ -13,6 +13,7 @@ import type { Course } from '@/lib/types';
 import { formatTimeSpent } from '@/lib/format-time-spent';
 import { LessonContent } from './LessonContent';
 import { LessonFilesList } from './LessonFilesList';
+import { LessonAssistant } from './LessonAssistant';
 import { lessonTypeLabel } from './lesson-type';
 
 /** LRN04-Player — a discrete screen per lesson (`/learner/courses/[courseId]/learn/[lessonId]`).
@@ -416,6 +417,7 @@ export function LessonPlayerView({
           </aside>
         )}
       </div>
+      <LessonAssistant key={lessonId} courseId={course.id} lessonId={lessonId} />
     </div>
   );
 }
