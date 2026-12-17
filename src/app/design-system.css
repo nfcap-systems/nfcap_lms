@@ -5919,3 +5919,69 @@ button.resrow {
   box-shadow: none;
 
 }
+
+/* ===== Lesson assistant (AI10) — widget inside the lesson player (.lp-root) ===== */
+.la-root { --ai-ink: #6d3fe0; --ai-bg: #f5f3ff; --ai-border: #ddd6fe; --ai-glow: rgba(109, 63, 224, 0.14); }
+.la-root svg { width: 1em; height: 1em; flex-shrink: 0; }
+.la-fab { position: fixed; right: 22px; bottom: 22px; z-index: 70; width: 52px; height: 52px; border: 0; border-radius: 50%; background: var(--ai-ink); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 23px; cursor: pointer; box-shadow: 0 8px 22px rgba(109, 63, 224, 0.38), 0 2px 6px rgba(15, 23, 32, 0.18); }
+.la-fab:focus-visible { outline: none; box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ai-ink), 0 0 0 12px var(--ai-glow); }
+.la-fab.la-dis { background: #c9cdd4; box-shadow: none; }
+.la-fab-lbl { position: fixed; right: 84px; bottom: 32px; z-index: 70; padding: 6px 11px; border-radius: 999px; background: #fff; color: var(--ai-ink); border: 1px solid var(--ai-border); font-size: 12.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 3px rgba(15, 23, 32, 0.12); opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.la-fab:hover + .la-fab-lbl, .la-fab:focus-visible + .la-fab-lbl, .la-fab.la-dis + .la-fab-lbl { opacity: 1; }
+.la-w { position: fixed; right: 18px; bottom: 18px; z-index: 71; width: 340px; height: min(600px, calc(100vh - 36px)); background: #fff; border-radius: 18px; border: 1px solid #d9def3; box-shadow: 0 18px 50px rgba(30, 24, 80, 0.22), 0 2px 8px rgba(15, 23, 32, 0.08); overflow: hidden; display: flex; flex-direction: column; color: var(--ink); font-size: 13.5px; }
+.la-w::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 300px; pointer-events: none; background: radial-gradient(90% 70% at 0% 0%, #c6ebff 0%, transparent 62%), radial-gradient(85% 70% at 100% 0%, #b4c0ff 0%, transparent 62%), radial-gradient(60% 40% at 55% 30%, #ecdcff 0%, transparent 70%); opacity: 0.9; mask-image: linear-gradient(#000 25%, transparent); }
+.la-w > * { position: relative; }
+.la-grab { display: none; }
+.la-wh { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px; }
+.la-t { flex: 1; font-size: 14px; font-weight: 600; }
+.la-sq, .la-new { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; border-radius: 9px; background: #fff; border: 1px solid rgba(15, 23, 32, 0.08); box-shadow: 0 1px 2px rgba(15, 23, 32, 0.05); color: var(--ink); cursor: pointer; font-size: 12.5px; font-weight: 600; }
+.la-sq { width: 32px; font-size: 16px; } .la-new { padding: 0 11px; } .la-new svg { font-size: 14px; }
+.la-prog { height: 3px; margin: 0 12px; background: #e5e0fb; border-radius: 2px; overflow: hidden; }
+.la-prog i { display: block; height: 100%; width: 40%; background: var(--ai-ink); border-radius: 2px; animation: la-slide 1.2s ease-in-out infinite; }
+.la-prog.la-idle { background: transparent; } .la-prog.la-idle i { display: none; }
+@keyframes la-slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+.la-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.la-thread { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 14px 0; display: flex; flex-direction: column; gap: 12px; }
+.la-hello { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 22px 22px 14px; }
+.la-botbox { width: 56px; height: 56px; border-radius: 16px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 30px; color: var(--ai-ink); box-shadow: 0 4px 14px rgba(109, 63, 224, 0.18); margin-bottom: 14px; }
+.la-hello h4 { margin: 0 0 5px; font-size: 17px; font-weight: 650; line-height: 1.25; }
+.la-hello p { margin: 0; font-size: 13px; color: var(--ink-muted); line-height: 1.45; }
+.la-user { align-self: flex-end; background: var(--ai-bg); border: 1px solid var(--ai-border); padding: 8px 12px; border-radius: 12px 12px 3px 12px; max-width: 78%; overflow-wrap: anywhere; }
+.la-msg { display: flex; gap: 8px; align-items: flex-start; }
+.la-av { width: 28px; height: 28px; border-radius: 9px; background: #fff; border: 1px solid var(--ai-border); display: flex; align-items: center; justify-content: center; margin-top: 2px; font-size: 16px; color: var(--ai-ink); flex-shrink: 0; }
+.la-ans { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: #fff; padding: 10px 12px 11px; }
+.la-tx { line-height: 1.55; overflow-wrap: anywhere; } .la-tx p { margin: 0 0 7px; } .la-tx p:last-child { margin: 0; } .la-tx ul { margin: 0 0 7px; padding-left: 18px; list-style: disc; } .la-tx b { font-weight: 650; }
+.la-link { color: var(--ai-ink); font-weight: 600; text-decoration: underline; }
+.la-src { display: flex; align-items: center; gap: 6px; margin-top: 9px; flex-wrap: wrap; font-size: 11px; font-weight: 600; color: var(--ink-muted); }
+.la-src svg { font-size: 12px; }
+.la-srcchip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 500; color: var(--ink); }
+.la-ic { width: 18px; height: 18px; border-radius: 5px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+.la-rail { display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
+.la-ib { width: 26px; height: 26px; border: 0; background: none; border-radius: 7px; color: var(--ink-muted); display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer; }
+.la-ib.la-on { background: var(--ai-bg); color: var(--ai-ink); } .la-ib:disabled { opacity: 0.4; cursor: default; }
+.la-stopped { display: flex; align-items: center; gap: 8px; margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--border); font-size: 12px; color: var(--ink-muted); }
+.la-btn-ai { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; margin-left: auto; border-radius: 8px; border: 1px solid var(--ai-border); background: #fff; color: var(--ai-ink); font-size: 12px; font-weight: 600; cursor: pointer; }
+.la-notice { flex: 1; border-radius: 12px; padding: 11px 13px; line-height: 1.5; display: flex; gap: 9px; }
+.la-notice svg { font-size: 16px; margin-top: 2px; }
+.la-notice.la-neutral { background: var(--surface-muted); border: 1px solid var(--border); } .la-notice.la-neutral svg { color: var(--ink-muted); }
+.la-notice.la-warn { background: #fef7e8; border: 1px solid #f6e0b0; color: #7a4a05; }
+.la-sk { height: 9px; border-radius: 5px; background: linear-gradient(90deg, #ece8fb, #f6f4fe, #ece8fb); margin-bottom: 7px; }
+.la-status { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ai-ink); margin-bottom: 9px; }
+.la-status svg { font-size: 14px; animation: la-spin 1.1s linear infinite; }
+@keyframes la-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .la-status svg, .la-prog i { animation: none; } }
+.la-in { margin: 10px 14px 0; display: flex; gap: 8px; align-items: center; }
+.la-f { flex: 1; min-width: 0; height: 42px; border-radius: 11px; border: 1px solid var(--border); background: #f6f7f9; padding: 0 12px; font: inherit; color: var(--ink); }
+.la-f:focus-visible { outline: 2px solid var(--ai-ink); outline-offset: 1px; } .la-f:disabled { background: #eceef1; }
+.la-go { width: 42px; height: 42px; border: 0; border-radius: 11px; background: var(--ai-ink); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; cursor: pointer; }
+.la-go:disabled { background: #c9cdd4; cursor: default; }
+.la-go.la-stop { background: #fff; color: var(--ai-ink); border: 1px solid var(--ai-border); }
+.la-pw { text-align: center; font-size: 11.5px; color: var(--ink-muted); padding: 10px 0 12px; display: flex; align-items: center; justify-content: center; gap: 5px; }
+.la-pw svg { font-size: 12px; color: var(--ai-ink); } .la-pw b { color: var(--ink); font-weight: 650; }
+/* phone: same widget as a bottom sheet (AI10v) */
+@media (max-width: 640px) {
+  .la-fab { right: 16px; bottom: 16px; } .la-fab-lbl { display: none; }
+  .la-w { left: 0; right: 0; bottom: 0; width: auto; height: 62vh; border-radius: 22px 22px 0 0; }
+  .la-grab { display: block; width: 40px; height: 4px; border-radius: 2px; background: #c9cdd4; margin: 9px auto 0; }
+}
+.la-ans > .la-stopped:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
