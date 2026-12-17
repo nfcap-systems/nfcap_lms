@@ -41,11 +41,12 @@ test.describe('learner calendar', () => {
       await loginAs(page, learner);
       await page.goto('/learner/calendar');
 
-      await expect(page.getByText('Live Q&A').first()).toBeVisible();
-      await expect(page.getByText('Intake appointment').first()).toBeVisible();
+      // list view: scope to row titles; each day cell also holds a hidden hover card with the same text
+      await expect(page.locator('.calrow-title', { hasText: 'Live Q&A' })).toBeVisible();
+      await expect(page.locator('.calrow-title', { hasText: 'Intake appointment' })).toBeVisible();
 
       await page.getByRole('button', { name: 'Full calendar' }).click();
-      await expect(page.getByText('Live Q&A').first()).toBeVisible();
+      await expect(page.getByText('Live Q&A')).toBeVisible();
 
       await page.getByRole('button', { name: 'Upcoming list' }).click();
 
