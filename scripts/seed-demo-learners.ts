@@ -28,88 +28,41 @@ type DemoCourseProgress = {
     fileName?: string;
     status: 'pending' | 'approved' | 'rejected';
   };
-  /** How a RESTRICTED course became accessible — omitted for OPEN courses. */
-  unlockSource?: 'WIOA_FUNDING' | 'ADMIN_ASSIGNMENT';
 };
 
-type DemoLearner = { email: string; name: string; courses: DemoCourseProgress[] };
+type DemoLearner = { email: string; name: string; course: DemoCourseProgress };
 
+// Tile Setter is a single OPEN course now (corrected from a per-week-course model — see
+// docs/.../Course_Schedule_NFCAP_Tile Setter.pdf: one course code, 10 Sections inside it), so each
+// demo learner gets exactly one Enrollment, not three. The old CourseUnlock/RESTRICTED-course demo
+// (WIOA-funding vs. admin-assignment unlock) has no course left to demo against — dropped here
+// until a second real course exists.
 const demoLearners: DemoLearner[] = [
   {
-    // WIOA-funded — safety-tools/flooring-fundamentals done with certificates, and
-    // tile-installation (RESTRICTED) in progress, unlocked by the funded WioaCase seeded below.
+    // WIOA-funded — all 43 lessons done, quiz passed, evidence approved, certificate issued.
     email: 'learner@nfcap.demo',
     name: 'Jordan Lee',
-    courses: [
-      {
-        slug: 'safety-tools',
-        completedLessons: 'all',
-        quiz: { scorePercent: 100, passed: true },
-        evidence: {
-          description:
-            'Photo of full PPE and a clear, taped-off work area at the start of a job-site shift, with a walkthrough of the hazards I checked for first.',
-          fileName: 'jobsite-ppe-checklist.jpg',
-          status: 'approved',
-        },
+    course: {
+      slug: 'tile-setter',
+      completedLessons: 'all',
+      quiz: { scorePercent: 100, passed: true },
+      evidence: {
+        description:
+          'Photo of full PPE and a clear, taped-off work area at the start of a job-site shift, plus a tile layout from the final hands-on training weeks, with a walkthrough of the technique used.',
+        fileName: 'tile-setter-evidence.jpg',
+        status: 'approved',
       },
-      {
-        slug: 'flooring-fundamentals',
-        completedLessons: 'all',
-        quiz: { scorePercent: 100, passed: true },
-        evidence: {
-          description:
-            'Subfloor moisture test on a slab-on-grade job — calcium chloride test plus a visual flatness check before installation.',
-          fileName: 'subfloor-moisture-test.jpg',
-          status: 'approved',
-        },
-      },
-      {
-        slug: 'tile-installation',
-        completedLessons: 2,
-        unlockSource: 'WIOA_FUNDING',
-      },
-    ],
+    },
   },
   {
-    // Self-pay — same two OPEN courses completed, tile-installation unlocked by an admin
-    // assignment instead of a funding case, with a pending evidence submission in progress.
+    // Self-pay — partway through (first 3 sections' lessons: Introduction, Tools of the Trade,
+    // Introduction to the Apprenticeship Function = 14 lessons), no quiz/evidence/certificate yet.
     email: 'learner2@nfcap.demo',
     name: 'Morgan Diaz',
-    courses: [
-      {
-        slug: 'safety-tools',
-        completedLessons: 'all',
-        quiz: { scorePercent: 100, passed: true },
-        evidence: {
-          description:
-            'Photo of full PPE (hard hat, safety glasses, gloves) and a clear, taped-off work area on the Miller Ave job site.',
-          fileName: 'miller-ave-ppe.jpg',
-          status: 'approved',
-        },
-      },
-      {
-        slug: 'flooring-fundamentals',
-        completedLessons: 'all',
-        quiz: { scorePercent: 90, passed: true },
-        evidence: {
-          description:
-            'Subfloor prep and flatness check on a 200 sq ft living room before plank installation.',
-          fileName: 'living-room-subfloor.jpg',
-          status: 'approved',
-        },
-      },
-      {
-        slug: 'tile-installation',
-        completedLessons: 'all',
-        quiz: { scorePercent: 80, passed: true },
-        evidence: {
-          description: 'Tile layout photo from the Harrison St bathroom remodel.',
-          fileName: 'harrison-st-tile.jpg',
-          status: 'pending',
-        },
-        unlockSource: 'ADMIN_ASSIGNMENT',
-      },
-    ],
+    course: {
+      slug: 'tile-setter',
+      completedLessons: 14,
+    },
   },
 ];
 
@@ -170,24 +123,6 @@ async function seedLearnerCourse(learnerId: string, entry: DemoCourseProgress): 
     create: { learnerId, courseId: course.id },
   });
 
-  // A real learner only ever reaches this course's progress (lessons/quiz/evidence) through a
-  // real unlock — WIOA funding approval or an admin grant (CourseUnlock, granted alongside
-  // Enrollment in those flows). Without one here, the learner views in src/app/learner/* now
-  // correctly gate on `unlocked`, so a RESTRICTED course with seeded progress but no grant
-  // renders as Locked everywhere — including for courses already completed below.
-  if (course.access === 'RESTRICTED') {
-    await prisma.courseUnlock.upsert({
-      where: { learnerId_courseId: { learnerId, courseId: course.id } },
-      update: {},
-      create: {
-        learnerId,
-        courseId: course.id,
-        source: entry.unlockSource ?? 'ADMIN_ASSIGNMENT',
-        grantedBy: 'seed-demo-learners-script',
-      },
-    });
-  }
-
   for (const lesson of lessonsToComplete) {
     await prisma.completedLesson.upsert({
       where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId: lesson.id } },
@@ -243,7 +178,7 @@ async function seedLearnerCourse(learnerId: string, entry: DemoCourseProgress): 
   }
 }
 
-/** Gives the WIOA-funded demo learner a real, fully-funded case for `tile-installation` —
+/** Gives the WIOA-funded demo learner a real, fully-funded case for `tile-setter` —
  * matched board/AJCC/contact, a document checklist marked ACCEPTED, status history walked all
  * the way to TUITION_APPROVED (the funded threshold — src/lib/data/wioa.ts's
  * FUNDED_CASE_STATUSES), an EtplFundingRequest + FundingAuthorization with a real approved
@@ -251,7 +186,7 @@ async function seedLearnerCourse(learnerId: string, entry: DemoCourseProgress): 
  * sendWioaOutreach/advanceWioaCaseStatus build at runtime (src/lib/actions/wioa.ts), written
  * directly via Prisma since those are Server Actions tied to a live request/session. */
 async function seedFundedWioaCase(learnerId: string): Promise<void> {
-  const course = await prisma.course.findUniqueOrThrow({ where: { slug: 'tile-installation' } });
+  const course = await prisma.course.findUniqueOrThrow({ where: { slug: 'tile-setter' } });
 
   const jurisdiction = await prisma.workforceJurisdiction.findFirst({
     where: { zip: '94544', active: true },
@@ -369,7 +304,7 @@ async function seedFundedWioaCase(learnerId: string): Promise<void> {
     update: {},
     create: {
       wioaCaseId: courseCase.id,
-      trainingProgram: 'Tile Installation — NFCAP Flooring Apprenticeship',
+      trainingProgram: 'Tile Setter — NFCAP Flooring Apprenticeship',
       etplProviderConfirmed: true,
       submittedAt: new Date(Date.now() - 21 * 24 * 60 * 60 * 1000),
       caseManagerNotifiedAt: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000),
@@ -419,7 +354,7 @@ async function seedFundedWioaCase(learnerId: string): Promise<void> {
         channel: 'EMAIL',
         recipient: 'learner@nfcap.demo',
         subject: 'Your WIOA funding has been approved',
-        body: 'Good news — your tuition for Tile Installation has been approved and training has started. Reach out with any questions.',
+        body: 'Good news — your tuition for Tile Setter has been approved and training has started. Reach out with any questions.',
         sentAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
       },
     });
@@ -429,9 +364,7 @@ async function seedFundedWioaCase(learnerId: string): Promise<void> {
 async function main() {
   for (const learner of demoLearners) {
     const learnerId = await upsertAuthUser(learner.email, learner.name);
-    for (const courseEntry of learner.courses) {
-      await seedLearnerCourse(learnerId, courseEntry);
-    }
+    await seedLearnerCourse(learnerId, learner.course);
     if (learner.email === 'learner@nfcap.demo') {
       await seedFundedWioaCase(learnerId);
     } else {

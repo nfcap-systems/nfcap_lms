@@ -153,7 +153,14 @@ function PathwayRow({
       <span style={{ width: 22, fontWeight: 700, color: 'var(--ink-muted)' }}>{position}</span>
 
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600 }}>{course.title}</div>
+        <div style={{ fontWeight: 600 }}>
+          {course.title}
+          {course.code && (
+            <span style={{ marginLeft: 8, fontWeight: 400, fontSize: 12, color: 'var(--ink-muted)' }}>
+              {course.code}
+            </span>
+          )}
+        </div>
         {!course.published && (
           <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Unpublished</div>
         )}

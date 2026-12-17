@@ -1,0 +1,32 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-11T07:14:05.027Z",
+        "reason": "Geist is the NFCAP app's real, locked font token (design-tokens.css --font-display/--font-body) across every role's UI, not a choice made for this mockup."
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          "temp_ss/mockups/lrn01-home-trenning-simplified-v1.html"
+        ],
+        "createdAt": "2026-12-11T08:35:44.667Z",
+        "reason": "lrn-allcard's 10.5px is design-system.css's real, shipped value for LRN01-Home's 'View all modules' card, ported verbatim for fidelity to the live app."
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "temp_ss/mockups/lrn01-home-trenning-simplified-v1.html"
+        ],
+        "createdAt": "2026-12-11T08:35:44.828Z",
+        "reason": "Heading sizes (greet-h1 26px, pathway h2 17px, side-panel h3 14px) are design-system.css's real, shipped type scale, ported verbatim for fidelity to the live app, not chosen for this mockup."
+      }
+    ]
+  }
+}

@@ -32,9 +32,20 @@ import {
   type WioaCaseRecord,
   type LearnerProfile,
 } from '@/lib/data/wioa';
-import { getAllCourses, getCriteriaCountsByCourseSlug, type AdminCourse } from '@/lib/data/courses';
+import {
+  getAllCourses,
+  getCourseBySlug,
+  getCriteriaCountsByCourseSlug,
+  type AdminCourse,
+} from '@/lib/data/courses';
 import { getCourseStatus } from '@/lib/course-status';
 import { getCredentialsForLearner, type Credential } from '@/lib/data/credentials';
+import { assertSectionUnlockedForLesson, SECTION_LOCKED_MESSAGE } from '@/lib/progress-gate';
+import {
+  canMarkHandsOnAttendance,
+  getHandsOnAttendanceForCourse,
+  type HandsOnAttendanceRow,
+} from '@/lib/data/weekly-schedule';
 
 /** Expected validation/business-rule failures are returned, not thrown — the same reasoning as
  * WioaActionResult in src/lib/actions/wioa.ts (CLAUDE.md's "Error handling convention",
@@ -75,11 +86,20 @@ function revalidateLearnerViews(learnerId: string, courseSlug: string) {
  * access at all, the RESTRICTED lock was UI-only). Asks exactly one question per
  * docs/wioa/WIOA_INTEGRATION_PLAN.md Section 4: is the course OPEN, or does a CourseUnlock row exist
  * for this learner + course — never WioaCase or LearnerProfile.fundingSource directly. */
-async function getOrCreateEnrollment(learnerId: string, courseSlug: string) {
+async function getOrCreateEnrollment(
+  learnerId: string,
+  courseSlug: string,
+  opts?: { allowDraft?: boolean },
+) {
   const course = await prisma.course.findUniqueOrThrow({
     where: { slug: courseSlug },
-    select: { id: true, access: true },
+    select: { id: true, access: true, isPublished: true },
   });
+
+  if (!course.isPublished && !opts?.allowDraft) {
+    // SAFE-THROW: converted to { ok: false, error } by every caller, like the restricted check below.
+    throw new Error('This course is not available right now.');
+  }
 
   if (course.access === 'RESTRICTED') {
     const unlock = await prisma.courseUnlock.findUnique({
@@ -98,6 +118,34 @@ async function getOrCreateEnrollment(learnerId: string, courseSlug: string) {
     update: {},
     create: { learnerId, courseId: course.id },
   });
+}
+
+/** Module-completion gate (CLAUDE.local.md #9's lesson -- enforce once, server-side, not
+ * re-derived per UI surface). Returns true when the gate doesn't apply (course not found, lesson
+ * not found on it) -- not this check's concern. */
+async function checkSectionUnlocked(
+  enrollmentId: string,
+  courseSlug: string,
+  lessonId: string,
+): Promise<boolean> {
+  const course = await getCourseBySlug(courseSlug);
+  if (!course) return true;
+  const [timeRows, completedLessons] = await Promise.all([
+    prisma.lessonTimeSpent.findMany({
+      where: { enrollmentId },
+      select: { lessonId: true, seconds: true, handsOnSeconds: true },
+    }),
+    prisma.completedLesson.findMany({ where: { enrollmentId }, select: { lessonId: true } }),
+  ]);
+  const lessonTimeByLessonId = Object.fromEntries(
+    timeRows.map((t) => [t.lessonId, { classroomSeconds: t.seconds, handsOnSeconds: t.handsOnSeconds }]),
+  );
+  return assertSectionUnlockedForLesson(
+    course,
+    lessonTimeByLessonId,
+    lessonId,
+    completedLessons.map((c) => c.lessonId),
+  );
 }
 
 /** Admin assignment path (WIOA_INTEGRATION_PLAN.md Section 4 — "the same 'real assignment
@@ -145,6 +193,9 @@ export async function markLessonComplete(
   const user = await requireUser();
   try {
     const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    if (!(await checkSectionUnlocked(enrollment.id, courseSlug, lessonId))) {
+      return { ok: false, error: SECTION_LOCKED_MESSAGE };
+    }
     await prisma.completedLesson.upsert({
       where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
       update: {},
@@ -175,6 +226,9 @@ export async function recordLessonTime(
   if (clamped === 0) return { ok: true };
   try {
     const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    if (!(await checkSectionUnlocked(enrollment.id, courseSlug, lessonId))) {
+      return { ok: false, error: SECTION_LOCKED_MESSAGE };
+    }
     // shortcut: dedupes concurrent tabs/devices on the same lesson by refusing to credit a row
     // whose time was already bumped within roughly this same heartbeat window — a second tab's
     // heartbeat landing moments after the first one's is dropped instead of double-counted. Not
@@ -203,33 +257,52 @@ export async function recordLessonTime(
   return { ok: true };
 }
 
-/** Hands-on (OJT) time is never auto-tracked by page telemetry — same as DOL RAPIDS/union JATC
- * systems — so this is a discrete, self-reported entry the learner submits explicitly, unlike
- * the passive `recordLessonTime` heartbeat. Revalidates immediately (same pattern as
- * `markLessonComplete`), since this is an infrequent explicit action, not a 30s heartbeat tick. */
-export async function recordHandsOnMinutes(
+/** Hands-on (OJT) time is Admin-verified attendance, never learner self-report (see
+ * docs/superpowers/specs/2026-12-10-attendance-and-weekly-ui-design.md) -- Admin's mark *is* what
+ * populates handsOnSeconds, full credit of the lesson's planned minutes at once. Per-lesson
+ * upsert: re-marking overwrites handsOnMarkedAt/handsOnMarkedByAdminId, no separate unmark. */
+export async function markHandsOnAttendance(
   courseSlug: string,
+  learnerId: string,
   lessonId: string,
-  minutes: number,
 ): Promise<ProgressActionResult> {
-  const user = await requireUser();
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 480) {
-    return { ok: false, error: 'Enter a whole number of minutes between 1 and 480.' };
-  }
+  const admin = await requireAdmin();
   try {
-    const enrollment = await getOrCreateEnrollment(user.id, courseSlug);
+    const course = await getCourseBySlug(courseSlug);
+    const lesson = course?.sections.flatMap((s) => s.lessons).find((l) => l.id === lessonId);
+    if (!lesson) {
+      return { ok: false, error: 'Lesson not found.' };
+    }
+    if (lesson.handsOnMinutes === 0) {
+      return { ok: false, error: 'This lesson has no hands-on component.' };
+    }
+    if (!(await canMarkHandsOnAttendance(learnerId, courseSlug, lessonId))) {
+      return { ok: false, error: "This lesson's hands-on session hasn't happened yet." };
+    }
+    // Admin recording a session that already happened must work even if the course is now a draft.
+    const enrollment = await getOrCreateEnrollment(learnerId, courseSlug, { allowDraft: true });
     await prisma.lessonTimeSpent.upsert({
       where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
-      update: { handsOnSeconds: { increment: minutes * 60 } },
-      create: { enrollmentId: enrollment.id, lessonId, handsOnSeconds: minutes * 60 },
+      update: {
+        handsOnSeconds: lesson.handsOnMinutes * 60,
+        handsOnMarkedByAdminId: admin.id,
+        handsOnMarkedAt: new Date(),
+      },
+      create: {
+        enrollmentId: enrollment.id,
+        lessonId,
+        handsOnSeconds: lesson.handsOnMinutes * 60,
+        handsOnMarkedByAdminId: admin.id,
+        handsOnMarkedAt: new Date(),
+      },
     });
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Could not log this hands-on time.',
+      error: err instanceof Error ? err.message : 'Could not mark hands-on attendance.',
     };
   }
-  revalidateLearnerViews(user.id, courseSlug);
+  revalidateLearnerViews(learnerId, courseSlug);
   return { ok: true };
 }
 
@@ -804,6 +877,7 @@ export async function fetchAdminLearnerDetailLiveData(learnerId: string): Promis
   learnerProfile: LearnerProfile | null;
   currentCourse: AdminCourse | null;
   currentCourseCriteriaReview: Awaited<ReturnType<typeof getCriterionReview>> | undefined;
+  handsOnAttendance: HandsOnAttendanceRow[];
 }> {
   const admin = await requireAdmin();
   const viewer = { userId: admin.id, role: 'ADMIN' as const };
@@ -835,6 +909,9 @@ export async function fetchAdminLearnerDetailLiveData(learnerId: string): Promis
     currentCourse && (criteriaCounts[currentCourse.id] ?? 0) > 0
       ? await getCriterionReview(learnerId, currentCourse.id)
       : undefined;
+  const handsOnAttendance = currentCourse
+    ? await getHandsOnAttendanceForCourse(learnerId, currentCourse.id)
+    : [];
 
   return {
     progress,
@@ -844,5 +921,6 @@ export async function fetchAdminLearnerDetailLiveData(learnerId: string): Promis
     learnerProfile: profile,
     currentCourse,
     currentCourseCriteriaReview,
+    handsOnAttendance,
   };
 }

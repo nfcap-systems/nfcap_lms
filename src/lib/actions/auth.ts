@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { withRlsContext } from '@/lib/db/rls';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { getOrigin } from '@/lib/origin';
+import { assignLearnerToActiveCohortIfAny } from '@/lib/actions/cohorts';
 
 const LOGIN_LIMIT = 10;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -130,6 +131,8 @@ export async function signup(
       },
     }),
   );
+
+  await assignLearnerToActiveCohortIfAny(learnerId);
 
   if (data.session) {
     // Email confirmation is off, so signUp already established a session — but its JWT was

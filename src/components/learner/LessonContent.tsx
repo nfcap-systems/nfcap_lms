@@ -1,23 +1,18 @@
-import { Badge } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { lessonTypeIcon, lessonTypeLabel } from './lesson-type';
+import { renderRichText } from '@/lib/rich-text';
 import type { ContentBlock, Lesson } from '@/lib/types';
 
-export function LessonContent({ lesson }: { lesson: Lesson }) {
+export function LessonContent({ lesson, hideTitle }: { lesson: Lesson; hideTitle?: boolean }) {
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
-        <Badge tone="info">
-          <Icon name={lessonTypeIcon[lesson.type]} className="size-3" />
-          {lessonTypeLabel[lesson.type]}
-        </Badge>
-        <span className="inline-flex items-center gap-1">
-          <Icon name="clock" className="size-3.5" />
-          {lesson.durationMinutes} min
-        </span>
-      </div>
-
-      <h2 className="text-lg font-semibold text-[var(--ink)]">{lesson.title}</h2>
+      {!hideTitle && (
+        <h2 className="text-lg font-semibold text-[var(--ink)]">
+          {lesson.code && (
+            <span className="mr-2 font-normal text-[var(--ink-muted)]">{lesson.code}</span>
+          )}
+          {lesson.title}
+        </h2>
+      )}
 
       {lesson.blocks.length === 0 ? (
         <p className="text-sm text-[var(--ink-muted)]">This lesson has no content yet.</p>
@@ -42,7 +37,7 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
       return <h3 className="text-base font-semibold text-[var(--ink)]">{block.content}</h3>;
     case 'bullet-list':
       return (
-        <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-[var(--ink-muted)]">
+        <ul className="list-disc space-y-1 pl-5 text-base leading-relaxed text-[var(--ink)]">
           {block.items.map((item, i) => (
             <li key={i}>{item}</li>
           ))}
@@ -50,7 +45,7 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
       );
     case 'numbered-list':
       return (
-        <ol className="list-decimal space-y-1 pl-5 text-sm leading-relaxed text-[var(--ink-muted)]">
+        <ol className="list-decimal space-y-1 pl-5 text-base leading-relaxed text-[var(--ink)]">
           {block.items.map((item, i) => (
             <li key={i}>{item}</li>
           ))}
@@ -99,6 +94,18 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
       );
     case 'text':
     default:
-      return <p className="text-sm leading-relaxed text-[var(--ink-muted)]">{block.content}</p>;
+      return (
+        renderRichText(block.content) ??
+        (block.content.startsWith('Remember:') ? (
+          <p className="rounded-lg bg-[var(--surface-muted)] px-4 py-3 text-base leading-relaxed text-[var(--ink)]">
+            <b>Remember:</b>
+            {block.content.slice('Remember:'.length)}
+          </p>
+        ) : (
+          <p className="text-base leading-relaxed whitespace-pre-line text-[var(--ink)]">
+            {block.content}
+          </p>
+        ))
+      );
   }
 }

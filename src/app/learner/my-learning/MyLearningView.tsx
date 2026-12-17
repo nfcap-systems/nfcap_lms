@@ -3,15 +3,23 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import { courseImage } from '@/lib/course-thumbnails';
 import Link from 'next/link';
 import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/admin-ui/dropdown-menu';
 import { LockedCourseDialog, LOCKED_COURSE_COPY } from '@/components/learner/LockedCourseDialog';
-import { courseDurationMinutes, courseHandsOnMinutes, courseLessonCount } from '@/lib/types';
+import { EmptyState } from '@/components/learner/EmptyState';
+import { ContinueLearningCard } from '@/components/learner/ContinueLearningCard';
+import { courseLessonCount } from '@/lib/types';
 import { getCourseStatus, courseStatusLabel, courseStatusTone } from '@/lib/course-status';
 import type { AdminCourse } from '@/lib/data/courses';
 import type { CourseProgress } from '@/lib/data/progress';
-import { formatTimeSpent } from '@/lib/format-time-spent';
 import type { Credential } from '@/lib/data/credentials';
 
 // Only 3 real trade photos exist for this retrofit (pulled from the design canvas); cycle
@@ -22,7 +30,21 @@ const MODULE_PHOTOS = [
   '/images/learner/tile-installation.jpg',
 ];
 
-type Tab = 'in-progress' | 'completed' | 'certificates';
+type StatusFilter = 'all' | 'not-started' | 'in-progress' | 'completed';
+
+const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
+  { key: 'all', label: 'All Status' },
+  { key: 'not-started', label: 'Not Started' },
+  { key: 'in-progress', label: 'In Progress' },
+  { key: 'completed', label: 'Completed' },
+];
+
+// Coarser than CourseStatusKey (which has 7 states for the detailed badge) — the status filter
+// pills only need the 3 buckets the reference board shows.
+function statusBucket(course: AdminCourse, progress: CourseProgress | undefined): StatusFilter {
+  if (progress?.certificateId) return 'completed';
+  return getCourseStatus(course, progress) === 'not-started' ? 'not-started' : 'in-progress';
+}
 
 export function MyLearningView({
   pathway,
@@ -36,78 +58,49 @@ export function MyLearningView({
   credentials: Credential[];
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>('in-progress');
   const [lockedCourse, setLockedCourse] = useState<AdminCourse | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [search, setSearch] = useState('');
+  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [sortByTitle, setSortByTitle] = useState(false);
 
-  const completedCourses = pathway.filter((c) => !!progressMap[c.id]?.certificateId);
-  const completedModules = completedCourses.length;
+  function isLocked(course: AdminCourse) {
+    return course.access === 'restricted' && !unlockedCourseSlugs.includes(course.id);
+  }
+
+  // Unlocked, in-progress courses only — a locked course can't have real progress to continue.
+  const continueCourses = pathway.filter(
+    (c) => !isLocked(c) && statusBucket(c, progressMap[c.id]) === 'in-progress',
+  );
+
+  const filteredCourses = pathway
+    .filter((c) => statusFilter === 'all' || statusBucket(c, progressMap[c.id]) === statusFilter)
+    .filter((c) => c.title.toLowerCase().includes(search.toLowerCase()))
+    .slice()
+    .sort((a, b) =>
+      sortByTitle ? a.title.localeCompare(b.title) : a.pathwayOrder - b.pathwayOrder,
+    );
 
   if (pathway.length === 0) {
     return (
       <div className="flex flex-col gap-6">
-        <div
-          style={{
-            fontSize: 26,
-            fontWeight: 700,
-            fontFamily: 'var(--font-display)',
-            color: 'var(--ink)',
-          }}
-        >
-          My Learning
-        </div>
-        <div
-          className="flex gap-5 overflow-x-auto sm:gap-7"
-          style={{ borderBottom: '1px solid var(--nfcap-border)' }}
-        >
-          <span className="lrn-tab on">In Progress</span>
-          <span className="lrn-tab">Completed</span>
-          <span className="lrn-tab">Certificates</span>
-        </div>
-        <div
-          style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--nfcap-border)',
-            borderRadius: 'var(--nfcap-radius-lg)',
-            boxShadow: 'var(--nfcap-shadow-sm)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            textAlign: 'center',
-            gap: 18,
-            padding: '88px 24px',
-            marginTop: 8,
-          }}
-        >
-          <div
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: '50%',
-              background: 'var(--surface-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--ink-muted)',
-            }}
-          >
-            <Icon name="compass" className="h-7 w-7" />
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 430 }}>
-            <b style={{ fontSize: 19, fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
-              No courses in your pathway yet
-            </b>
-            <div style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
-              Once your WIOA funding is approved, your assigned pathway unlocks here automatically.
-              You can also browse the open catalog and enroll in a self-paced course today — no
-              funding decision required.
-            </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4 }}>
-            <Button onClick={() => router.push('/learner/explore')}>Browse Course Catalog</Button>
-            <Button variant="secondary" onClick={() => router.push('/learner/funding')}>
-              Check funding status
-            </Button>
-          </div>
+        <div style={{ marginTop: 8 }}>
+          <EmptyState
+            illustration="/images/empty/my-learning.svg"
+            padding="88px 24px"
+            title="No courses in your pathway yet"
+            description="Once your WIOA funding is approved, your assigned pathway unlocks here automatically. You can also browse the open catalog and enroll in a self-paced course today — no funding decision required."
+            actions={
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Button onClick={() => router.push('/learner/explore')}>
+                  Browse Course Catalog
+                </Button>
+                <Button variant="secondary" onClick={() => router.push('/learner/funding')}>
+                  Check funding status
+                </Button>
+              </div>
+            }
+          />
         </div>
         <div
           style={{
@@ -137,7 +130,8 @@ export function MyLearningView({
           </div>
           <div style={{ fontSize: 13, color: 'var(--ink)', lineHeight: 1.5 }}>
             Already submitted funding outreach? Status updates appear on{' '}
-            <Link prefetch={false}
+            <Link
+              prefetch={false}
               href="/learner/funding"
               style={{ color: 'var(--nfcap-accent)', fontWeight: 600, textDecoration: 'underline' }}
             >
@@ -152,58 +146,117 @@ export function MyLearningView({
 
   return (
     <div className="flex flex-col gap-6">
+      {continueCourses.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <div className="lrn-sechead">
+            <h2>Continue Learning</h2>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {continueCourses.map((course, index) => {
+              // The footer names a different, real course to advance to next — the next
+              // module in pathway order, not a fabricated recommendation.
+              const sortedPathway = [...pathway].sort((a, b) => a.pathwayOrder - b.pathwayOrder);
+              const advanceCourse =
+                sortedPathway[sortedPathway.findIndex((c) => c.id === course.id) + 1];
+
+              return (
+                <ContinueLearningCard
+                  key={course.id}
+                  course={course}
+                  progress={progressMap[course.id]}
+                  photoSrc={MODULE_PHOTOS[index % MODULE_PHOTOS.length]}
+                  advanceCourse={advanceCourse}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="lrn-sechead">
+        <h2>
+          All Materials{' '}
+          <span style={{ fontWeight: 400, color: 'var(--ink-muted)' }}>
+            ({filteredCourses.length})
+          </span>
+        </h2>
+      </div>
+
       <div
         style={{
-          fontSize: 26,
-          fontWeight: 700,
-          fontFamily: 'var(--font-display)',
-          color: 'var(--ink)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
         }}
       >
-        My Learning
+        <div className="toolbar">
+          {STATUS_FILTERS.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              className={statusFilter === key ? 'chip on' : 'chip'}
+              onClick={() => setStatusFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="dtsearch">
+            <Icon name="search" className="h-3.5 w-3.5" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search..."
+            />
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className="dt-filter">
+                <Icon name="chevron-down" className="h-3.5 w-3.5" />
+                Sort by: {sortByTitle ? 'Title' : 'Order'}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setSortByTitle(false)}>
+                Pathway order
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setSortByTitle(true)}>Title (A–Z)</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className="viewtoggle">
+            <button
+              type="button"
+              className={view === 'grid' ? 'on' : ''}
+              aria-label="Grid view"
+              onClick={() => setView('grid')}
+            >
+              <Icon name="grid" className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              className={view === 'list' ? 'on' : ''}
+              aria-label="List view"
+              onClick={() => setView('list')}
+            >
+              <Icon name="list" className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 28, borderBottom: '1px solid var(--nfcap-border)' }}>
-        <button
-          type="button"
-          className={tab === 'in-progress' ? 'lrn-tab on' : 'lrn-tab'}
-          onClick={() => setTab('in-progress')}
-        >
-          In Progress
-        </button>
-        <button
-          type="button"
-          className={tab === 'completed' ? 'lrn-tab on' : 'lrn-tab'}
-          onClick={() => setTab('completed')}
-        >
-          Completed
-        </button>
-        <button
-          type="button"
-          className={tab === 'certificates' ? 'lrn-tab on' : 'lrn-tab'}
-          onClick={() => setTab('certificates')}
-        >
-          Certificates
-        </button>
-      </div>
-
-      <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
-        {pathway[0]?.category ?? 'Apprenticeship'} · {completedModules} of {pathway.length} modules
-        complete
-      </div>
-
-      {tab === 'in-progress' && (
+      {filteredCourses.length === 0 ? (
+        <p style={{ fontSize: 13.5, color: 'var(--ink-muted)' }}>
+          No materials match these filters.
+        </p>
+      ) : view === 'grid' ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {pathway.map((course, index) => {
+          {filteredCourses.map((course, index) => {
             const progress = progressMap[course.id];
-            // Same rule as CourseOverviewView's gate on `/learner/courses/[courseId]` — a stale
-            // Enrollment row from before this restriction existed must not make a restricted,
-            // not-yet-unlocked course render as a clickable card that dead-ends on that route.
-            const locked =
-              course.access === 'restricted' && !unlockedCourseSlugs.includes(course.id);
+            const locked = isLocked(course);
             const status = getCourseStatus(course, progress);
-            const total = courseLessonCount(course);
-            const done = progress?.completedLessonIds.length ?? 0;
 
             if (locked) {
               return (
@@ -248,7 +301,7 @@ export function MyLearningView({
                 onClick={() => router.push(`/learner/courses/${course.id}`)}
               >
                 <Image
-                  src={MODULE_PHOTOS[index % MODULE_PHOTOS.length]}
+                  {...courseImage(course, MODULE_PHOTOS[index % MODULE_PHOTOS.length])}
                   alt=""
                   width={300}
                   height={112}
@@ -256,140 +309,74 @@ export function MyLearningView({
                 />
                 <div className="lrn-mcard-body">
                   <div className="t">{course.title}</div>
-                  {status === 'in-progress' && total > 0 && (
-                    <div
-                      style={{
-                        height: 5,
-                        background: 'var(--nfcap-border)',
-                        borderRadius: 'var(--radius-full)',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <div
-                        style={{
-                          height: '100%',
-                          width: `${Math.round((done / total) * 100)}%`,
-                          background: 'var(--nfcap-accent)',
-                        }}
-                      />
-                    </div>
-                  )}
                   <Badge tone={courseStatusTone[status]} style={{ width: 'fit-content' }}>
                     {courseStatusLabel[status]}
                   </Badge>
-                  {progress && progress.timeSpentSeconds > 0 && (
-                    <div style={{ fontSize: 11.5, color: 'var(--ink-faint)' }}>
-                      Time spent: {formatTimeSpent(progress.timeSpentSeconds)} of{' '}
-                      {formatTimeSpent(courseDurationMinutes(course) * 60)} target
-                    </div>
-                  )}
-                  {progress && courseHandsOnMinutes(course) > 0 && (
-                    <div style={{ fontSize: 11.5, color: 'var(--ink-faint)' }}>
-                      Hands-on: {formatTimeSpent(progress.handsOnSecondsSpent)} of{' '}
-                      {formatTimeSpent(courseHandsOnMinutes(course) * 60)}
-                    </div>
-                  )}
                 </div>
               </button>
             );
           })}
         </div>
-      )}
-
-      {tab === 'completed' && (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {completedCourses.length === 0 ? (
-            <p className="col-span-full" style={{ fontSize: 13.5, color: 'var(--ink-muted)' }}>
-              No courses completed yet.
-            </p>
-          ) : (
-            completedCourses.map((course, index) => {
-              // Same rule as CourseOverviewView's gate on `/learner/courses/[courseId]` — a
-              // completed, certificated course can still be RESTRICTED-and-not-unlocked (unlock
-              // isn't granted by completion), so this card must not promise a route that dead-ends.
-              const locked =
-                course.access === 'restricted' && !unlockedCourseSlugs.includes(course.id);
-
-              return (
-                <button
-                  key={course.id}
-                  type="button"
-                  className="lrn-mcard"
-                  onClick={() =>
-                    locked ? setLockedCourse(course) : router.push(`/learner/courses/${course.id}`)
-                  }
-                >
-                  <Image
-                    src={MODULE_PHOTOS[index % MODULE_PHOTOS.length]}
-                    alt=""
-                    width={300}
-                    height={112}
-                    className="thumb"
-                  />
-                  <div className="lrn-mcard-body">
-                    <div className="t">{course.title}</div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <Badge tone="success" style={{ width: 'fit-content' }}>
-                        Complete
-                      </Badge>
-                      {locked && (
-                        <Badge tone="neutral" style={{ width: 'fit-content' }}>
-                          <Icon name="lock" className="h-3 w-3" />
-                          Locked
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-      )}
-
-      {tab === 'certificates' && (
+      ) : (
         <div className="cert-row-list">
-          {credentials.length === 0 ? (
-            <div style={{ padding: 28 }}>
-              <p style={{ fontSize: 13.5, color: 'var(--ink-muted)' }}>
-                No certificates earned yet.
-              </p>
-            </div>
-          ) : (
-            credentials.map((credential) => (
-              <div className="cert-row" key={credential.certificateId}>
-                <div
-                  style={{
+          {filteredCourses.map((course, index) => {
+            const progress = progressMap[course.id];
+            const locked = isLocked(course);
+            const status = getCourseStatus(course, progress);
+
+            return (
+              <button
+                key={course.id}
+                type="button"
+                className="cert-row"
+                style={{
+                  width: '100%',
+                  background: 'none',
+                  border: 'none',
+                  borderBottom: '1px solid var(--nfcap-border)',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+                onClick={() =>
+                  locked ? setLockedCourse(course) : router.push(`/learner/courses/${course.id}`)
+                }
+              >
+                <Image
+                  {...courseImage(course, MODULE_PHOTOS[index % MODULE_PHOTOS.length], {
                     width: 44,
                     height: 44,
                     borderRadius: 'var(--nfcap-radius-md)',
-                    background: 'var(--status-complete-bg)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    objectFit: 'cover',
                     flexShrink: 0,
-                    color: 'var(--status-complete)',
-                  }}
-                >
-                  <Icon name="award" className="h-5 w-5" />
-                </div>
+                    opacity: locked ? 0.6 : 1,
+                  })}
+                  alt=""
+                  width={44}
+                  height={44}
+                />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--ink)' }}>
-                    {credential.course.title}
-                  </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                    Certificate ID {credential.certificateId}
+                    {course.title}
                   </div>
                 </div>
-                <Link prefetch={false} href="/learner/certificates">
-                  <Button size="sm" variant="secondary">
-                    <Icon name="file-text" className="h-3 w-3" />
-                    View
-                  </Button>
-                </Link>
-              </div>
-            ))
-          )}
+                {locked ? (
+                  <Badge tone="neutral" style={{ width: 'fit-content' }}>
+                    <Icon name="lock" className="h-3 w-3" />
+                    Locked
+                  </Badge>
+                ) : (
+                  <Badge tone={courseStatusTone[status]} style={{ width: 'fit-content' }}>
+                    {courseStatusLabel[status]}
+                  </Badge>
+                )}
+                <Icon
+                  name="chevron-right"
+                  className="h-4 w-4"
+                  style={{ color: 'var(--ink-faint)', flexShrink: 0 }}
+                />
+              </button>
+            );
+          })}
         </div>
       )}
 

@@ -54,6 +54,7 @@ export async function getLearnerCalendarEvents(
       : prisma.courseSession.findMany({
           where: {
             courseId: { in: courseIds },
+            course: { isPublished: true },
             canceledAt: null,
             // overlap, not just "starts in range" — see personalEvents query above for why.
             startsAt: { lte: to },

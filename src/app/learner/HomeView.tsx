@@ -3,22 +3,23 @@
 import { Suspense, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import { courseImage } from '@/lib/course-thumbnails';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { Button, Badge } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { LockedCourseDialog, LOCKED_COURSE_COPY } from '@/components/learner/LockedCourseDialog';
+import { EmptyState } from '@/components/learner/EmptyState';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 import { getCertificatePdfBase64 } from '@/lib/actions/credentials';
 import { downloadBase64File } from '@/lib/download';
 import { courseLessonCount, courseDurationMinutes, flattenLessons } from '@/lib/types';
-import { getCourseStatus, courseStatusLabel, courseStatusTone } from '@/lib/course-status';
 import type { AdminCourse } from '@/lib/data/courses';
 import type { CourseProgress } from '@/lib/data/progress';
 import type { Credential } from '@/lib/data/credentials';
 import type { Announcement } from '@/lib/data/announcements';
 import type { CohortDeadlineForLearner } from '@/lib/data/cohorts';
 import { acknowledgeCohortDeadline } from '@/lib/actions/cohorts';
+import { ContinueLearningCard } from '@/components/learner/ContinueLearningCard';
 import { WioaHomeBanners, WioaStatusPanel, WioaStatusPanelSkeleton } from './WioaHomeSlots';
 import type { WioaHomeData } from './wioa-home-data';
 
@@ -72,7 +73,6 @@ export function HomeView({
   firstName: string;
 }) {
   const router = useRouter();
-  const [lockedCourse, setLockedCourse] = useState<AdminCourse | null>(null);
   const [downloadingCertId, setDownloadingCertId] = useState<string | null>(null);
   const [, startDownload] = useTransition();
   const [ackPendingId, setAckPendingId] = useState<string | null>(null);
@@ -107,7 +107,7 @@ export function HomeView({
   }
 
   const enrolledCourses = allCourses
-    .filter((c) => progressMap[c.id]?.enrolled)
+    .filter((c) => c.published && progressMap[c.id]?.enrolled)
     .sort((a, b) => a.pathwayOrder - b.pathwayOrder);
 
   // Same rule as CourseOverviewView's gate on `/learner/courses/[courseId]`: a restricted course
@@ -144,6 +144,41 @@ export function HomeView({
       ? Math.round(quizScores.reduce((a, b) => a + b, 0) / quizScores.length)
       : null;
 
+  // Greeting-row stat rings (ui-ux-pro-max: a proportion reads faster as a filled ring than a
+  // fraction/percent string) — only for the two ratio-based stats. Certificates earned is a
+  // count, not a ratio, so it keeps a plain icon badge instead of a ring with no real "fill"
+  // meaning (see temp_ss/mockups/lrn01-home-stat-tiles-compare.html, Option A).
+  const STAT_RING_RADIUS = 16;
+  const STAT_RING_CIRCUMFERENCE = 2 * Math.PI * STAT_RING_RADIUS;
+  function statRing(percent: number) {
+    const clamped = Math.max(0, Math.min(100, percent));
+    const offset = STAT_RING_CIRCUMFERENCE * (1 - clamped / 100);
+    return (
+      <svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true">
+        <circle
+          cx="20"
+          cy="20"
+          r={STAT_RING_RADIUS}
+          fill="none"
+          stroke="var(--nfcap-border)"
+          strokeWidth="5"
+        />
+        <circle
+          cx="20"
+          cy="20"
+          r={STAT_RING_RADIUS}
+          fill="none"
+          stroke="var(--nfcap-accent)"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={STAT_RING_CIRCUMFERENCE}
+          strokeDashoffset={offset}
+          transform="rotate(-90 20 20)"
+        />
+      </svg>
+    );
+  }
+
   // "Needs a practical evidence submission": finished every lesson and passed the quiz, but
   // hasn't submitted evidence yet, or a prior submission was rejected.
   const evidenceTaskCourse = accessibleEnrolledCourses.find((course) => {
@@ -164,6 +199,21 @@ export function HomeView({
 
   // Course Catalog discovery shelf — published courses this learner isn't enrolled in yet.
   const discoveryCourses = pathway.filter((c) => !progressMap[c.id]?.enrolled).slice(0, 3);
+
+  // "Most viewed contents" — share of this learner's total logged time (LessonTimeSpent +
+  // Admin-marked hands-on minutes) per course, same data the weekly-hours feature tracks. Shown
+  // as % of total time, not % course completion.
+  const mostViewed = enrolledCourses
+    .map((course) => {
+      const progress = progressMap[course.id];
+      const seconds = (progress?.timeSpentSeconds ?? 0) + (progress?.handsOnSecondsSpent ?? 0);
+      return { course, seconds };
+    })
+    .filter((c) => c.seconds > 0)
+    .sort((a, b) => b.seconds - a.seconds);
+  const mostViewedTotalSeconds = mostViewed.reduce((sum, c) => sum + c.seconds, 0);
+  const topViewed = mostViewed.slice(0, 2);
+  const otherViewedSeconds = mostViewed.slice(2).reduce((sum, c) => sum + c.seconds, 0);
 
   // Portfolio-evidence preview (board shows individual Met evidence pieces, not certificates) —
   // flatten each credential's per-criterion captures; legacy (pre-per-criterion) credentials fall
@@ -203,7 +253,7 @@ export function HomeView({
               full client re-render of the page. The text itself is cosmetic and safe to let
               differ for one render. */}
           <p className="greet-h1" suppressHydrationWarning>
-            {timeOfDayGreeting()}, {firstName}
+            {timeOfDayGreeting()}, {firstName} <span aria-hidden="true">👋</span>
           </p>
           <p className="greet-sub">
             Welcome back — keep going on your {pathway[0]?.category ?? 'training'}.
@@ -211,9 +261,7 @@ export function HomeView({
         </div>
         <div className="stat-row">
           <div className="stat-tile">
-            <span className="ic">
-              <Icon name="check" className="h-4 w-4" />
-            </span>
+            {statRing(pathwayPercent)}
             <div>
               <div className="n">
                 {completedModules} / {pathway.length}
@@ -222,7 +270,7 @@ export function HomeView({
             </div>
           </div>
           <div className="stat-tile">
-            <span className="ic">
+            <span className="ic achievement">
               <Icon name="award" className="h-4 w-4" />
             </span>
             <div>
@@ -231,9 +279,7 @@ export function HomeView({
             </div>
           </div>
           <div className="stat-tile">
-            <span className="ic">
-              <Icon name="bar-chart" className="h-4 w-4" />
-            </span>
+            {statRing(avgQuizScore ?? 0)}
             <div>
               <div className="n">{avgQuizScore !== null ? `${avgQuizScore}%` : '—'}</div>
               <div className="l">Avg. quiz score</div>
@@ -242,12 +288,12 @@ export function HomeView({
         </div>
       </div>
 
-      <AnnouncementBanner announcements={announcements} />
-
       <div className="body-grid">
-        <div>
+        <div className="flex flex-col gap-7">
+          <AnnouncementBanner announcements={announcements} />
+
           {nextUp && (
-            <>
+            <div>
               <div className="sec-head">
                 <div className="left">
                   <Icon name="play" className="h-3.5 w-3.5" />
@@ -257,71 +303,29 @@ export function HomeView({
                   View all
                 </Link>
               </div>
-              <div className="lrn-hero">
-                <div className="lrn-hero-media">
-                  <Image
-                    src="/images/learner/tile-installation.jpg"
-                    alt=""
-                    fill
-                    style={{ objectFit: 'cover' }}
+              {(() => {
+                const sortedPathway = [...pathway].sort((a, b) => a.pathwayOrder - b.pathwayOrder);
+                const advanceCourse =
+                  sortedPathway[sortedPathway.findIndex((c) => c.id === nextUp.course.id) + 1];
+                return (
+                  <ContinueLearningCard
+                    course={nextUp.course}
+                    progress={progressMap[nextUp.course.id]}
+                    photoSrc="/images/learner/tile-installation.jpg"
+                    advanceCourse={advanceCourse}
                   />
-                  <span className="lrn-hero-play">
-                    <Icon name="play" className="h-4 w-4" />
-                  </span>
-                  <span className="lrn-hero-duration">
-                    <Icon name="clock" className="h-3 w-3" />
-                    {nextUp.nextLesson.lesson.durationMinutes} min
-                  </span>
-                </div>
-                <div className="lrn-hero-body">
-                  <span className="lrn-hero-pill">In Progress</span>
-                  <div className="lrn-hero-title">{nextUp.course.title}</div>
-                  <div className="lrn-hero-desc">Next up: {nextUp.nextLesson.lesson.title}</div>
-                  <div className="lrn-hero-progress">
-                    <div className="bar">
-                      <div
-                        className="fill"
-                        style={{
-                          width: `${Math.round(((progressMap[nextUp.course.id]?.completedLessonIds.length ?? 0) / courseLessonCount(nextUp.course)) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                    <b>
-                      {Math.round(
-                        ((progressMap[nextUp.course.id]?.completedLessonIds.length ?? 0) /
-                          courseLessonCount(nextUp.course)) *
-                          100,
-                      )}
-                      %
-                    </b>
-                  </div>
-                  <div className="lrn-hero-actions">
-                    <Button
-                      size="lg"
-                      onClick={() => router.push(`/learner/courses/${nextUp.course.id}`)}
-                    >
-                      Continue Lesson
-                      <Icon name="arrow-right" className="h-4 w-4" />
-                    </Button>
-                    <button
-                      type="button"
-                      disabled
-                      className="lrn-hero-bookmark"
-                      aria-label="Bookmark lesson"
-                    >
-                      <Icon name="file-text" className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {upNext && (
                 <>
-                  <p className="lrn-upnext-label">Up next</p>
-                  <div className="continue-list">
+                  <p className="lrn-upnext-label" style={{ marginTop: 16 }}>
+                    Up next
+                  </p>
+                  <div className="continue-list" style={{ marginBottom: 0 }}>
                     <div className="continue-row">
                       <Image
-                        src={MODULE_PHOTOS[0]}
+                        {...courseImage(upNext.course, MODULE_PHOTOS[0])}
                         alt=""
                         width={52}
                         height={38}
@@ -355,48 +359,30 @@ export function HomeView({
                   </div>
                 </>
               )}
-            </>
-          )}
-
-          {!nextUp && (
-            <div
-              style={{
-                borderRadius: 'var(--nfcap-radius-lg)',
-                background: 'var(--surface-muted)',
-                border: '1px solid var(--nfcap-border)',
-                padding: 28,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                marginBottom: 28,
-              }}
-            >
-              <h2
-                style={{
-                  margin: 0,
-                  fontSize: 19,
-                  fontFamily: 'var(--font-display)',
-                  color: 'var(--ink)',
-                }}
-              >
-                {enrolledCourses.length > 0
-                  ? "You've completed every enrolled course."
-                  : "You're not enrolled in any training yet."}
-              </h2>
-              <p style={{ margin: 0, fontSize: 13.5, color: 'var(--ink-muted)' }}>
-                Browse the Course Catalog to keep going.
-              </p>
-              <Button
-                onClick={() => router.push('/learner/explore')}
-                style={{ width: 'fit-content' }}
-              >
-                Browse Course Catalog
-              </Button>
             </div>
           )}
 
-          {discoveryCourses.length > 0 && (
-            <>
+          {!nextUp && (
+            <div>
+              <EmptyState
+                illustration="/images/empty/my-learning.svg"
+                title={
+                  enrolledCourses.length > 0
+                    ? "You've completed every enrolled course."
+                    : "You're not enrolled in any training yet."
+                }
+                description="Browse the Course Catalog to find your next apprenticeship module."
+                actions={
+                  <Button onClick={() => router.push('/learner/explore')}>
+                    Browse Course Catalog
+                  </Button>
+                }
+              />
+            </div>
+          )}
+
+          {pathway.length > 0 && (
+            <div>
               <div className="sec-head">
                 <div className="left">
                   <Icon name="compass" className="h-3.5 w-3.5" />
@@ -406,179 +392,205 @@ export function HomeView({
                   View all
                 </Link>
               </div>
-              <div className="catalog-grid">
-                {discoveryCourses.map((course, index) => {
-                  const unlocked = unlockedCourseSlugs.includes(course.id);
-                  const canSelfEnroll = course.access === 'open' || unlocked;
-                  const hours = Math.round((courseDurationMinutes(course) / 60) * 10) / 10;
-                  return (
-                    <div className="catalog-card" key={course.id}>
-                      <div className="catalog-thumb-wrap">
-                        <Image
-                          src={MODULE_PHOTOS[index % MODULE_PHOTOS.length]}
-                          alt=""
-                          width={400}
-                          height={128}
-                        />
-                        <span className="catalog-lvl">{courseLessonCount(course)} lessons</span>
+              {discoveryCourses.length === 0 && (
+                <div
+                  style={{
+                    background: 'var(--surface)',
+                    border: '1px solid var(--nfcap-border)',
+                    borderRadius: 'var(--nfcap-radius-lg)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      height: 100,
+                      background: 'var(--surface-muted)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- decorative unDraw SVG; next/image needs dangerouslyAllowSVG for local svg optimization, not worth it for a static illustration */}
+                    <img
+                      src="/images/empty/my-learning.svg"
+                      alt=""
+                      width={120}
+                      height={72}
+                      style={{ height: 72, width: 'auto' }}
+                    />
+                  </div>
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      fontSize: 13,
+                      color: 'var(--ink-muted)',
+                      textAlign: 'center',
+                    }}
+                  >
+                    You&apos;re enrolled in every available course — check back later for new
+                    additions.
+                  </div>
+                </div>
+              )}
+              {discoveryCourses.length > 0 && (
+                <div className="catalog-grid" style={{ marginBottom: 0 }}>
+                  {discoveryCourses.map((course, index) => {
+                    const unlocked = unlockedCourseSlugs.includes(course.id);
+                    const canSelfEnroll = course.access === 'open' || unlocked;
+                    const hours = Math.round((courseDurationMinutes(course) / 60) * 10) / 10;
+                    return (
+                      <div className="catalog-card" key={course.id}>
+                        <div className="catalog-thumb-wrap">
+                          <Image
+                            {...courseImage(course, MODULE_PHOTOS[index % MODULE_PHOTOS.length])}
+                            alt=""
+                            width={400}
+                            height={128}
+                          />
+                          <span className="catalog-lvl">{courseLessonCount(course)} lessons</span>
+                        </div>
+                        <div className="catalog-body">
+                          <div className="catalog-tag">
+                            <span className="ic">
+                              <Icon name="book" className="h-2.5 w-2.5" />
+                            </span>
+                            Course
+                          </div>
+                          <div className="catalog-title">{course.title}</div>
+                          <div className="catalog-pills">
+                            <span className="catalog-pill">{hours}h</span>
+                          </div>
+                          <div className="catalog-foot">
+                            <span className="catalog-status">Not Started</span>
+                            {canSelfEnroll ? (
+                              <button
+                                type="button"
+                                className="catalog-enroll"
+                                onClick={() => router.push(`/learner/courses/${course.id}`)}
+                              >
+                                Enroll
+                              </button>
+                            ) : (
+                              <button type="button" className="catalog-enroll" disabled>
+                                Assigned by NFCAP
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      <div className="catalog-body">
-                        <div className="catalog-tag">
-                          <span className="ic">
-                            <Icon name="book" className="h-2.5 w-2.5" />
-                          </span>
-                          Course
-                        </div>
-                        <div className="catalog-title">{course.title}</div>
-                        <div className="catalog-pills">
-                          <span className="catalog-pill">{hours}h</span>
-                        </div>
-                        <div className="catalog-foot">
-                          <span className="catalog-status">Not Started</span>
-                          {canSelfEnroll ? (
-                            <button
-                              type="button"
-                              className="catalog-enroll"
-                              onClick={() => router.push(`/learner/courses/${course.id}`)}
-                            >
-                              Enroll
-                            </button>
-                          ) : (
-                            <button type="button" className="catalog-enroll" disabled>
-                              Assigned by NFCAP
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
 
-          <div className="lrn-pathway-head">
-            <h2>Your pathway — {pathway[0]?.category ?? 'Apprenticeship'}</h2>
-            <span>
-              {completedModules} of {pathway.length} complete
-            </span>
-          </div>
-          <div className="lrn-pathway-bar">
-            <div className="fill" style={{ width: `${pathwayPercent}%` }} />
-          </div>
-          <div
-            className="pathway-strip"
-            style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr)) 92px' }}
-          >
-            {pathway.slice(0, 3).map((course, index) => {
-              const progress = progressMap[course.id];
-              const locked =
-                !progress?.enrolled &&
-                course.access === 'restricted' &&
-                !unlockedCourseSlugs.includes(course.id);
-              const status = getCourseStatus(course, progress);
-
-              if (locked) {
-                return (
-                  <button
-                    key={course.id}
-                    type="button"
-                    className="lrn-mcard"
-                    style={{ opacity: 0.65 }}
-                    onClick={() => setLockedCourse(course)}
+          {mostViewedTotalSeconds > 0 && (
+            <div>
+              <div className="sec-head">
+                <div className="left">
+                  <Icon name="clock" className="h-3.5 w-3.5" />
+                  <span>Most viewed contents</span>
+                </div>
+              </div>
+              <div
+                style={{
+                  background: 'var(--surface)',
+                  border: '1px solid var(--nfcap-border)',
+                  borderRadius: 'var(--nfcap-radius-lg)',
+                  overflow: 'hidden',
+                }}
+              >
+                {topViewed.map(({ course, seconds }) => {
+                  const percent = Math.round((seconds / mostViewedTotalSeconds) * 100);
+                  const hours = Math.round(seconds / 3600);
+                  return (
+                    <button
+                      key={course.id}
+                      type="button"
+                      onClick={() => router.push(`/learner/courses/${course.id}`)}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 16,
+                        padding: '14px 16px',
+                        border: 'none',
+                        borderBottom: '1px solid var(--nfcap-border)',
+                        background: 'none',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <span
+                          className="lrn-icon-tile"
+                          style={{
+                            background: '#eff6ff',
+                            color: 'var(--nfcap-accent)',
+                            width: 28,
+                            height: 28,
+                          }}
+                        >
+                          <Icon name="book" className="h-3.5 w-3.5" />
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 13.5,
+                            fontWeight: 600,
+                            color: 'var(--ink)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {course.title}
+                        </span>
+                        <Badge tone="neutral" style={{ flexShrink: 0 }}>
+                          Course
+                        </Badge>
+                      </div>
+                      <span
+                        style={{
+                          flexShrink: 0,
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          color: '#166534',
+                          background: '#f0fdf4',
+                          border: '1px solid #bbf7d0',
+                          borderRadius: 999,
+                          padding: '4px 12px',
+                        }}
+                      >
+                        {percent}% ({hours} hrs)
+                      </span>
+                    </button>
+                  );
+                })}
+                {otherViewedSeconds > 0 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '14px 16px',
+                    }}
                   >
-                    <div
-                      className="thumb"
-                      style={{
-                        background: 'var(--nfcap-border)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: 'var(--ink-faint)',
-                      }}
-                    >
-                      <Icon name="lock" className="h-6 w-6" />
-                    </div>
-                    <div className="lrn-mcard-body">
-                      <div className="t">{course.title}</div>
-                      <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                        {LOCKED_COURSE_COPY}
-                      </div>
-                      <Badge tone="neutral" style={{ width: 'fit-content' }}>
-                        <Icon name="lock" className="h-3 w-3" />
-                        Locked
-                      </Badge>
-                    </div>
-                  </button>
-                );
-              }
-
-              const isActive = course.id === nextUp?.course.id;
-              const coursePercent = isActive
-                ? Math.round(
-                    ((progress?.completedLessonIds.length ?? 0) / courseLessonCount(course)) * 100,
-                  )
-                : 0;
-
-              return (
-                <button
-                  key={course.id}
-                  type="button"
-                  className="lrn-mcard"
-                  onClick={() => router.push(`/learner/courses/${course.id}`)}
-                >
-                  {isActive ? (
-                    <div
-                      className="thumb"
-                      style={{
-                        background: 'var(--surface-muted)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        padding: 10,
-                      }}
-                    >
-                      <Badge tone="success" style={{ width: 'fit-content' }}>
-                        ● Active
-                      </Badge>
-                      <div className="lrn-pathway-bar" style={{ width: '100%' }}>
-                        <div className="fill" style={{ width: `${coursePercent}%` }} />
-                      </div>
-                    </div>
-                  ) : (
-                    <Image
-                      src={MODULE_PHOTOS[index % MODULE_PHOTOS.length]}
-                      alt=""
-                      width={300}
-                      height={108}
-                      className="thumb"
-                    />
-                  )}
-                  <div className="lrn-mcard-body">
-                    <div className="t">{course.title}</div>
-                    <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                      Module {index + 1} · {courseLessonCount(course)} lessons
-                    </div>
-                    <Badge tone={courseStatusTone[status]} style={{ width: 'fit-content' }}>
-                      {courseStatusLabel[status]}
-                    </Badge>
+                    <span style={{ fontSize: 13.5, color: 'var(--ink-muted)' }}>Other courses</span>
+                    <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-muted)' }}>
+                      {Math.round((otherViewedSeconds / mostViewedTotalSeconds) * 100)}% (
+                      {Math.round(otherViewedSeconds / 3600)} hrs)
+                    </span>
                   </div>
-                </button>
-              );
-            })}
-            <Link prefetch={false} href="/learner/my-learning" className="lrn-allcard">
-              <Icon name="chevron-right" className="h-4.5 w-4.5" />
-              View all
-              <br />
-              modules
-            </Link>
-          </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {evidencePieces.length > 0 && (
-            <>
-              <div className="sec-head" style={{ marginTop: 20 }}>
+            <div>
+              <div className="sec-head">
                 <div className="left">
                   <Icon name="briefcase" className="h-3.5 w-3.5" />
                   <span>Portfolio</span>
@@ -610,7 +622,7 @@ export function HomeView({
                   </div>
                 ))}
               </div>
-            </>
+            </div>
           )}
         </div>
 
@@ -1015,8 +1027,6 @@ export function HomeView({
           )}
         </aside>
       </div>
-
-      <LockedCourseDialog course={lockedCourse} onClose={() => setLockedCourse(null)} />
     </div>
   );
 }

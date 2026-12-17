@@ -292,7 +292,9 @@ export function LearnerHeader({
                 aria-current={active ? 'page' : undefined}
                 className={cn('toplink', active && 'on')}
               >
-                <Icon name={item.icon} />
+                <span className="toplink-icon">
+                  <Icon name={item.icon} />
+                </span>
                 {item.label}
               </Link>
             );

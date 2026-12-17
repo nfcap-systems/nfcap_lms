@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { LockedCourseDialog, LOCKED_COURSE_COPY } from '@/components/learner/LockedCourseDialog';
+import { EmptyState } from '@/components/learner/EmptyState';
 import { generateCertificatePublicSlug } from '@/lib/actions/credentials';
 import { courseLessonCount } from '@/lib/types';
 import type { AdminCourse } from '@/lib/data/courses';
@@ -74,45 +75,20 @@ export function CertificatesView({
             View, download as a PDF, or share a public verification link.
           </div>
         </div>
-        <div
-          style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--nfcap-border)',
-            borderRadius: 'var(--nfcap-radius-lg)',
-            boxShadow: 'var(--nfcap-shadow-sm)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            textAlign: 'center',
-            gap: 18,
-            padding: '88px 24px',
-          }}
-        >
-          <div
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: '50%',
-              background: 'var(--surface-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--ink-muted)',
-            }}
-          >
-            <Icon name="award" className="h-7 w-7" />
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 430 }}>
-            <b style={{ fontSize: 19, fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
-              No certificates earned yet
-            </b>
-            <div style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
+        <EmptyState
+          illustration="/images/empty/certificates.svg"
+          padding="88px 24px"
+          title="No certificates earned yet"
+          description={
+            <>
               Finish a module to earn your first certificate — it&apos;ll appear here automatically,
               ready to view, download as a PDF, and share.
-            </div>
-          </div>
-          <Button onClick={() => router.push('/learner/my-learning')}>Go to My Learning</Button>
-        </div>
+            </>
+          }
+          actions={
+            <Button onClick={() => router.push('/learner/my-learning')}>Go to My Learning</Button>
+          }
+        />
       </div>
     );
   }

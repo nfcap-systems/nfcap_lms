@@ -17,6 +17,25 @@
   box-shadow: 0 0 0 5px var(--focus-ring-inner, #1f2328);
 }
 
+/* Radix moves focus onto an overlay's own content container when it opens (dropdown menu,
+   select, dialog, sheet, tooltip) — the global dual-tone ring above is meant for a user-focusable
+   control (a button, link, input), not a popup container that already has its own
+   `ring-foreground/10` outline, so it reads as an oversized stray border around the whole menu. */
+[data-slot='dropdown-menu-content']:focus-visible,
+[data-slot='dropdown-menu-sub-content']:focus-visible,
+[data-slot='select-content']:focus-visible,
+[data-slot='dialog-content']:focus-visible,
+[data-slot='sheet-content']:focus-visible,
+[data-slot='tooltip-content']:focus-visible {
+  outline: none;
+  /* Restores Tailwind's shadow-md + ring-foreground/10 look (same property our box-shadow
+     override above would otherwise blank out) rather than leaving the panel borderless. */
+  box-shadow:
+    0 4px 6px -1px rgb(0 0 0 / 0.1),
+    0 2px 4px -2px rgb(0 0 0 / 0.1),
+    0 0 0 1px rgb(0 0 0 / 0.1);
+}
+
 /* Buttons — FND04 */
 .btn-primary,
 .btn-secondary {
@@ -654,9 +673,9 @@
   cursor: pointer;
 }
 .chip.on {
-  background: var(--ink);
-  color: var(--surface);
-  border-color: var(--ink);
+  background: var(--nfcap-accent);
+  color: var(--nfcap-accent-contrast);
+  border-color: var(--nfcap-accent);
 }
 
 /* Row-selection checkbox column (ADM10) — a plain checkbox styled to match the data-table. */
@@ -900,6 +919,18 @@
   font-size: 13px;
   color: var(--ink);
   font-family: var(--font-body);
+}
+/* Override the global dual-tone a11y focus ring (design-system.css's :focus-visible) for this one
+   small 32px search box — the full-size ring reads as a heavy black border here; a slim accent
+   ring on the pill itself still shows focus without overwhelming it. */
+.dtsearch:focus-within {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nfcap-accent) 35%, transparent);
+  border-color: var(--nfcap-accent);
+}
+.dtsearch input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 .dt-filter {
   display: flex;
@@ -1607,7 +1638,7 @@ button.resrow {
    ============================================================================ */
 .lshell-page {
   min-height: 100vh;
-  background: var(--surface-muted);
+  background: var(--surface);
 }
 /* Matches the board's own outer content wrapper on every LearnerHeader-importing board (Home,
    Portfolio, Certificates, Explore: `max-width:1300px;margin:0 auto;padding:36px 24px 56px`) —
@@ -1619,6 +1650,30 @@ button.resrow {
   max-width: 1300px;
   margin: 0 auto;
   padding: 36px 24px 56px;
+}
+/* LRN03-CourseOverview hero — the tinted band is a full-bleed layer positioned behind the
+   breadcrumb + hero content (the standard "100vw, pulled back by its own half-width" escape),
+   since the learner shell has no side nav to collide with. The content itself stays in normal
+   flow inside .lshell-main so its width always matches the page body exactly, with no separate
+   width math to keep in sync. */
+.course-hero-bg {
+  position: absolute;
+  inset: 0;
+  left: 50%;
+  width: 100vw;
+  margin-left: -50vw;
+  z-index: 0;
+}
+/* Cancels .lshell-main's own top padding so the hero band sits flush under the header instead of
+   leaving a gap — scoped to this page only, not a change to the shared shell padding every other
+   learner page still relies on. */
+.course-hero-wrap {
+  margin-top: -36px;
+}
+@media (max-width: 760px) {
+  .course-hero-wrap {
+    margin-top: -20px;
+  }
 }
 /* Ported literally from the design canvas's LearnerHeader.dc.html — a two-row sticky header
    (utility row + nav strip), not the floating rounded-card bar this used to be. Board uses
@@ -1802,14 +1857,48 @@ button.resrow {
   cursor: pointer;
   text-decoration: none;
 }
-.toplink svg {
-  width: 16px;
-  height: 16px;
+.toplink-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--nfcap-radius-full, 9999px);
+  background: color-mix(in srgb, var(--nfcap-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--nfcap-accent) 35%, transparent);
   flex-shrink: 0;
+}
+.toplink svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--nfcap-accent);
+}
+.toplink,
+.toplink-icon {
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.toplink:not(.on):hover {
+  color: var(--ink);
+  border-bottom-color: color-mix(in srgb, var(--nfcap-accent) 40%, transparent);
+}
+.toplink:not(.on):hover .toplink-icon {
+  background: color-mix(in srgb, var(--nfcap-accent) 28%, transparent);
+  border-color: var(--nfcap-accent);
 }
 .toplink.on {
   color: var(--ink);
   border-bottom-color: var(--nfcap-accent);
+}
+.toplink.on .toplink-icon {
+  background: var(--nfcap-accent);
+  border-color: var(--nfcap-accent);
+}
+.toplink.on .toplink-icon svg {
+  color: var(--nfcap-accent-contrast);
 }
 .toplink-badge {
   display: inline-flex;
@@ -2327,6 +2416,101 @@ button.resrow {
   flex-direction: column;
 }
 
+/* LRN03-MyLearning's "Continue Learning" card — image + badges + title + progress/Continue row,
+   plus a dim footer strip naming the next lesson (ref: two-up cards above the All Materials
+   grid). */
+.cl-card {
+  background: var(--surface-muted);
+  border: 1px solid var(--nfcap-border);
+  border-radius: var(--nfcap-radius-lg);
+  box-shadow: var(--nfcap-shadow-sm);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.cl-card-top {
+  background: var(--surface);
+  display: flex;
+  gap: 16px;
+  padding: 10px;
+  border-bottom: 1px solid var(--nfcap-border);
+  border-radius: 0 0 var(--nfcap-radius-lg) var(--nfcap-radius-lg);
+}
+.cl-card-thumb {
+  width: 180px;
+  height: 128px;
+  border-radius: var(--nfcap-radius-lg);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.cl-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+.cl-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cl-card-title {
+  font-weight: 700;
+  font-size: 15.5px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.cl-card-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+}
+.cl-card-progress-row .lbl {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.cl-card-progress-row .bar-wrap {
+  flex: 1;
+}
+.cl-card-progress-row .bar {
+  height: 5px;
+  background: var(--nfcap-border);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.cl-card-progress-row .fill {
+  height: 100%;
+  background: var(--status-complete);
+}
+.cl-card-foot {
+  background: var(--surface-muted);
+  border-radius: 0 0 var(--nfcap-radius-lg) var(--nfcap-radius-lg);
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cl-card-foot a {
+  color: var(--nfcap-accent);
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cl-card-badges .catalog-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 /* Phase 3.7 — per-criterion review (ADM11-PerCriterionReview, LRN06-EvidenceCriteria). */
 .critrow {
   display: flex;
@@ -2723,6 +2907,16 @@ button.resrow {
   justify-content: center;
   flex-shrink: 0;
 }
+/* Differentiates the 3 greeting-row stat icons by meaning instead of one flat accent tint on
+   all of them (Trenning reference, img-20.png) — reuses the already-approved status-complete
+   token for the one tile that represents a finished achievement, not a new color. */
+.stat-tile .ic.achievement {
+  background: var(--status-complete-bg);
+  color: var(--status-complete);
+}
+.stat-tile svg {
+  flex-shrink: 0;
+}
 .stat-tile .n {
   font-size: 19px;
   font-weight: 700;
@@ -2760,6 +2954,14 @@ button.resrow {
   font-size: 13.5px;
   color: var(--ink);
   margin: 6px 0 0;
+}
+.announce-link {
+  display: inline-block;
+  margin-left: 8px;
+  font-weight: 600;
+  color: var(--nfcap-accent);
+  text-decoration: underline;
+  white-space: nowrap;
 }
 .sec-head {
   display: flex;
@@ -4530,4 +4732,96 @@ button.resrow {
   --sx-color-primary: var(--cal-personal-ink);
   --sx-color-primary-container: var(--cal-personal-bg);
   --sx-color-on-primary-container: var(--cal-personal-ink);
+}
+
+/* Course overview curriculum rows (week headers + lessons): hover only when the row is clickable. */
+.course-row {
+  transition: background-color 0.15s;
+}
+.course-row:hover {
+  background: color-mix(in srgb, var(--nfcap-accent) 14%, transparent) !important;
+}
+
+/* LRN04-Player focus mode (temp_ss/mockups/lrn04-player-focus-mode.html) — fixed full-screen, so the
+   learner shell's header/footer are covered without touching the shared layout. */
+.lp-root { position: fixed; inset: 0; z-index: 60; display: flex; padding: 16px; background: #e9ebef; color: var(--ink); }
+.lp-card { position: relative; flex: 1; min-width: 0; display: flex; overflow: hidden; border-radius: 18px; background: var(--surface); box-shadow: 0 8px 30px rgba(0,0,0,.10); }
+@media (max-width: 1023px) { .lp-root { padding: 0; } .lp-card { border-radius: 0; } }
+.lp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lp-top { height: 54px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 16px; border-bottom: 1px solid var(--nfcap-border); }
+.lp-sq { width: 34px; height: 34px; border: 1px solid var(--nfcap-border); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.lp-top-title { font-size: 14px; font-weight: 500; }
+.lp-top-time { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 14px; font-size: 13px; color: var(--ink); }
+.lp-focus { display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 8px; border: 1px solid var(--nfcap-border); border-radius: 999px; background: var(--surface); box-shadow: 0 6px 18px rgba(20,33,61,.12); }
+.lp-ring { width: 34px; height: 34px; border-radius: 50%; background: conic-gradient(var(--nfcap-accent) var(--p, 0%), var(--nfcap-border) 0); -webkit-mask: radial-gradient(circle 12px, transparent 98%, #000 100%); mask: radial-gradient(circle 12px, transparent 98%, #000 100%); }
+.lp-ring-empty { background: var(--nfcap-border); } /* 0% still paints a hairline of accent at the seam */
+.lp-clock { flex: none; margin-left: 4px; color: var(--nfcap-accent); }
+.lp-locked { position: relative; opacity: .6; box-shadow: none; cursor: not-allowed; }
+.lp-note { position: absolute; top: calc(100% + 8px); right: 0; width: 240px; padding: 10px 12px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 12px; line-height: 1.4; opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 10; }
+.lp-locked:hover .lp-note, .lp-locked:focus-visible .lp-note { opacity: 1; }
+.lp-focus-col { display: flex; flex-direction: column; line-height: 1.1; }
+.lp-focus-col b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lp-focus-col .lp-est { font-size: 13px; }
+.lp-focus-col small { font-size: 10px; color: var(--ink-muted); }
+/* Idle overlay: scaled-up .lp-focus pill over a blurred lesson. docs: temp_ss/LRN-idle-overlay-preview.html */
+.lp-idle { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(15,23,42,.35); backdrop-filter: blur(6px); animation: lp-idle-in .4s ease; }
+@keyframes lp-idle-in { from { opacity: 0; } }
+.lp-idle-pill { display: flex; align-items: center; gap: 20px; padding: 14px 32px 14px 20px; border: 1px solid var(--nfcap-border); border-radius: 999px; background: var(--surface); box-shadow: 0 6px 18px rgba(20,33,61,.12); }
+.lp-idle-col { display: flex; flex-direction: column; line-height: 1.1; }
+.lp-idle-col b { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lp-idle-col .lp-idle-est { font-size: 22px; }
+.lp-idle-col small { font-size: 12px; color: var(--ink-muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.lp-idle-paused b { font-size: 22px; color: #92400e; }
+.lp-idle-div { width: 1px; height: 44px; background: var(--nfcap-border); }
+.lp-idle-hint { margin: 0; font-size: 14px; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.4); }
+@media (max-width: 767px) { .lp-idle-pill { flex-wrap: wrap; justify-content: center; border-radius: 24px; padding: 16px 20px; gap: 12px 16px; } .lp-idle-div { display: none; } }
+@media (prefers-reduced-motion: reduce) { .lp-idle { animation: none; } }
+.lp-focus-div { width: 1px; height: 26px; background: var(--nfcap-border); }
+@media (max-width: 480px) { .lp-focus-div, .lp-focus-col:last-child { display: none; } }
+@media (max-width: 767px) { .lp-top-time .lp-focus + .lp-focus { display: none; } }
+.lp-reopen { font-size: 13px; font-weight: 600; border: 1px solid var(--nfcap-border); border-radius: 8px; padding: 7px 12px; background: var(--surface); cursor: pointer; }
+.lp-scroll { flex: 1; overflow: auto; padding: 28px 16px 36px; }
+.lp-col { max-width: 800px; margin: 0 auto; padding: 0 24px; }
+.lp-eyebrow { font-size: 13px; color: var(--ink-muted); margin-bottom: 6px; }
+.lp-h1 { font-size: 22px; font-weight: 700; margin: 0 0 22px; }
+.lp-code { margin-right: 8px; font-weight: 400; color: var(--ink-muted); }
+.lp-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
+.lp-desc { font-size: 14px; line-height: 1.65; color: var(--ink-muted); margin: 18px 0 0; }
+.lp-track { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 10px 22px; border-top: 1px solid var(--nfcap-border); font-size: 12.5px; color: var(--ink-muted); }
+.lp-track-item { display: flex; align-items: center; gap: 6px; }
+.lp-track b { color: var(--ink); font-weight: 600; }
+.lp-dot { width: 8px; height: 8px; border-radius: 2px; }
+.lp-pb { width: 120px; height: 6px; border-radius: 9px; background: var(--nfcap-border); overflow: hidden; }
+.lp-pb i { display: block; height: 100%; background: var(--nfcap-accent); }
+.lp-error { margin: 0; padding: 0 22px 8px; font-size: 13px; color: var(--status-problem); }
+.lp-foot { flex-shrink: 0; min-height: 62px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 22px; border-top: 1px solid var(--nfcap-border); }
+.lp-issue { font-size: 12.5px; color: var(--ink-muted); }
+.lp-actions { display: flex; align-items: center; gap: 10px; }
+.lp-panel { width: clamp(300px, 22vw, 380px); flex-shrink: 0; position: relative; display: flex; flex-direction: column; border-left: 1px solid var(--nfcap-border); background: var(--surface); }
+@media (max-width: 1023px) { .lp-panel { position: absolute; inset: 0 0 0 auto; width: min(330px, 100%); box-shadow: -8px 0 30px rgba(0,0,0,.15); z-index: 1; } }
+.lp-x { position: absolute; left: 16px; top: 13px; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--nfcap-border); background: var(--surface); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.lp-tabs { display: flex; gap: 22px; padding: 0 24px 0 62px; height: 54px; align-items: flex-end; border-bottom: 1px solid var(--nfcap-border); flex-shrink: 0; }
+.lp-tabs button { font-size: 13px; font-weight: 600; color: var(--ink-muted); padding: 0 0 15px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; }
+.lp-tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
+.lp-list { padding: 12px 16px; overflow: auto; }
+.lp-row { width: 100%; display: grid; grid-template-columns: 16px 20px 1fr; gap: 10px; align-items: center; padding: 9px 10px; font-size: 13px; font-weight: 700; text-align: left; border: 0; background: none; border-radius: 8px; cursor: pointer; color: var(--ink); }
+.lp-row .lp-chev, .lp-row .lp-ico { width: 16px; height: 16px; color: var(--ink-muted); transition: transform .15s; }
+.lp-row.open .lp-chev { transform: rotate(180deg); color: var(--ink); }
+.lp-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-kid { position: relative; display: block; width: calc(100% + 32px); margin: 0 -16px; padding: 10px 16px 10px 82px; font-size: 13px; font-weight: 500; text-align: left; color: var(--ink-muted); border: 0; background: none; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-kid.cur { background: #f1f2f4; color: var(--ink); font-weight: 600; }
+.lp-kid .lp-ck { position: absolute; left: 56px; top: 50%; margin-top: -6px; width: 12px; height: 12px; color: var(--status-complete); }
+.lp-empty { padding: 30px 24px; font-size: 13px; color: var(--ink-muted); }
+.lp-opening { position: fixed; inset: 0; z-index: 70; background: rgba(255,255,255,.72); display: flex; align-items: center; justify-content: center; }
+.lp-opening > div { width: 190px; padding: 26px 0 22px; background: var(--surface); border-radius: 12px; box-shadow: 0 6px 30px rgba(0,0,0,.16); text-align: center; }
+.lp-opening b { display: block; font-size: 16px; margin-top: 14px; }
+.lp-opening span { font-size: 13px; color: var(--ink-muted); }
+.lp-m-only { display: none; }
+@media (max-width: 1023px) { .lp-m-closed { display: none; } .lp-m-only { display: block; } }
+
+/* Course editor lesson canvas: the text reads as a document, so the caret is the focus indicator. */
+.doc-field:focus,
+.doc-field:focus-visible {
+  outline: none;
+  box-shadow: none;
 }

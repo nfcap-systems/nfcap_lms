@@ -17,10 +17,11 @@ type Step = 'pre' | 'question' | 'result';
  * (board has no LearnerHeader there at all) — implemented as a fixed overlay covering the shared
  * header rather than a route restructure (docs/build/LRN_BATCH_DRIFT.md).
  *
- * Question bank draw/shuffle (Assessment.questionsPerAttempt/randomizeOrder) exist as schema
- * fields (Layer 1) but nothing reads them yet — this flow still shows every question in fixed
- * order, same as before. That wiring is still open, not something this pass adds. `maxAttempts`
- * is now read here too (see `canRevealAnswers` below, fixing the answer-leakage regression from
+ * Question bank draw/shuffle (Assessment.questionsPerAttempt/randomizeOrder) is applied one level
+ * up, in the quiz page (`app/learner/courses/[courseId]/quiz/page.tsx` calls `getQuizForAttempt`
+ * and overrides `assessment.questions` before this component ever sees it) — this component just
+ * renders whatever question list it's handed, drawn or not. `maxAttempts` is read here too (see
+ * `canRevealAnswers` below, fixing the answer-leakage regression from
  * docs/build/CODE_VERIFICATION_AUDIT_2026-11-25.md) — the server already enforced the attempt cap
  * (`recordQuizAttempt`), this was only ever a result-screen display gap. */
 export function QuizFlow({

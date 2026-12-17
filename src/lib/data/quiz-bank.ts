@@ -49,15 +49,30 @@ export async function getAllBankQuestions(): Promise<BankQuestion[]> {
   }));
 }
 
-export type AssessmentSettings = { passThreshold: number; maxAttempts: number | null };
+export type AssessmentSettings = {
+  passThreshold: number;
+  maxAttempts: number | null;
+  questionsPerAttempt: number | null;
+  randomizeOrder: boolean;
+};
 
-/** Pass threshold/attempts are per-course Assessment settings, not bank-wide — shown when the
- * list is filtered to one course, not for "All questions"/"Unattached". One query for every
- * course's settings, not one per course selection. */
+/** Pass threshold/attempts/draw settings are per-course Assessment settings, not bank-wide — shown
+ * when the list is filtered to one course, not for "All questions"/"Unattached". One query for
+ * every course's settings, not one per course selection. */
 export async function getAssessmentSettingsByCourse(): Promise<Record<string, AssessmentSettings>> {
   const courses = await prisma.course.findMany({
     where: { assessment: { isNot: null } },
-    select: { slug: true, assessment: { select: { passThreshold: true, maxAttempts: true } } },
+    select: {
+      slug: true,
+      assessment: {
+        select: {
+          passThreshold: true,
+          maxAttempts: true,
+          questionsPerAttempt: true,
+          randomizeOrder: true,
+        },
+      },
+    },
   });
   return Object.fromEntries(
     courses.filter((c) => c.assessment).map((c) => [c.slug, c.assessment as AssessmentSettings]),

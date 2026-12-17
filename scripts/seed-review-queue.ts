@@ -29,7 +29,7 @@ type ReviewQueueEntry = {
 const ENTRIES: ReviewQueueEntry[] = [
   {
     learnerEmail: 'learner@nfcap.demo',
-    courseSlug: 'tile-installation',
+    courseSlug: 'tile-setter',
     photoFile: 'tile-installation.jpg',
   },
 ];

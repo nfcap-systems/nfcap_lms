@@ -4,13 +4,21 @@ import { PrismaClient } from '../src/generated/prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 
-// Removes everything scripts/seed-funding-gating-demo.ts created: the two demo Supabase accounts
+// Removes everything scripts/seed-funding-gating-demo.ts created: the six demo Supabase accounts
 // (and their WioaCase rows cascade-delete the course cases/funding/authorization with them), plus
 // the auth users themselves. Run this once manual verification is done.
 //
 // Usage: npx tsx scripts/seed-funding-gating-demo-cleanup.ts
 
-const EMAILS = ['funding-gating-demo@demo.nfcap.test', 'funding-gating-demo-2@demo.nfcap.test'];
+const EMAILS = [
+  'funding-gating-demo@demo.nfcap.test', // old pre-rename account, cleaned up alongside the rest
+  'funding-gating-demo-1@demo.nfcap.test',
+  'funding-gating-demo-2@demo.nfcap.test',
+  'funding-gating-demo-3@demo.nfcap.test',
+  'funding-gating-demo-4@demo.nfcap.test',
+  'funding-gating-demo-5@demo.nfcap.test',
+  'funding-gating-demo-6@demo.nfcap.test',
+];
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,

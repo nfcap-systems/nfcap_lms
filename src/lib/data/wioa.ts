@@ -85,7 +85,7 @@ export type WioaCommunicationRecord = {
   recipient: string;
   subject: string | null;
   body: string | null;
-  status: 'SENT' | 'FAILED';
+  status: 'SENT' | 'FAILED' | 'BOUNCED' | 'COMPLAINED';
   sentAt: Date;
 };
 

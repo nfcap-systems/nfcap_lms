@@ -5,18 +5,31 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 
 // Throwaway QC seed for manually verifying the hide-vs-disable FundingDetailsSection reshape
-// (docs/plans/coordinator-status-gating-kickoff.md, Finding 3). Creates two demo learners, each
-// with a WIOA_ELIGIBLE master case, and a set of WioaCourseCase rows — one per checklist stage —
-// so every GatedField state (collapsed read-only / active editable / hidden) and the out-of-order
-// historical-data rule can be opened directly in the coordinator UI without manually clicking
-// through each stage by hand. Safe to re-run (upserts the learners; recreates the course cases).
+// (docs/plans/coordinator-status-gating-kickoff.md, Finding 3). Creates six demo learners, each
+// with a WIOA_ELIGIBLE master case and one WioaCourseCase against the real Tile Setter course —
+// one learner per checklist stage — so every GatedField state (collapsed read-only / active
+// editable / hidden) and the out-of-order historical-data rule can be opened directly in the
+// coordinator UI without manually clicking through each stage by hand. Safe to re-run (upserts the
+// learners; recreates the course cases).
+//
+// Previously used 5 distinct courses to show 5 simultaneously-open cases under one learner's
+// coordinator page (the partial unique index only allows one *open* case per masterCase+course
+// pair). Now there is only one real course (Tile Setter — docs/.../Course_Schedule_NFCAP_Tile
+// Setter.pdf's weekly modules are Sections of it, not separate courses), so each variant needs its
+// own learner/master case instead — one card per coordinator page rather than 5 on one page.
 //
 // Usage: npm run seed-funding-gating-demo
 // Cleanup: npm run seed-funding-gating-demo:cleanup  (deletes everything this script created)
 
 const DEMO_PASSWORD = 'Demo1234!';
-const LEARNER_A_EMAIL = 'funding-gating-demo@demo.nfcap.test';
-const LEARNER_B_EMAIL = 'funding-gating-demo-2@demo.nfcap.test';
+const VARIANT_EMAILS = [
+  'funding-gating-demo-1@demo.nfcap.test',
+  'funding-gating-demo-2@demo.nfcap.test',
+  'funding-gating-demo-3@demo.nfcap.test',
+  'funding-gating-demo-4@demo.nfcap.test',
+  'funding-gating-demo-5@demo.nfcap.test',
+];
+const OUT_OF_ORDER_EMAIL = 'funding-gating-demo-6@demo.nfcap.test';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -109,63 +122,52 @@ async function makeCourseCase(
 }
 
 async function main() {
-  const learnerAId = await upsertLearner(LEARNER_A_EMAIL);
-  const learnerBId = await upsertLearner(LEARNER_B_EMAIL);
-  const masterA = await upsertMasterCase(learnerAId);
-  const masterB = await upsertMasterCase(learnerBId);
+  const course = await prisma.course.findUniqueOrThrow({ where: { slug: 'tile-setter' } });
 
-  const courses = await prisma.course.findMany({ select: { id: true, title: true } });
-  const byTitle = (title: string) => courses.find((c) => c.title === title)?.id;
-  const course = {
-    trimFreshing: byTitle('Trim Freshing'),
-    professionalism: byTitle('Professionalism'),
-    tileInstallation: byTitle('Tile Installation'),
-    flooringFundamentals: byTitle('Flooring Fundamentals'),
-    safetyTools: byTitle('Safety & Tools'),
-  };
-  for (const [key, id] of Object.entries(course)) {
-    if (!id) throw new Error(`Seeded course "${key}" not found — run npm run db:seed first.`);
-  }
+  const variantLearnerIds = await Promise.all(VARIANT_EMAILS.map(upsertLearner));
+  const variantMasters = await Promise.all(variantLearnerIds.map(upsertMasterCase));
+  const outOfOrderLearnerId = await upsertLearner(OUT_OF_ORDER_EMAIL);
+  const outOfOrderMaster = await upsertMasterCase(outOfOrderLearnerId);
 
-  console.log('\nLearner A — one stage per course case:');
+  console.log('\nOne variant per learner (one real course, so one open case per master case):');
 
-  const c1 = await makeCourseCase(masterA.id, learnerAId, course.trimFreshing!, null);
-  console.log(`  [1] Fresh, no funding data at all           -> /coordinator/${masterA.id}  (case ${c1.id})`);
+  const c1 = await makeCourseCase(variantMasters[0].id, variantLearnerIds[0], course.id, null);
+  console.log(`  [1] Fresh, no funding data at all           -> /coordinator/${variantMasters[0].id}  (case ${c1.id})`);
 
-  const c2 = await makeCourseCase(masterA.id, learnerAId, course.professionalism!, {
-    trainingProgram: 'Trade Professionalism Certificate',
+  const c2 = await makeCourseCase(variantMasters[1].id, variantLearnerIds[1], course.id, {
+    trainingProgram: 'Tile Setter ETPL Program',
     submittedAt: new Date('2026-10-01'),
   });
-  console.log(`  [2] submittedAt only                         -> /coordinator/${masterA.id}  (case ${c2.id})`);
+  console.log(`  [2] submittedAt only                         -> /coordinator/${variantMasters[1].id}  (case ${c2.id})`);
 
-  const c3 = await makeCourseCase(masterA.id, learnerAId, course.tileInstallation!, {
-    trainingProgram: 'Tile Installation ETPL Program',
+  const c3 = await makeCourseCase(variantMasters[2].id, variantLearnerIds[2], course.id, {
+    trainingProgram: 'Tile Setter ETPL Program',
     submittedAt: new Date('2026-10-01'),
     itaIssuedAt: new Date('2026-10-10'),
   });
-  console.log(`  [3] + itaIssuedAt                            -> /coordinator/${masterA.id}  (case ${c3.id})`);
+  console.log(`  [3] + itaIssuedAt                            -> /coordinator/${variantMasters[2].id}  (case ${c3.id})`);
 
-  const c4 = await makeCourseCase(masterA.id, learnerAId, course.flooringFundamentals!, {
-    trainingProgram: 'Flooring Fundamentals ETPL Program',
+  const c4 = await makeCourseCase(variantMasters[3].id, variantLearnerIds[3], course.id, {
+    trainingProgram: 'Tile Setter ETPL Program',
     submittedAt: new Date('2026-10-01'),
     itaIssuedAt: new Date('2026-10-10'),
     approvalDate: new Date('2026-10-20'),
   });
-  console.log(`  [4] + approvalDate, approvedAmount left blank -> /coordinator/${masterA.id}  (case ${c4.id})`);
+  console.log(`  [4] + approvalDate, approvedAmount left blank -> /coordinator/${variantMasters[3].id}  (case ${c4.id})`);
 
-  const c5 = await makeCourseCase(masterA.id, learnerAId, course.safetyTools!, {
-    trainingProgram: 'Safety & Tools ETPL Program',
+  const c5 = await makeCourseCase(variantMasters[4].id, variantLearnerIds[4], course.id, {
+    trainingProgram: 'Tile Setter ETPL Program',
     submittedAt: new Date('2026-10-01'),
     itaIssuedAt: new Date('2026-10-10'),
     approvedAmount: 4200,
     approvalDate: new Date('2026-10-20'),
     trainingStartDate: new Date('2026-11-01'),
   });
-  console.log(`  [5] Everything filled                        -> /coordinator/${masterA.id}  (case ${c5.id})`);
+  console.log(`  [5] Everything filled                        -> /coordinator/${variantMasters[4].id}  (case ${c5.id})`);
 
-  console.log('\nLearner B — out-of-order historical data (simulates migrated/seeded data):');
-  const c6 = await makeCourseCase(masterB.id, learnerBId, course.flooringFundamentals!, {
-    trainingProgram: 'Flooring Fundamentals ETPL Program',
+  console.log('\nOut-of-order historical data (simulates migrated/seeded data):');
+  const c6 = await makeCourseCase(outOfOrderMaster.id, outOfOrderLearnerId, course.id, {
+    trainingProgram: 'Tile Setter ETPL Program',
     submittedAt: new Date('2026-09-01'),
     // itaIssuedAt deliberately left unset — trainingStartDate has a value despite its own lock
     // chain (amountAndApprovalLocked / trainingStartLocked) still being true. Checklist step 6:
@@ -173,14 +175,13 @@ async function main() {
     // wins over "locked".
     trainingStartDate: new Date('2026-09-15'),
   });
-  console.log(`  [6] Out-of-order: trainingStartDate set, itaIssuedAt empty -> /coordinator/${masterB.id}  (case ${c6.id})`);
+  console.log(`  [6] Out-of-order: trainingStartDate set, itaIssuedAt empty -> /coordinator/${outOfOrderMaster.id}  (case ${c6.id})`);
 
   console.log(
-    `\nAll six cases open under two coordinator URLs:` +
-      `\n  Learner A (cases 1-5): /coordinator/${masterA.id}` +
-      `\n  Learner B (case 6):    /coordinator/${masterB.id}` +
-      `\nEach is a separate "Training request" card on that case's Course Funding tab — open the` +
-      `\ncourse case matching the course name noted above, click Edit.`,
+    `\nSix cases, one coordinator URL each (one real course now, so one open case per master case):` +
+      variantMasters.map((m, i) => `\n  [${i + 1}] /coordinator/${m.id}`).join('') +
+      `\n  [6] /coordinator/${outOfOrderMaster.id}` +
+      `\nEach is the single "Training request" card on that case's Course Funding tab — click Edit.`,
   );
 }
 

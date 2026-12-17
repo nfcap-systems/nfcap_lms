@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Badge, Button, Card, CardContent, ProgressBar } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { CourseProgress } from '@/lib/data/progress';
+import { courseImage } from '@/lib/course-thumbnails';
 import { courseDurationMinutes, courseLessonCount, type Course } from '@/lib/types';
 
 // Only 3 real trade photos exist for this retrofit (pulled from the design canvas); cycle
@@ -37,11 +38,15 @@ export function ExploreCourseCard({
   return (
     <Card className="flex flex-col overflow-hidden">
       <Image
-        src={CATALOG_PHOTOS[photoIndex % CATALOG_PHOTOS.length]}
+        {...courseImage(course, CATALOG_PHOTOS[photoIndex % CATALOG_PHOTOS.length], {
+          width: '100%',
+          height: 128,
+          objectFit: 'cover',
+          display: 'block',
+        })}
         alt=""
         width={400}
         height={128}
-        style={{ width: '100%', height: 128, objectFit: 'cover', display: 'block' }}
       />
       <CardContent className="flex flex-1 flex-col gap-4">
         <div className="flex items-start justify-between gap-3">

@@ -65,6 +65,10 @@ jobs:
       DIRECT_URL: postgresql://test:test@localhost:5432/nfcap_test
       # Password must match TEST_APP_RUNTIME_PASSWORD in tests/setup/db-infra.ts.
       APP_RUNTIME_DATABASE_URL: postgresql://app_runtime:test-app-runtime-password@localhost:5432/nfcap_test
+      # Arbitrary whsec_-shaped value — tests/unit/resend-bounce-webhook.test.ts signs its own
+      # requests with this same secret, so it only needs to be present and svix-shaped, not a
+      # real Resend secret (matches .env.test's local value).
+      RESEND_WEBHOOK_SECRET: "whsec_dGVzdC1yZXNlbmQtd2ViaG9vay1zZWNyZXQ="
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}

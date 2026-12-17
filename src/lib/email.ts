@@ -30,12 +30,12 @@ export async function sendEmail(params: {
   /** Where a human reply should land — e.g. the learner's own address on a workforce-board
    * outreach email sent from NFCAP's address, so a reply reaches the student, not NFCAP. */
   replyTo?: string;
-}): Promise<void> {
+}): Promise<{ id: string | null }> {
   if (!process.env.RESEND_API_KEY) {
     console.warn(
       `[email] RESEND_API_KEY not set — skipped sending "${params.subject}" to ${params.to}`,
     );
-    return;
+    return { id: null };
   }
 
   // Constructed lazily, not at module scope — the Resend constructor throws immediately when
@@ -47,14 +47,14 @@ export async function sendEmail(params: {
 
   let lastMessage = 'Unknown error';
   for (let attempt = 1; attempt <= MAX_SEND_ATTEMPTS; attempt++) {
-    const { error } = await resend.emails.send({
+    const { data, error } = await resend.emails.send({
       from,
       to: params.to,
       subject: params.subject,
       html: params.html,
       replyTo: params.replyTo,
     });
-    if (!error) return;
+    if (!error) return { id: data?.id ?? null };
     lastMessage = error.message;
     if (attempt < MAX_SEND_ATTEMPTS) await sleep(RETRY_DELAY_MS * attempt);
   }

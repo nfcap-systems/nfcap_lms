@@ -24,6 +24,8 @@ export type ContentBlock = {
 
 export type Lesson = {
   id: string;
+  /** The client curriculum's own lesson code (e.g. "AF1-6MT1"), where the source names one. */
+  code?: string | null;
   title: string;
   type: LessonType;
   durationMinutes: number;
@@ -34,6 +36,8 @@ export type Lesson = {
 
 export type Section = {
   id: string;
+  /** The client curriculum's own module code (e.g. "NFCAP-TS-APP-001"), where the source names one. */
+  code?: string | null;
   title: string;
   lessons: Lesson[];
 };
@@ -74,12 +78,16 @@ export type AssessmentCriterion = {
 
 export type Course = {
   id: string;
+  /** The client curriculum's own module code (e.g. "NFCAP-TS-APP-001"), where the source names one. */
+  code?: string | null;
   title: string;
   description: string;
   category: string;
   access: CourseAccess;
   /** Position in the apprenticeship pathway, for display ordering only. */
   pathwayOrder: number;
+  /** See src/lib/course-thumbnails.ts. */
+  thumbnail?: string | null;
   sections: Section[];
   /** Knowledge Assessment taken after all lessons are complete (PRODUCT_CONTEXT.md Section 5). */
   assessment: Assessment;
@@ -102,6 +110,88 @@ export function courseHandsOnMinutes(course: Course): number {
   return course.sections.reduce(
     (sum, section) => sum + section.lessons.reduce((s, lesson) => s + lesson.handsOnMinutes, 0),
     0,
+  );
+}
+
+export function sectionDurationMinutes(section: Section): number {
+  return section.lessons.reduce((sum, lesson) => sum + lesson.durationMinutes, 0);
+}
+
+export function sectionHandsOnMinutes(section: Section): number {
+  return section.lessons.reduce((sum, lesson) => sum + lesson.handsOnMinutes, 0);
+}
+
+/** Per-lesson actual time logged so far, keyed by lesson id. */
+export type LessonTimeByLessonId = Record<
+  string,
+  { classroomSeconds: number; handsOnSeconds: number }
+>;
+
+/**
+ * Module-completion gate (universal, 100% threshold): section 0 is always open; any later
+ * section unlocks once the previous section's actual classroom AND hands-on time both meet its
+ * planned minutes. A section with 0 planned minutes in a category is vacuously met for that
+ * category.
+ *
+ * Exemption (D-18): a section is also unlocked if every one of its lessons is already in
+ * `completedLessonIds` -- a learner whose completion predates `LessonTimeSpent` (seeded or real,
+ * from before this gate existed) is not retroactively locked out of a course they already
+ * finished just because no actual-time rows exist for it.
+ */
+/** The previous section's planned-vs-actual classroom/hands-on minutes -- the same summation
+ * `isSectionUnlocked` compares against, pulled out so the locked-section UI (CourseOverviewView)
+ * can show quantified progress instead of a bare lock. Assumes `sectionIndex >= 1`, same as its
+ * one caller below. */
+export function sectionUnlockProgress(
+  course: Course,
+  lessonTimeByLessonId: LessonTimeByLessonId,
+  sectionIndex: number,
+): {
+  classroomActualSeconds: number;
+  classroomPlannedMinutes: number;
+  handsOnActualSeconds: number;
+  handsOnPlannedMinutes: number;
+} {
+  const previous = course.sections[sectionIndex - 1];
+  const classroomPlannedMinutes = sectionDurationMinutes(previous);
+  const handsOnPlannedMinutes = sectionHandsOnMinutes(previous);
+  let classroomActualSeconds = 0;
+  let handsOnActualSeconds = 0;
+  for (const lesson of previous.lessons) {
+    const time = lessonTimeByLessonId[lesson.id];
+    if (!time) continue;
+    classroomActualSeconds += time.classroomSeconds;
+    handsOnActualSeconds += time.handsOnSeconds;
+  }
+  return {
+    classroomActualSeconds,
+    classroomPlannedMinutes,
+    handsOnActualSeconds,
+    handsOnPlannedMinutes,
+  };
+}
+
+export function isSectionUnlocked(
+  course: Course,
+  lessonTimeByLessonId: LessonTimeByLessonId,
+  sectionIndex: number,
+  completedLessonIds: readonly string[] = [],
+): boolean {
+  if (sectionIndex === 0) return true;
+  const previous = course.sections[sectionIndex - 1];
+
+  const completedSet = new Set(completedLessonIds);
+  if (previous.lessons.every((lesson) => completedSet.has(lesson.id))) return true;
+
+  const {
+    classroomActualSeconds,
+    classroomPlannedMinutes,
+    handsOnActualSeconds,
+    handsOnPlannedMinutes,
+  } = sectionUnlockProgress(course, lessonTimeByLessonId, sectionIndex);
+  return (
+    classroomActualSeconds >= classroomPlannedMinutes * 60 &&
+    handsOnActualSeconds >= handsOnPlannedMinutes * 60
   );
 }
 

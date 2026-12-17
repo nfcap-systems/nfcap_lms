@@ -9,7 +9,7 @@ import type {
   LessonType,
 } from '@/lib/types';
 
-export type AdminCourse = Course & { published: boolean };
+export type AdminCourse = Course & { published: boolean; updatedAt: Date };
 
 const courseInclude = {
   sections: {
@@ -56,18 +56,23 @@ type DbCourse = Awaited<ReturnType<typeof findCourses>>[number];
 function mapCourse(db: DbCourse): AdminCourse {
   return {
     id: db.slug,
+    code: db.code,
     title: db.title,
     description: db.description,
     category: db.category,
     access: db.access === 'RESTRICTED' ? 'restricted' : 'open',
     pathwayOrder: db.pathwayOrder,
     evidencePrompt: db.evidencePrompt,
+    thumbnail: db.thumbnail,
     published: db.isPublished,
+    updatedAt: db.updatedAt,
     sections: db.sections.map((section) => ({
       id: section.id,
+      code: section.code,
       title: section.title,
       lessons: section.lessons.map((lesson): Lesson => ({
         id: lesson.id,
+        code: lesson.code,
         title: lesson.title,
         type: lesson.type.toLowerCase() as LessonType,
         durationMinutes: lesson.durationMinutes,

@@ -22,6 +22,20 @@ enum LessonType {
   RESOURCE
 }
 
+enum Weekday {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+}
+
+enum ScheduleBlockKind {
+  LECTURE
+  HANDS_ON
+  REVIEW
+}
+
 enum EvidenceStatus {
   PENDING
   APPROVED
@@ -59,6 +73,8 @@ model Course {
   /// Human-readable route/lookup key (e.g. "safety-tools"). Distinct from `id` so routes stay
   /// readable while every relation still targets the stable cuid.
   slug           String       @unique
+  /// The client's own module code (e.g. "NFCAP-TS-APP-001"), where the curriculum source names one.
+  code           String?
   title          String
   description    String
   category       String
@@ -68,6 +84,8 @@ model Course {
   /// Position in the apprenticeship pathway, for display ordering only.
   pathwayOrder   Int
   evidencePrompt String
+  /// Gallery key ("g:pine") or uploaded object path ("u:<file>"), see src/lib/course-thumbnails.ts.
+  thumbnail      String?
   /// Hides the course from learner discovery (Explore/Home) when false. Never filtered on for
   /// enrollment/progress/admin queries — unpublishing must not revoke access for learners
   /// already enrolled (docs/product/PRODUCT_CONTEXT.md, course-store.tsx historical comment).
@@ -112,6 +130,8 @@ model Section {
   id       String @id @default(cuid())
   courseId String
   course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  /// The client's own module code (e.g. "NFCAP-TS-APP-001"), where the curriculum source names one.
+  code     String?
   title    String
   /// Display order among sibling sections of the same course.
   order    Int
@@ -125,6 +145,8 @@ model Lesson {
   id              String     @id @default(cuid())
   sectionId       String
   section         Section    @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  /// The client's own lesson code (e.g. "AF1-6MT1"), where the curriculum source names one.
+  code            String?
   title           String
   type            LessonType
   durationMinutes Int
@@ -134,11 +156,29 @@ model Lesson {
   /// Display order among sibling lessons of the same section.
   order           Int
 
-  blocks      ContentBlock[]
-  completions CompletedLesson[]
-  timeSpent   LessonTimeSpent[]
+  blocks         ContentBlock[]
+  completions    CompletedLesson[]
+  timeSpent      LessonTimeSpent[]
+  scheduleBlocks LessonScheduleBlock[]
 
   @@index([sectionId])
+}
+
+/// The literal day-by-day schedule a lesson's hours were drawn from in a client-supplied course
+/// schedule (e.g. docs/.../Course_Schedule_NFCAP_Tile Setter.pdf) — a lesson can have more than one
+/// LECTURE block (split across two weekdays) alongside its HANDS_ON/REVIEW block. durationMinutes/
+/// handsOnMinutes above stay the aggregate totals every existing consumer reads; this is the
+/// granular record underneath, display/reference only.
+model LessonScheduleBlock {
+  id       String            @id @default(cuid())
+  lessonId String
+  lesson   Lesson            @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  weekday  Weekday
+  kind     ScheduleBlockKind
+  minutes  Int
+  order    Int
+
+  @@index([lessonId])
 }
 
 enum ContentBlockType {
@@ -232,6 +272,7 @@ model Enrollment {
   certificate         Certificate?
   snapshots           EnrollmentSnapshot[]
   lessonTimeSpent     LessonTimeSpent[]
+  weekStatuses        CourseWeekStatus[]
 
   @@unique([learnerId, courseId])
   @@index([learnerId])
@@ -247,9 +288,14 @@ model LessonTimeSpent {
   lessonId     String
   lesson       Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   seconds      Int        @default(0)
-  /// Hands-on (OJT) actual minutes, manually logged by the learner — never written by the
+  /// Hands-on (OJT) actual minutes — Admin-marked attendance only (full credit of the lesson's
+  /// planned hands-on minutes per mark), never learner self-reported and never written by the
   /// passive heartbeat that writes `seconds`.
   handsOnSeconds Int      @default(0)
+  /// Supabase auth.users.id of the Admin who marked attendance, same app-enforced-FK convention
+  /// as Enrollment.learnerId. Null until marked.
+  handsOnMarkedByAdminId String?
+  handsOnMarkedAt        DateTime?
   updatedAt    DateTime   @updatedAt
 
   @@unique([enrollmentId, lessonId])
@@ -396,6 +442,8 @@ enum CommunicationChannel {
 enum CommunicationStatus {
   SENT
   FAILED
+  BOUNCED
+  COMPLAINED
 }
 
 /// The 18 canonical statuses (docs/wioa/WIOA_Eligibility_Matching_App_Developer_Specification.pdf
@@ -585,6 +633,10 @@ model WioaCommunication {
   status        CommunicationStatus  @default(SENT)
   /// Set only when status is FAILED — the error sendEmail threw, for staff debugging/follow-up.
   failureReason String?
+  /// Resend's message id for this send (resend.emails.send()'s returned `data.id`) — set only for
+  /// sends made after this field was added. Lets the Resend webhook (src/app/api/webhooks/resend)
+  /// find this row later when a bounce/complaint event arrives.
+  externalMessageId String?
   sentAt        DateTime             @default(now())
 
   @@index([learnerId])
@@ -983,6 +1035,10 @@ model Cohort {
   pathway   Pathway?  @relation(fields: [pathwayId], references: [id])
   startDate DateTime
   endDate   DateTime?
+  /// At most one Cohort is active at a time, enforced by setActiveCohort's atomic swap
+  /// (src/lib/actions/cohorts.ts), not a DB constraint. New registrations auto-assign into
+  /// whichever cohort has this set.
+  isActive  Boolean   @default(false)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
@@ -1100,6 +1156,8 @@ model Announcement {
   createdBy   String
   publishedAt DateTime             @default(now())
   expiresAt   DateTime?
+  linkUrl     String?
+  linkLabel   String?
 
   @@index([audience, publishedAt])
 }
@@ -1209,6 +1267,22 @@ model EnrollmentSnapshot {
   capturedAt        DateTime   @default(now())
 
   @@index([enrollmentId, capturedAt])
+}
+
+/// Weekly Hours Tracking (docs/superpowers/plans/2026-12-10-weekly-hours-tracking.md). One row per
+/// (enrollment, week), overwritten daily by the cron sweep — current status, not a day-by-day log.
+/// Cohort-only: a self-enrolled learner's enrollment never gets rows here.
+model CourseWeekStatus {
+  id           String     @id @default(cuid())
+  enrollmentId String
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  weekNumber   Int
+  classroomMet Boolean
+  handsOnMet   Boolean
+  checkedAt    DateTime   @updatedAt
+
+  @@unique([enrollmentId, weekNumber])
+  @@index([enrollmentId])
 }
 
 /// Eligibility Self-Check (Phase 5) — LRN10b. learnerId nullable since this is a pre-screening

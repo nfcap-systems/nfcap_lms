@@ -1,5 +1,6 @@
 'use client';
 
+import { thumbnailBackground } from '@/lib/course-thumbnails';
 import * as React from 'react';
 import { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -11,13 +12,7 @@ import { courseLessonCount } from '@/lib/types';
 import type { AdminCourse } from '@/lib/data/courses';
 import { Icon } from '@/components/icons';
 import { NewCourseDialog } from '@/components/admin-shell/quick-create/NewCourseDialog';
-import {
-  DataTableCard,
-  DataTableCardHeader,
-  DataTableFilters,
-  Pagination,
-  RowActionsMenu,
-} from '@/components/ui';
+import { DataTableCard, DataTable, DataTableCardHeader, DataTableFilters } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
 import {
   Select,
@@ -26,8 +21,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/admin-ui/select';
+import { downloadCsvFile } from '@/lib/download';
 
-const PAGE_SIZE = 10;
+const listThumbnail = (value: string | null | undefined) =>
+  thumbnailBackground(value) ?? thumbnailBackground('g:slate');
 
 type StatusFilter = 'all' | 'published' | 'unpublished';
 type AccessFilter = 'all' | 'open' | 'restricted';
@@ -39,8 +36,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [accessFilter, setAccessFilter] = useState<AccessFilter>('all');
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [view, setView] = useState<'list' | 'grid'>('list');
 
   const sorted = useMemo(
     () => [...courses].sort((a, b) => a.pathwayOrder - b.pathwayOrder),
@@ -59,14 +55,14 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
     });
   }, [sorted, search, statusFilter, accessFilter]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const allOnPageSelected = pageRows.length > 0 && pageRows.every((c) => selected.has(c.id));
-
   function togglePublished(course: AdminCourse) {
     startTransition(async () => {
       try {
-        await setCoursePublished(course.id, !course.published);
+        const result = await setCoursePublished(course.id, !course.published);
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
         toast.success(course.published ? 'Course unpublished' : 'Course published');
         router.refresh();
       } catch (e) {
@@ -81,40 +77,14 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
       c.title,
       c.category,
       c.access === 'restricted' ? 'Restricted' : 'Open',
-      c.published ? 'Published' : 'Unpublished',
+      c.published ? 'Published' : 'Draft',
       String(c.sections.length),
       String(courseLessonCount(c)),
     ]);
     const csv = [header, ...rows]
       .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
       .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `courses-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function toggleRow(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleAllOnPage() {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const c of pageRows) {
-        if (allOnPageSelected) next.delete(c.id);
-        else next.add(c.id);
-      }
-      return next;
-    });
+    downloadCsvFile(`courses-${new Date().toISOString().slice(0, 10)}.csv`, csv);
   }
 
   return (
@@ -129,6 +99,10 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flex: 'none' }}>
+          <button type="button" className="dtbtn" onClick={exportCsv}>
+            <Icon name="download" className="h-3.5 w-3.5" />
+            Export
+          </button>
           <button type="button" className="btn-primary btn-sm" onClick={() => setAddOpen(true)}>
             + Add course
           </button>
@@ -147,16 +121,11 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
-                    setPage(1);
                   }}
                   placeholder="Search courses..."
                   aria-label="Search courses"
                 />
               </div>
-              <button type="button" className="dtbtn" onClick={exportCsv}>
-                <Icon name="download" className="h-3.5 w-3.5" />
-                Export
-              </button>
             </>
           }
         />
@@ -169,7 +138,6 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                 value={statusFilter}
                 onValueChange={(v) => {
                   setStatusFilter(v as StatusFilter);
-                  setPage(1);
                 }}
               >
                 <SelectTrigger aria-label="Filter by status">
@@ -178,7 +146,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                 <SelectContent>
                   <SelectItem value="all">All</SelectItem>
                   <SelectItem value="published">Published</SelectItem>
-                  <SelectItem value="unpublished">Unpublished</SelectItem>
+                  <SelectItem value="unpublished">Draft</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -188,7 +156,6 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                 value={accessFilter}
                 onValueChange={(v) => {
                   setAccessFilter(v as AccessFilter);
-                  setPage(1);
                 }}
               >
                 <SelectTrigger aria-label="Filter by access">
@@ -203,126 +170,156 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
             </div>
           </div>
           <div className="viewtoggle">
-            <button type="button" className="on" aria-label="List view">
+            <button
+              type="button"
+              className={view === 'list' ? 'on' : undefined}
+              aria-label="List view"
+              aria-pressed={view === 'list'}
+              onClick={() => setView('list')}
+            >
               <Icon name="list" className="h-3.5 w-3.5" />
             </button>
-            <button type="button" aria-label="Grid view" disabled title="Not yet built">
+            <button
+              type="button"
+              className={view === 'grid' ? 'on' : undefined}
+              aria-label="Grid view"
+              aria-pressed={view === 'grid'}
+              onClick={() => setView('grid')}
+            >
               <Icon name="grid" className="h-3.5 w-3.5" />
             </button>
           </div>
         </DataTableFilters>
 
-        <div className="dt-selrow">
-          <span className="dt-selcount">{selected.size} selected</span>
-        </div>
-
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th className="tcol-check">
-                <span
-                  className="tcheck"
-                  aria-label="Select all"
-                  role="checkbox"
-                  aria-checked={allOnPageSelected}
-                  tabIndex={0}
-                  onClick={toggleAllOnPage}
-                  onKeyDown={(e) => e.key === 'Enter' && toggleAllOnPage()}
-                  style={allOnPageSelected ? { background: 'var(--nfcap-accent)' } : undefined}
-                />
-              </th>
-              <th>Course</th>
-              <th>Status</th>
-              <th>Sections</th>
-              <th>Lessons</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={6}
-                  style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--ink-muted)' }}
+        {view === 'grid' ? (
+          filtered.length === 0 ? (
+            <div
+              style={{
+                padding: '40px 20px',
+                textAlign: 'center',
+                fontSize: 13.5,
+                color: 'var(--ink-muted)',
+              }}
+            >
+              No courses match this filter.
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                gap: 16,
+                padding: 16,
+              }}
+            >
+              {filtered.map((course) => (
+                <button
+                  type="button"
+                  key={course.id}
+                  className="panel"
+                  style={{ textAlign: 'left' }}
+                  onClick={() => router.push(`/admin/courses/${course.id}`)}
                 >
-                  No courses match this filter.
-                </td>
-              </tr>
-            ) : (
-              pageRows.map((course) => {
-                const isSelected = selected.has(course.id);
-                return (
-                  <tr key={course.id}>
-                    <td className="tcol-check">
-                      <span
-                        className="tcheck"
-                        aria-label="Select row"
-                        role="checkbox"
-                        aria-checked={isSelected}
-                        tabIndex={0}
-                        onClick={() => toggleRow(course.id)}
-                        onKeyDown={(e) => e.key === 'Enter' && toggleRow(course.id)}
-                        style={isSelected ? { background: 'var(--nfcap-accent)' } : undefined}
+                  <div
+                    className="mb-3 h-20 rounded-lg"
+                    style={{ background: listThumbnail(course.thumbnail) }}
+                  />
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                      marginBottom: 8,
+                    }}
+                  >
+                    <span style={{ fontWeight: 700, fontSize: 14.5 }}>{course.title}</span>
+                    <span className={course.published ? 'badge-complete' : 'badge-neutral'}>
+                      {course.published ? 'Published' : 'Draft'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
+                    {course.category}
+                    {course.access === 'restricted' ? ' · Restricted' : ''}
+                    <br />
+                    {course.sections.length} section{course.sections.length === 1 ? '' : 's'} ·{' '}
+                    {courseLessonCount(course)} lessons
+                  </div>
+                </button>
+              ))}
+            </div>
+          )
+        ) : (
+          <DataTable
+            rows={filtered}
+            rowKey={(c) => c.id}
+            selectable
+            rowProps={(course) => ({
+              className: 'clickable-row',
+              onClick: (e) => {
+                // Ignore the checkbox, the kebab and its portaled menu (React events bubble through portals).
+                const el = e.target as HTMLElement;
+                if (!e.currentTarget.contains(el) || el.closest('button, [role="checkbox"]'))
+                  return;
+                router.push(`/admin/courses/${course.id}`);
+              },
+            })}
+            empty="No courses match this filter."
+            columns={[
+              {
+                header: 'Course',
+                cell: (course) => (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span
+                      aria-hidden
+                      className="h-9 w-14 shrink-0 rounded-md"
+                      style={{ background: listThumbnail(course.thumbnail) }}
+                    />
+                    {course.access === 'restricted' && (
+                      <Icon
+                        name="lock"
+                        className="h-4 w-4"
+                        style={{ color: 'var(--ink-muted)', flexShrink: 0 }}
                       />
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        {course.access === 'restricted' && (
-                          <Icon
-                            name="lock"
-                            className="h-4 w-4"
-                            style={{ color: 'var(--ink-muted)', flexShrink: 0 }}
-                          />
-                        )}
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{course.title}</div>
-                          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                            {course.access === 'restricted'
-                              ? 'Restricted — requires funding approval or admin grant'
-                              : course.category}
-                          </div>
-                        </div>
+                    )}
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{course.title}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                        {course.access === 'restricted'
+                          ? 'Restricted — requires funding approval or admin grant'
+                          : course.category}
                       </div>
-                    </td>
-                    <td>
-                      <span className={course.published ? 'badge-complete' : 'badge-neutral'}>
-                        {course.published ? 'Published' : 'Unpublished'}
-                      </span>
-                    </td>
-                    <td>{course.sections.length}</td>
-                    <td>{courseLessonCount(course)}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <RowActionsMenu label={`Actions for ${course.title}`}>
-                        <DropdownMenuItem
-                          onSelect={() => router.push(`/admin/courses/${course.id}`)}
-                        >
-                          <Icon name="edit" className="h-4 w-4" />
-                          Edit curriculum
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => togglePublished(course)}>
-                          <Icon name={course.published ? 'x' : 'check'} className="h-4 w-4" />
-                          {course.published ? 'Unpublish' : 'Publish'}
-                        </DropdownMenuItem>
-                      </RowActionsMenu>
-                    </td>
-                  </tr>
-                );
-              })
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                header: 'Status',
+                cell: (course) => (
+                  <span className={course.published ? 'badge-complete' : 'badge-neutral'}>
+                    {course.published ? 'Published' : 'Draft'}
+                  </span>
+                ),
+              },
+              { header: 'Sections', cell: (course) => course.sections.length },
+              { header: 'Lessons', cell: (course) => courseLessonCount(course) },
+            ]}
+            rowActionsLabel={(course) => `Actions for ${course.title}`}
+            rowActions={(course) => (
+              <>
+                <DropdownMenuItem onSelect={() => router.push(`/admin/courses/${course.id}/edit`)}>
+                  <Icon name="edit" className="h-4 w-4" />
+                  Edit curriculum
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => togglePublished(course)}>
+                  <Icon name={course.published ? 'x' : 'check'} className="h-4 w-4" />
+                  {course.published ? 'Unpublish' : 'Publish'}
+                </DropdownMenuItem>
+              </>
             )}
-          </tbody>
-        </table>
-
-        <div className="dt-footer">
-          <span>
-            Showing {pageRows.length} of {filtered.length}
-          </span>
-          <span>
-            Page {page} of {pageCount}
-          </span>
-        </div>
+          />
+        )}
       </DataTableCard>
-
-      {pageCount > 1 && <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />}
 
       <NewCourseDialog open={addOpen} onOpenChange={setAddOpen} />
     </div>

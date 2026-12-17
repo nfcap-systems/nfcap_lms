@@ -63,6 +63,8 @@ export function AnnouncementsView({
   const [audience, setAudience] = useState<AnnouncementAudience>('LEARNERS');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkLabel, setLinkLabel] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const recipientCount = audienceCounts[audience];
@@ -115,6 +117,26 @@ export function AnnouncementsView({
               placeholder="What do you want this audience to know?"
             />
           </div>
+          <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
+            <div className="flex flex-col gap-1.5" style={{ flex: 1.3 }}>
+              <Label htmlFor="ann-link-url">Link to (optional)</Label>
+              <Input
+                id="ann-link-url"
+                value={linkUrl}
+                onChange={(e) => setLinkUrl(e.target.value)}
+                placeholder="/learner/explore"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5" style={{ flex: 1 }}>
+              <Label htmlFor="ann-link-label">Link text</Label>
+              <Input
+                id="ann-link-label"
+                value={linkLabel}
+                onChange={(e) => setLinkLabel(e.target.value)}
+                placeholder="Go to detail"
+              />
+            </div>
+          </div>
           <label
             style={{
               display: 'flex',
@@ -135,12 +157,20 @@ export function AnnouncementsView({
               onClick={async () => {
                 setSubmitting(true);
                 try {
-                  await publishAnnouncement({ title: title.trim(), body: body.trim(), audience });
+                  await publishAnnouncement({
+                    title: title.trim(),
+                    body: body.trim(),
+                    audience,
+                    linkUrl: linkUrl.trim() || null,
+                    linkLabel: linkLabel.trim() || null,
+                  });
                   toast.success(
                     `Sent to ${recipientCount} ${recipientCount === 1 ? 'person' : 'people'}`,
                   );
                   setTitle('');
                   setBody('');
+                  setLinkUrl('');
+                  setLinkLabel('');
                   router.refresh();
                 } catch (e) {
                   toast.error(e instanceof Error ? e.message : 'Could not send the announcement.');

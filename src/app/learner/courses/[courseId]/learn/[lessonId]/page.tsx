@@ -5,6 +5,7 @@ import { RestrictedCourseNotice } from '@/components/learner/RestrictedCourseNot
 import { getCourseBySlug } from '@/lib/data/courses';
 import { getCourseProgress, getCourseUnlocksForLearner } from '@/lib/data/progress';
 import { getAuthUser } from '@/lib/supabase/server';
+import { assertSectionUnlockedForLesson, SECTION_LOCKED_MESSAGE } from '@/lib/progress-gate';
 
 export default async function LessonPlayerPage({
   params,
@@ -32,6 +33,30 @@ export default async function LessonPlayerPage({
     return (
       <div className="flex flex-col items-start gap-3">
         <p className="text-sm text-[var(--ink-muted)]">You&apos;re not enrolled in this course.</p>
+        <Link prefetch={false}
+          href={`/learner/courses/${courseId}`}
+          className="text-sm font-medium text-[var(--nfcap-accent)] hover:underline"
+        >
+          Back to {course.title}
+        </Link>
+      </div>
+    );
+  }
+
+  // Module-completion gate (CLAUDE.local.md #9 -- one rule, checked everywhere it's reachable,
+  // not just in CourseOverviewView's UI). A direct URL to a locked lesson lands here, not just a
+  // disabled card someone could otherwise bypass.
+  if (
+    !assertSectionUnlockedForLesson(
+      course,
+      progress.lessonTimeByLessonId,
+      lessonId,
+      progress.completedLessonIds,
+    )
+  ) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-sm text-[var(--ink-muted)]">{SECTION_LOCKED_MESSAGE}</p>
         <Link prefetch={false}
           href={`/learner/courses/${courseId}`}
           className="text-sm font-medium text-[var(--nfcap-accent)] hover:underline"

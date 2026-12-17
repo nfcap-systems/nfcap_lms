@@ -12,7 +12,7 @@ test.describe('enrollment gating', () => {
     try {
       await loginAs(page, learner);
       await page.goto(`/learner/courses/${course.slug}`);
-      await page.getByRole('button', { name: 'Enroll in Course' }).click();
+      await page.getByRole('button', { name: 'Get Started' }).click();
 
       await expect
         .poll(() =>
@@ -43,7 +43,7 @@ test.describe('enrollment gating', () => {
     try {
       await loginAs(page, learner);
       await page.goto(`/learner/courses/${course.slug}`);
-      await expect(page.getByRole('button', { name: 'Enroll in Course' })).not.toBeVisible();
+      await expect(page.getByRole('button', { name: 'Get Started' })).not.toBeVisible();
       await expect(page.getByText(/restricted/i)).toBeVisible();
 
       const adminContext = await browser.newContext();
@@ -59,7 +59,7 @@ test.describe('enrollment gating', () => {
       await adminContext.close();
 
       await page.reload();
-      await page.getByRole('button', { name: 'Enroll in Course' }).click();
+      await page.getByRole('button', { name: 'Get Started' }).click();
 
       await expect
         .poll(() =>

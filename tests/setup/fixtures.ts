@@ -70,9 +70,13 @@ export async function enrollAndCompleteLesson(
   return enrollment;
 }
 
-export async function createCohort(overrides: Partial<{ name: string }> = {}) {
+export async function createCohort(overrides: Partial<{ name: string; isActive: boolean }> = {}) {
   return prisma.cohort.create({
-    data: { name: overrides.name ?? `Cohort ${randomUUID()}`, startDate: new Date() },
+    data: {
+      name: overrides.name ?? `Cohort ${randomUUID()}`,
+      startDate: new Date(),
+      isActive: overrides.isActive ?? false,
+    },
   });
 }
 

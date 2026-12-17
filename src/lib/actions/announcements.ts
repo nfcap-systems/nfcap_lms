@@ -17,6 +17,8 @@ export async function publishAnnouncement(params: {
   body: string;
   audience: AnnouncementAudience;
   expiresAt?: Date | null;
+  linkUrl?: string | null;
+  linkLabel?: string | null;
 }): Promise<string> {
   const admin = await requireAdmin();
   const announcement = await prisma.announcement.create({
@@ -26,6 +28,8 @@ export async function publishAnnouncement(params: {
       audience: params.audience,
       createdBy: admin.id,
       expiresAt: params.expiresAt ?? null,
+      linkUrl: params.linkUrl?.trim() || null,
+      linkLabel: params.linkLabel?.trim() || null,
     },
   });
   await logAuditEvent({

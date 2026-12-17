@@ -57,8 +57,8 @@ next-env.d.ts
 # project-pm is shared by the team (OPS-177); other local skills stay ignored
 !/.claude/skills/project-pm/
 
-# Working plan docs (not committed project docs)
-/docs/build/CURRICULUM_BUILDER_REDESIGN_PLAN.md
+# Working plan docs (not committed project docs) — whole folder, local-only
+/docs/build/
 
 # Local-only, personal agent notes — never pushed (standard Claude Code companion to CLAUDE.md)
 /CLAUDE.local.md

@@ -1,10 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { createCourse } from '@/lib/actions/courses';
+import { createCourse, getPathwayOptions, type PathwayOption } from '@/lib/actions/courses';
 import type { CourseAccess } from '@/lib/types';
 import { Button } from '@/components/admin-ui/button';
 import {
@@ -36,18 +36,29 @@ export function NewCourseDialog({
   const router = useRouter();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('');
   const [access, setAccess] = useState<CourseAccess>('open');
   const [submitting, setSubmitting] = useState(false);
+  const [pathways, setPathways] = useState<PathwayOption[]>([]);
+  const [pathwayId, setPathwayId] = useState('');
 
-  const valid =
-    title.trim().length > 0 && description.trim().length > 0 && category.trim().length > 0;
+  // Fetched on open so the three places that mount this dialog don't each need to pass pathways in.
+  useEffect(() => {
+    if (!open) return;
+    getPathwayOptions()
+      .then((list) => {
+        setPathways(list);
+        setPathwayId((cur) => cur || (list.find((p) => p.isDefault) ?? list[0])?.id || '');
+      })
+      .catch(() => {});
+  }, [open]);
+
+  const valid = title.trim().length > 0 && description.trim().length > 0;
 
   const reset = () => {
     setTitle('');
     setDescription('');
-    setCategory('');
     setAccess('open');
+    setPathwayId('');
   };
 
   return (
@@ -86,15 +97,23 @@ export function NewCourseDialog({
               placeholder="What this course covers..."
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="quick-create-course-category">Category</Label>
-            <Input
-              id="quick-create-course-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="e.g. Trade Skills"
-            />
-          </div>
+          {pathways.length > 1 && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="quick-create-course-pathway">Pathway</Label>
+              <Select value={pathwayId} onValueChange={setPathwayId}>
+                <SelectTrigger id="quick-create-course-pathway" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {pathways.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="quick-create-course-access">Enrollment</Label>
             <Select value={access} onValueChange={(value) => setAccess(value as CourseAccess)}>
@@ -120,13 +139,13 @@ export function NewCourseDialog({
                 const { slug } = await createCourse({
                   title: title.trim(),
                   description: description.trim(),
-                  category: category.trim(),
                   access,
+                  pathwayId: pathwayId || undefined,
                 });
                 toast.success('Course created');
                 onOpenChange(false);
                 reset();
-                router.push(`/admin/courses/${slug}`);
+                router.push(`/admin/courses/${slug}/edit`);
               } catch (e) {
                 toast.error(e instanceof Error ? e.message : 'Could not create the course.');
               } finally {

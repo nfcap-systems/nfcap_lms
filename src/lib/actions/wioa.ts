@@ -255,8 +255,10 @@ export async function sendWioaOutreach(
   // instead of vanishing (this session's earlier deliverability fix made failures silent by only
   // ever writing a row after success; that regression is what this closes).
   let failureReason: string | null = null;
+  let messageId: string | null = null;
   try {
-    await sendEmail({ to: recipient, subject, html: body, replyTo: user.email });
+    const result = await sendEmail({ to: recipient, subject, html: body, replyTo: user.email });
+    messageId = result.id;
   } catch (err) {
     failureReason = err instanceof Error ? err.message : 'Unknown error';
   }
@@ -273,6 +275,7 @@ export async function sendWioaOutreach(
         body,
         status: failureReason ? 'FAILED' : 'SENT',
         failureReason,
+        externalMessageId: messageId,
       },
     });
 
@@ -1562,8 +1565,10 @@ export async function sendWioaCaseReminder(masterCaseId: string): Promise<WioaAc
   // Spec Section 19 (docs/plans/wioa-spec-alignment-kickoff.md #7) — same fix as sendWioaOutreach:
   // a failed send gets its own logged row instead of vanishing.
   let failureReason: string | null = null;
+  let messageId: string | null = null;
   try {
-    await sendEmail({ to: learner.email, subject, html });
+    const result = await sendEmail({ to: learner.email, subject, html });
+    messageId = result.id;
   } catch (err) {
     failureReason = err instanceof Error ? err.message : 'Unknown error';
   }
@@ -1579,6 +1584,7 @@ export async function sendWioaCaseReminder(masterCaseId: string): Promise<WioaAc
         body: html,
         status: failureReason ? 'FAILED' : 'SENT',
         failureReason,
+        externalMessageId: messageId,
       },
     }),
   );
