@@ -53,6 +53,10 @@ Defaults assumed (change if wrong): thumbs up/down are shown but **not persisted
 - Run `prisma migrate status` before merging to `stage` (`CLAUDE.local.md` #12). This scope adds no migration.
 - Never `git checkout` in the shared tree; the lesson-import session is on `feature/lesson-import-from-file` there.
 
+## Follow-up (2026-12-17): header panel (boards i–l, w) added, scope above updated
+
+Built on the same branch after the merge: header "Ask AI" opens a side panel (bottom sheet on phones) on any learner page; knowledge = all enrolled, unlocked, gate-open courses' text in the prompt (option 1 of 3 — chosen over progress-only and pgvector retrieval), cited by lesson id with a link. Server: `src/lib/ai/material.ts`, route accepts no `courseId`/`lessonId`. Verified in the browser on Home (open, chips, progress answer, cited material answer + link, Esc focus return, phone sheet) and 4 new golden cases. **Not verified:** the cap behaviour with large content, locked-content filtering against a real restricted course (unit-tested only), a second account.
+
 ## Step 0–6 results (2026-12-17)
 
 Commits on `feature/ai-lesson-assistant`: `1ae8bb7` (Mastra foundation) · `cd3e587` (route) · `b4b7e64` (prompt, progress tool, citation) · `6e576d2` (UI) · `397fd04` (tests + golden set) · plus the focus-return fix.

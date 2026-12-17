@@ -49,7 +49,14 @@ Do not reopen decisions already closed in `PRODUCT_CONTEXT.md` or the client sco
   `src/components/learner/LessonAssistant.tsx` (`.la-*` in `design-system.css`). No migration, no
   pgvector; chat history is client state. Pre-filter refuses WIOA/funding/evidence/certification
   questions with no model call; a read-only `getMyProgress` tool answers progress questions.
-  Out of scope by decision: header panel, generated tables, chips, mic, persisted thumbs ratings.
+  **Header panel (boards i–l, w) added afterwards on the same branch, 2026-12-17 (commit `fbdde97`,
+  not yet in a PR):** the header's "Ask AI" button (was a disabled "Soon" placeholder) opens a side
+  panel on any learner page that answers from the text of every course the learner is enrolled in,
+  unlocked and past the module gate (`src/lib/ai/material.ts`, capped at 60k chars — beyond that
+  lessons are silently dropped; move to retrieval/pgvector then). Same route with no
+  `courseId`/`lessonId`; the model ends material answers with `SOURCE: <lesson id>`, which the
+  server validates and turns into a linked citation chip. Out of scope by decision: generated
+  tables, mic, persisted thumbs ratings.
   **On Stage, not Done:** needs `MOONSHOT_API_KEY` set on staging (unset = widget shows "AI is
   temporarily unavailable"); the Docker `output: 'standalone'` build with Mastra was **never
   tested** (only `next build`); Kimi latency spikes to 20–50s on ~1 in 4 requests; the rate limit
