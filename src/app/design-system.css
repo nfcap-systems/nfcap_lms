@@ -5856,6 +5856,7 @@ button.resrow {
   .card-foot span {
     transition: none;
   }
+}
 .lp-idle { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(15,23,42,.35); backdrop-filter: blur(6px); animation: lp-idle-in .4s ease; }
 @keyframes lp-idle-in { from { opacity: 0; } }
 .lp-idle-pill { display: flex; align-items: center; gap: 20px; padding: 14px 32px 14px 20px; border: 1px solid var(--nfcap-border); border-radius: 999px; background: var(--surface); box-shadow: 0 6px 18px rgba(20,33,61,.12); }
@@ -5916,4 +5917,5 @@ button.resrow {
 .doc-field:focus-visible {
   outline: none;
   box-shadow: none;
+
 }
