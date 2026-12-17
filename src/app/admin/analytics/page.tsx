@@ -4,6 +4,7 @@ import {
   getAtRiskLearners,
   getBehindOnHoursLearners,
   getCohortCompletionTrend,
+  getTimeLogged,
   getTimeToComplete,
 } from '@/lib/data/reporting';
 import { AdminPlaceholderScreen } from '@/components/admin-shell/AdminPlaceholderScreen';
@@ -27,13 +28,14 @@ export default async function AdminAnalyticsPage() {
   // over the roster — each call below already batches internally across that cohort's members.
   const byCohort = await Promise.all(
     cohorts.map(async (cohort) => {
-      const [trend, timeToComplete, atRisk, behindOnHours] = await Promise.all([
+      const [trend, timeToComplete, atRisk, behindOnHours, timeLogged] = await Promise.all([
         getCohortCompletionTrend(cohort.id),
         getTimeToComplete(cohort.id),
         getAtRiskLearners(cohort.id),
         getBehindOnHoursLearners(cohort.id),
+        getTimeLogged(cohort.id),
       ]);
-      return { cohort, trend, timeToComplete, atRisk, behindOnHours };
+      return { cohort, trend, timeToComplete, atRisk, behindOnHours, timeLogged };
     }),
   );
 

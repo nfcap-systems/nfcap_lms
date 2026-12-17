@@ -1,16 +1,27 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
 import type { CohortOption } from '@/lib/data/cohorts';
 import type {
   AtRiskLearner,
   BehindOnHoursLearner,
   CohortTrendPoint,
+  TimeLoggedRow,
   TimeToComplete,
 } from '@/lib/data/reporting';
 import { Card, CardContent } from '@/components/admin-ui/card';
 import { Badge } from '@/components/admin-ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/admin-ui/table';
+import { formatTimeSpent } from '@/lib/format-time-spent';
 import {
   Select,
   SelectContent,
@@ -35,7 +46,120 @@ type CohortReport = {
   timeToComplete: TimeToComplete;
   atRisk: AtRiskLearner[];
   behindOnHours: BehindOnHoursLearner[];
+  timeLogged: TimeLoggedRow[];
 };
+
+type SortKey = 'name' | 'spent' | 'percent' | 'last';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function lastActiveLabel(at: number | null, now: number) {
+  if (at === null) return '—';
+  const days = Math.floor((now - at) / DAY_MS);
+  return days <= 0 ? 'Today' : `${days}d ago`;
+}
+
+function TimeLoggedCard({ report }: { report: CohortReport }) {
+  const [now] = useState(() => Date.now());
+  const [course, setCourse] = useState('all');
+  const [sort, setSort] = useState<SortKey>('percent');
+  const courses = [...new Map(report.timeLogged.map((r) => [r.courseSlug, r.courseTitle]))];
+  const behind = new Set(report.behindOnHours.map((b) => `${b.id}:${b.courseTitle}`));
+  const percent = (r: TimeLoggedRow) => (r.targetSeconds ? r.spentSeconds / r.targetSeconds : 0);
+  const rows = report.timeLogged
+    .filter((r) => course === 'all' || r.courseSlug === course)
+    .sort((a, b) =>
+      sort === 'name'
+        ? a.name.localeCompare(b.name)
+        : sort === 'spent'
+          ? b.spentSeconds - a.spentSeconds
+          : sort === 'last'
+            ? (a.lastActiveAt ?? 0) - (b.lastActiveAt ?? 0)
+            : percent(a) - percent(b),
+    );
+  const head = (key: SortKey, label: string) => (
+    <button
+      type="button"
+      onClick={() => setSort(key)}
+      className={sort === key ? 'font-semibold text-foreground' : undefined}
+    >
+      {label}
+      {sort === key ? ' ↑' : ''}
+    </button>
+  );
+  return (
+    <Card>
+      <CardContent className="py-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-sm font-semibold text-foreground">Time logged</div>
+            <div className="text-xs text-muted-foreground">
+              Classroom time each trainee has logged against the course&apos;s planned time. Click a
+              column to sort; least progress first by default.
+            </div>
+          </div>
+          <Select value={course} onValueChange={setCourse}>
+            <SelectTrigger className="w-56">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All courses</SelectItem>
+              {courses.map(([slug, title]) => (
+                <SelectItem key={slug} value={slug}>
+                  {title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No enrollments to report on.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{head('name', 'Trainee')}</TableHead>
+                <TableHead>Course</TableHead>
+                <TableHead>{head('spent', 'Time logged')}</TableHead>
+                <TableHead>{head('percent', 'Of planned')}</TableHead>
+                <TableHead>Hands-on</TableHead>
+                <TableHead>{head('last', 'Last active')}</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={`${r.learnerId}:${r.courseSlug}`}>
+                  <TableCell>
+                    <Link href={`/admin/learners/${r.learnerId}`} className="hover:underline">
+                      {r.name}
+                    </Link>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">{r.courseTitle}</TableCell>
+                  <TableCell>
+                    {formatTimeSpent(r.spentSeconds)} of {formatTimeSpent(r.targetSeconds)}
+                  </TableCell>
+                  <TableCell>{Math.round(percent(r) * 100)}%</TableCell>
+                  <TableCell>
+                    {r.handsOnTargetSeconds === 0
+                      ? '—'
+                      : `${formatTimeSpent(r.handsOnSeconds)} of ${formatTimeSpent(r.handsOnTargetSeconds)}`}
+                  </TableCell>
+                  <TableCell>{lastActiveLabel(r.lastActiveAt, now)}</TableCell>
+                  <TableCell>
+                    {behind.has(`${r.learnerId}:${r.courseTitle}`) && (
+                      <Badge variant="outline">Behind on weekly hours</Badge>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 export function AnalyticsView({ byCohort }: { byCohort: CohortReport[] }) {
   const [cohortId, setCohortId] = useState(byCohort[0].cohort.id);
@@ -119,6 +243,8 @@ export function AnalyticsView({ byCohort }: { byCohort: CohortReport[] }) {
           </ChartContainer>
         </CardContent>
       </Card>
+
+      <TimeLoggedCard key={report.cohort.id} report={report} />
 
       <Card>
         <CardContent className="py-4">

@@ -16,6 +16,7 @@ import { NewCourseDialog } from '@/components/admin-shell/quick-create/NewCourse
 import { NewWorkforceBoardDialog } from '@/components/admin-shell/quick-create/NewWorkforceBoardDialog';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
 import { Icon } from '@/components/icons';
+import { formatTimeSpent } from '@/lib/format-time-spent';
 import {
   ChartContainer,
   ChartTooltip,
@@ -137,6 +138,17 @@ export function DashboardView({
       if (new Date(p.enrolledAt).getTime() <= cutoff30) enrolledThirtyDaysAgo += 1;
     }
   }
+
+  // Classroom time logged by every learner across every course, from the heartbeat totals already
+  // loaded for this page. Totals to date, not "this week": the data is a running total per lesson.
+  const timeByLearner = learners.map((learner) =>
+    Object.values(progressByLearner[learner.id] ?? {}).reduce(
+      (sum, p) => sum + (p?.timeSpentSeconds ?? 0),
+      0,
+    ),
+  );
+  const totalTimeSeconds = timeByLearner.reduce((a, b) => a + b, 0);
+  const learnersWithTime = timeByLearner.filter((s) => s > 0).length;
 
   const learnersThirtyDaysAgo = learners.filter((l) => l.createdAt.getTime() <= cutoff30).length;
 
@@ -475,6 +487,32 @@ export function DashboardView({
                 <b>{kpi.value}</b>
               </div>
             ))}
+          </div>
+          <div className="panel">
+            <div className="card-head">
+              <h2>Learning time</h2>
+            </div>
+            <div className="dash-glance">
+              <span>Total logged</span>
+              <b>{formatTimeSpent(totalTimeSeconds)}</b>
+            </div>
+            <div className="dash-glance">
+              <span>Avg. per active learner</span>
+              <b>
+                {learnersWithTime === 0
+                  ? '—'
+                  : formatTimeSpent(Math.round(totalTimeSeconds / learnersWithTime))}
+              </b>
+            </div>
+            <div className="dash-glance">
+              <span>Learners with time logged</span>
+              <b>
+                {learnersWithTime} of {learners.length}
+              </b>
+            </div>
+            <Link href="/admin/analytics" className="card-foot" style={{ margin: 0 }}>
+              Time by learner <span>›</span>
+            </Link>
           </div>
           <div className="panel">
             <div className="card-head">
