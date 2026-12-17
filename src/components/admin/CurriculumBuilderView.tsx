@@ -5,7 +5,6 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Icon } from '@/components/icons';
-import { lessonTypeIcon, lessonTypeLabel } from '@/components/learner/lesson-type';
 import { Badge, Button, Card, CardContent, Dialog, Input, Textarea } from '@/components/ui';
 import {
   Select,
@@ -37,7 +36,7 @@ import { LessonCanvas, lessonToDoc, type CanvasDoc } from './course-editor/Lesso
 import { createCourseSession, cancelCourseSession } from '@/lib/actions/courseSessions';
 import type { CourseSessionForAdmin } from '@/lib/data/calendar';
 import type { CohortOption } from '@/lib/data/cohorts';
-import type { AssessmentCriterion, Course, Lesson, QuizQuestion, Section } from '@/lib/types';
+import type { AssessmentCriterion, Course, Lesson, QuizQuestion } from '@/lib/types';
 import type { BankQuestion } from '@/lib/data/quiz-bank';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/admin-ui/sheet';
 import { ThumbnailBanner } from './course-editor/ThumbnailBanner';
@@ -178,11 +177,6 @@ export function CurriculumBuilderView({
     });
   }
 
-  const selectedSection =
-    railSelection.type === 'section'
-      ? course.sections.find((s) => s.id === railSelection.sectionId)
-      : undefined;
-
   function select(selection: RailSelection) {
     void saver.flush();
     setRailSelection(selection);
@@ -283,7 +277,7 @@ export function CurriculumBuilderView({
 
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-8">
-      <aside className="hidden w-72 shrink-0 lg:block lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain">{rail}</aside>
+      <aside className="hidden w-72 shrink-0 lg:block lg:sticky lg:top-4 lg:h-[calc(100dvh-10rem)] lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:pr-4">{rail}</aside>
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <div className="flex flex-col lg:hidden">
           <SheetTrigger className="btn-secondary min-h-11 justify-center">
@@ -299,7 +293,7 @@ export function CurriculumBuilderView({
 
       <div className="min-w-0 flex-1" onBlur={() => void saver.flush()}>
         <SaveState status={saveStatus} />
-        {railSelection.type === 'general' && (
+        {(railSelection.type === 'general' || railSelection.type === 'section') && (
           <GeneralInfoPanel
             course={course}
             details={details}
@@ -362,19 +356,6 @@ export function CurriculumBuilderView({
             }
           />
         )}
-
-        {railSelection.type === 'section' &&
-          (selectedSection ? (
-            <SectionDetailPanel
-              section={selectedSection}
-              onRenameSection={() => setSectionDialog({ editSectionId: selectedSection.id })}
-              onAddLesson={() => addLessonTo(selectedSection.id)}
-              onEditLesson={openLesson}
-              onDeleteLesson={confirmDeleteLesson}
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">Section not found.</p>
-          ))}
 
         {railSelection.type === 'assessment' && (
           <AssessmentPanel
@@ -545,92 +526,6 @@ function GeneralInfoPanel({
   );
 }
 
-function SectionDetailPanel({
-  section,
-  onRenameSection,
-  onAddLesson,
-  onEditLesson,
-  onDeleteLesson,
-}: {
-  section: Section;
-  onRenameSection: () => void;
-  onAddLesson: () => void;
-  onEditLesson: (lessonId: string) => void;
-  onDeleteLesson: (lesson: Lesson) => void;
-}) {
-  return (
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold text-foreground">
-              {section.code && (
-                <span className="mr-2 font-normal text-muted-foreground">{section.code}</span>
-              )}
-              {section.title}
-            </h2>
-            <button
-              type="button"
-              onClick={onRenameSection}
-              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              aria-label="Rename section"
-            >
-              <Icon name="edit" className="size-3.5" />
-            </button>
-          </div>
-          <Button size="sm" variant="outline" onClick={onAddLesson}>
-            <Icon name="book" className="size-4" />
-            Add Lesson
-          </Button>
-        </div>
-
-        {section.lessons.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No lessons yet.</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-border">
-            {section.lessons.map((lesson) => (
-              <li key={lesson.id} className="group flex items-center gap-2.5 py-2 text-sm">
-                <Icon
-                  name={lessonTypeIcon[lesson.type]}
-                  className="size-4 shrink-0 text-muted-foreground"
-                />
-                <span className="flex-1 truncate text-foreground">
-                  {lesson.code && (
-                    <span className="mr-1.5 text-xs text-muted-foreground">{lesson.code}</span>
-                  )}
-                  {lesson.title}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {lessonTypeLabel[lesson.type]}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {lesson.durationMinutes} min
-                  {lesson.handsOnMinutes > 0 ? `, ${lesson.handsOnMinutes} min hands-on` : ''}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onEditLesson(lesson.id)}
-                  className="rounded p-1 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground group-hover:opacity-100"
-                  aria-label={`Edit ${lesson.title}`}
-                >
-                  <Icon name="edit" className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteLesson(lesson)}
-                  className="rounded p-1 text-destructive opacity-0 hover:bg-muted group-hover:opacity-100"
-                  aria-label={`Delete ${lesson.title}`}
-                >
-                  <Icon name="trash" className="size-3.5" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 
 function AssessmentPanel({
   course,

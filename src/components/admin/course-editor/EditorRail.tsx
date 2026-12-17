@@ -95,7 +95,9 @@ export function EditorRail({
         course.sections
           .filter(
             (s) =>
-              selection.type === 'lesson' && s.lessons.some((l) => l.id === selection.lessonId),
+              selection.type === 'section'
+                ? s.id === selection.sectionId
+                : selection.type === 'lesson' && s.lessons.some((l) => l.id === selection.lessonId),
           )
           .map((s) => s.id),
       ),
@@ -159,7 +161,7 @@ export function EditorRail({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSelect({ type: 'section', sectionId: section.id })}
+                  onClick={() => toggle(section.id)}
                   className="min-h-11 min-w-0 flex-1 truncate pr-2 text-left text-sm font-semibold lg:min-h-9"
                   title={section.title}
                 >
@@ -170,7 +172,8 @@ export function EditorRail({
                   onClick={() => onEditSection(section.id)}
                   className={cn(
                     iconButton,
-                    'lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100',
+                    'lg:opacity-0 lg:group-has-[:focus-visible]:opacity-100 lg:group-hover:opacity-100',
+                    open.has(section.id) && 'lg:opacity-100',
                   )}
                   aria-label={`Rename ${section.title}`}
                 >
@@ -181,7 +184,8 @@ export function EditorRail({
                   onClick={() => onDeleteSection(section)}
                   className={cn(
                     iconButton,
-                    'text-destructive lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100',
+                    'text-destructive lg:opacity-0 lg:group-has-[:focus-visible]:opacity-100 lg:group-hover:opacity-100',
+                    open.has(section.id) && 'lg:opacity-100',
                   )}
                   aria-label={`Delete ${section.title}`}
                 >
