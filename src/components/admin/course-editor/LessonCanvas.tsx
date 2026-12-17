@@ -28,6 +28,8 @@ import {
 } from '@/components/admin-ui/dropdown-menu';
 import { Icon, type IconName } from '@/components/icons';
 import { RichTextEditor } from './RichTextEditor';
+import { ImportFileDialog } from './ImportFileDialog';
+import type { ImportedBlock } from '@/lib/lesson-import';
 import { lessonTypeIcon, lessonTypeLabel } from '@/components/learner/lesson-type';
 import type { LessonDocument } from '@/lib/actions/curriculum';
 import { cn } from '@/lib/cn';
@@ -131,6 +133,7 @@ export function LessonCanvas({
   const [doc, setDoc] = useState<CanvasDoc>(() =>
     initialDoc.blocks.length > 0 ? initialDoc : { ...initialDoc, blocks: [newBlock('text')] },
   );
+  const [importAt, setImportAt] = useState<number | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   function change(patch: Partial<CanvasDoc>, now = false) {
@@ -148,6 +151,15 @@ export function LessonCanvas({
     const replace = target.type === 'text' && !target.content.trim();
     const next = doc.blocks.slice();
     next.splice(replace ? index : index + 1, replace ? 1 : 0, newBlock(type));
+    setBlocks(next);
+  }
+
+  function insertImported(index: number, imported: ImportedBlock[]) {
+    const target = doc.blocks[index];
+    const replace = target?.type === 'text' && !target.content.trim();
+    const fresh = imported.map((b) => ({ ...b, key: crypto.randomUUID(), url: '' }));
+    const next = doc.blocks.slice();
+    next.splice(replace ? index : index + 1, replace ? 1 : 0, ...fresh);
     setBlocks(next);
   }
 
@@ -234,6 +246,7 @@ export function LessonCanvas({
                 last={i === doc.blocks.length - 1}
                 onPatch={(patch) => patchBlock(block.key, patch)}
                 onInsert={(t) => insertAfter(i, t)}
+                onImport={() => setImportAt(i)}
                 onMove={(by) => setBlocks(arrayMove(doc.blocks, i, i + by))}
                 onDuplicate={() =>
                   setBlocks([
@@ -248,6 +261,11 @@ export function LessonCanvas({
           </div>
         </SortableContext>
       </DndContext>
+      <ImportFileDialog
+        open={importAt !== null}
+        onOpenChange={(o) => !o && setImportAt(null)}
+        onImported={(blocks) => importAt !== null && insertImported(importAt, blocks)}
+      />
     </div>
   );
 }
@@ -258,6 +276,7 @@ function BlockRow({
   last,
   onPatch,
   onInsert,
+  onImport,
   onMove,
   onDuplicate,
   onDelete,
@@ -267,6 +286,7 @@ function BlockRow({
   last: boolean;
   onPatch: (patch: Partial<CanvasBlock>) => void;
   onInsert: (type: ContentBlockType) => void;
+  onImport: () => void;
   onMove: (by: -1 | 1) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -300,6 +320,10 @@ function BlockRow({
                 {t.label}
               </DropdownMenuItem>
             ))}
+            <DropdownMenuItem onSelect={onImport}>
+              <Icon name="upload" className="size-4" />
+              Import from file
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>

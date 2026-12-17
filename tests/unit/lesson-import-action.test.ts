@@ -6,7 +6,7 @@ import { importLessonFile } from '@/lib/actions/lesson-import';
 
 const form = (bytes: Buffer | string, name: string) => {
   const fd = new FormData();
-  fd.set('file', new File([typeof bytes === 'string' ? Buffer.from(bytes) : bytes], name));
+  fd.set('file', new File([new Uint8Array(typeof bytes === 'string' ? Buffer.from(bytes) : bytes)], name));
   return fd;
 };
 
