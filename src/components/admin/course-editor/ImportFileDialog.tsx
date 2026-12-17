@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/admin-ui/button';
 import {
   Dialog,
@@ -26,6 +26,7 @@ export function ImportFileDialog({
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const pick = useRef<HTMLInputElement>(null);
   const [attach, setAttach] = useState(true);
 
   function close(next: boolean) {
@@ -54,25 +55,33 @@ export function ImportFileDialog({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Import from file</DialogTitle>
+          <DialogTitle>Import text from a file</DialogTitle>
           <DialogDescription>
-            Adds the text of a Word (.docx) or PDF file to this lesson, up to 10 MB. Images and
-            tables are not imported. Your existing content stays as it is.
+            Copies the text from a Word or PDF file into this lesson.
           </DialogDescription>
         </DialogHeader>
         <input
+          ref={pick}
           type="file"
+          hidden
           aria-label="File to import"
           accept=".docx,.pdf"
-          className="text-sm"
           onChange={(e) => {
             setFile(e.target.files?.[0] ?? null);
             setError('');
           }}
         />
+        <div className="flex items-center gap-3">
+          <Button variant="outline" onClick={() => pick.current?.click()} disabled={busy}>
+            Choose file
+          </Button>
+          <span className="truncate text-sm text-muted-foreground">
+            {file ? file.name : 'Word (.docx) or PDF, up to 10 MB'}
+          </span>
+        </div>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
-          Also attach the original file for learners to download
+          Also let learners download the file
         </label>
         {error && (
           <p role="alert" className="text-sm text-destructive">

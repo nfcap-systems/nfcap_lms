@@ -247,6 +247,34 @@ export function LessonCanvas({
           )}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={cn(chip, 'border-dashed hover:bg-muted')}
+            onClick={() => setImportAt(doc.blocks.length - 1)}
+          >
+            <Icon name="upload" className="size-3.5" />
+            Import text from file
+          </button>
+          <button
+            type="button"
+            className={cn(chip, 'border-dashed hover:bg-muted')}
+            onClick={() => fileInput.current?.click()}
+          >
+            <Plus className="size-3.5" />
+            Add download
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            hidden
+            aria-label="File to attach"
+            accept=".pdf,.docx,.png,.jpg,.jpeg"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void attach(file);
+            }}
+          />
           {files.map((f) => (
             <span key={f.id} className={chip}>
               <Icon name="file-text" className="size-3.5" />
@@ -263,26 +291,6 @@ export function LessonCanvas({
               </button>
             </span>
           ))}
-          <button
-            type="button"
-            className={cn(chip, 'border-dashed hover:bg-muted')}
-            onClick={() => fileInput.current?.click()}
-          >
-            <Plus className="size-3.5" />
-            Attach file
-          </button>
-          <input
-            ref={fileInput}
-            type="file"
-            hidden
-            aria-label="File to attach"
-            accept=".pdf,.docx,.png,.jpg,.jpeg"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) void attach(file);
-            }}
-          />
         </div>
         {fileError && (
           <p role="alert" className="mt-2 text-sm text-destructive">
@@ -393,7 +401,7 @@ function BlockRow({
             ))}
             <DropdownMenuItem onSelect={onImport}>
               <Icon name="upload" className="size-4" />
-              Import from file
+              Import text from file
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
