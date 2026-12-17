@@ -193,15 +193,7 @@ export function LessonCanvas({
   return (
     <div className="mx-auto w-full max-w-3xl pb-24">
       <div className="pl-16 lg:pl-14">
-        <input
-          aria-label="Lesson title"
-          className={cn(bare, 'text-2xl font-semibold')}
-          placeholder="Untitled lesson"
-          value={doc.title}
-          autoFocus={!doc.title}
-          onChange={(e) => change({ title: e.target.value })}
-        />
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className={chip}>
             <Icon name={lessonTypeIcon[type]} className="size-3.5" />
             {lessonTypeLabel[type]} lesson
@@ -297,6 +289,14 @@ export function LessonCanvas({
             {fileError}
           </p>
         )}
+        <input
+          aria-label="Lesson title"
+          className={cn(bare, 'mt-4 text-2xl font-semibold')}
+          placeholder="Untitled lesson"
+          value={doc.title}
+          autoFocus={!doc.title}
+          onChange={(e) => change({ title: e.target.value })}
+        />
       </div>
 
       <DndContext
