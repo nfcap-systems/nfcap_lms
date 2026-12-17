@@ -12,6 +12,8 @@ async function setupCourse(cohortStartDate: Date, learnerId: string) {
   const section = await prisma.section.create({
     data: { courseId: course.id, title: 'Week 1', order: 1 },
   });
+  // 2nd section: current week clamps to the section count, so week 1 is only "past" with one.
+  await prisma.section.create({ data: { courseId: course.id, title: 'Week 2', order: 2 } });
   const lesson = await prisma.lesson.create({
     data: { sectionId: section.id, title: 'L1', type: 'TEXT', durationMinutes: 60, order: 1 },
   });
@@ -34,8 +36,8 @@ describe('markHandsOnAttendance', () => {
     mockAuthUser('LEARNER', learnerId);
     const { course, lesson } = await setupCourse(new Date(Date.now() - 14 * 24 * 60 * 60 * 1000), learnerId);
 
-    const result = await markHandsOnAttendance(course.slug, learnerId, lesson.id);
-    expect(result.ok).toBe(false);
+    // requireAdmin throws (access control), per CLAUDE.md's error-handling convention.
+    await expect(markHandsOnAttendance(course.slug, learnerId, lesson.id)).rejects.toThrow();
   });
 
   it("rejects marking before the scheduled weekday has occurred", async () => {

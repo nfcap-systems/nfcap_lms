@@ -176,6 +176,8 @@ describe('canMarkHandsOnAttendance', () => {
     const section = await prisma.section.create({
       data: { courseId: course.id, title: 'Week 1', order: 1 },
     });
+    // 2nd section: current week clamps to the section count, so "a later week" needs one.
+    await prisma.section.create({ data: { courseId: course.id, title: 'Week 2', order: 2 } });
     const lesson = await prisma.lesson.create({
       data: { sectionId: section.id, title: 'L1', type: 'TEXT', durationMinutes: 60, order: 1 },
     });
