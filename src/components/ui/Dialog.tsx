@@ -1,9 +1,15 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/cn';
-import { Icon } from '@/components/icons';
+import { cn } from '@/lib/utils';
+import {
+  Dialog as AdminDialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/admin-ui/dialog';
 
 export type DialogProps = {
   open: boolean;
@@ -12,9 +18,12 @@ export type DialogProps = {
   description?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
+  /** Applied to the dialog box. Width is `sm:max-w-md`; override with e.g. `sm:max-w-5xl`. */
   className?: string;
 };
 
+/** The app's one dialog. Same props the old native-<dialog> version had, but built on the admin
+ * library's Radix dialog so every screen (learner, WIOA, admin) gets the same look and behaviour. */
 export function Dialog({
   open,
   onClose,
@@ -24,47 +33,28 @@ export function Dialog({
   footer,
   className,
 }: DialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    if (open && !node.open) node.showModal();
-    if (!open && node.open) node.close();
-  }, [open]);
-
+  // The dialog renders in a portal outside the page's `data-system` wrapper, which is where the
+  // learner/staff colour tokens live (src/app/design-tokens.css). Copy it onto the dialog so
+  // buttons and inputs inside keep that screen's accent. Only evaluated while open, in the browser.
+  const system =
+    typeof document === 'undefined'
+      ? undefined
+      : (document.querySelector('[data-system]')?.getAttribute('data-system') ?? undefined);
   return (
-    <dialog
-      ref={ref}
-      onClose={onClose}
-      onCancel={onClose}
-      onClick={(event) => {
-        if (event.target === ref.current) onClose();
-      }}
-      // `className`'s own max-w-* and `max-w-md` below are equal-specificity Tailwind utilities,
-      // so plain string concatenation (this project's `cn` has no tailwind-merge dedup) lets
-      // either one win depending on generated CSS order, not source order — so the default only
-      // appears when the caller doesn't supply its own width.
-      className={cn('modal w-full p-0', className ?? 'max-w-md')}
-    >
-      <div className="flex items-start justify-between gap-4 p-7 pb-0">
-        <div>
-          {title && <h2>{title}</h2>}
-          {description && <p>{description}</p>}
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close dialog" className="btn-icon">
-          <Icon name="x" className="h-4 w-4" />
-        </button>
-      </div>
-      {children && <div className="p-7 pt-0">{children}</div>}
-      {footer && (
-        <div
-          className="flex items-center justify-end gap-3 border-t p-7"
-          style={{ borderColor: 'var(--nfcap-border)' }}
-        >
-          {footer}
-        </div>
-      )}
-    </dialog>
+    <AdminDialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent
+        data-system={system}
+        className={cn('max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md', className)}
+        // Radix warns when a dialog has no description; a caller without one opts out explicitly.
+        {...(description ? {} : { 'aria-describedby': undefined })}
+      >
+        <DialogHeader className="pr-8">
+          <DialogTitle className={cn(!title && 'sr-only')}>{title || 'Dialog'}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        {children}
+        {footer && <DialogFooter>{footer}</DialogFooter>}
+      </DialogContent>
+    </AdminDialog>
   );
 }
