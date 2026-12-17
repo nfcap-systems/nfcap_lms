@@ -32,6 +32,8 @@ export type Lesson = {
   /** Hands-on (OJT) target minutes, separate from classroom. 0 = no hands-on component. */
   handsOnMinutes: number;
   blocks: ContentBlock[];
+  /** Files attached for learners to download. */
+  files: { id: string; name: string; size: number }[];
 };
 
 export type Section = {

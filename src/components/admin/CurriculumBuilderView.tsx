@@ -277,7 +277,9 @@ export function CurriculumBuilderView({
 
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-8">
-      <aside className="hidden w-72 shrink-0 lg:block lg:sticky lg:top-4 lg:h-[calc(100dvh-10rem)] lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:pr-4">{rail}</aside>
+      <aside className="hidden w-72 shrink-0 lg:block lg:sticky lg:top-4 lg:h-[calc(100dvh-10rem)] lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:pr-4">
+        {rail}
+      </aside>
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <div className="flex flex-col lg:hidden">
           <SheetTrigger className="btn-secondary min-h-11 justify-center">
@@ -310,6 +312,7 @@ export function CurriculumBuilderView({
             <LessonCanvas
               key={selectedLesson.id}
               lesson={selectedLesson}
+              courseSlug={course.id}
               initialDoc={drafts.get(selectedLesson.id) ?? lessonToDoc(selectedLesson)}
               onChange={(doc, opts) => {
                 drafts.set(selectedLesson.id, doc);
@@ -525,7 +528,6 @@ function GeneralInfoPanel({
     </div>
   );
 }
-
 
 function AssessmentPanel({
   course,

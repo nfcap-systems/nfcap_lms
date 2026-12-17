@@ -21,11 +21,12 @@ export function ImportFileDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onImported: (blocks: ImportedBlock[], file: File) => void;
+  onImported: (blocks: ImportedBlock[], file: File, attach: boolean) => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [attach, setAttach] = useState(true);
 
   function close(next: boolean) {
     if (busy) return;
@@ -45,7 +46,7 @@ export function ImportFileDialog({
     const res = await importLessonFile(fd);
     setBusy(false);
     if (!res.ok) return setError(res.error);
-    onImported(res.blocks, file);
+    onImported(res.blocks, file, attach);
     close(false);
   }
 
@@ -69,6 +70,10 @@ export function ImportFileDialog({
             setError('');
           }}
         />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
+          Also attach the original file for learners to download
+        </label>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

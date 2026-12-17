@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -30,6 +31,7 @@ import { Icon, type IconName } from '@/components/icons';
 import { RichTextEditor } from './RichTextEditor';
 import { ImportFileDialog } from './ImportFileDialog';
 import type { ImportedBlock } from '@/lib/lesson-import';
+import { addLessonFile, removeLessonFile } from '@/lib/actions/lesson-files';
 import { lessonTypeIcon, lessonTypeLabel } from '@/components/learner/lesson-type';
 import type { LessonDocument } from '@/lib/actions/curriculum';
 import { cn } from '@/lib/cn';
@@ -123,10 +125,12 @@ function MinutesInput({
  * docs/superpowers/specs/2026-12-16-course-editor-design.md, "Lesson canvas". */
 export function LessonCanvas({
   lesson,
+  courseSlug,
   initialDoc,
   onChange,
 }: {
   lesson: Lesson;
+  courseSlug: string;
   initialDoc: CanvasDoc;
   onChange: (doc: CanvasDoc, opts: { now: boolean }) => void;
 }) {
@@ -134,6 +138,27 @@ export function LessonCanvas({
     initialDoc.blocks.length > 0 ? initialDoc : { ...initialDoc, blocks: [newBlock('text')] },
   );
   const [importAt, setImportAt] = useState<number | null>(null);
+  const router = useRouter();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState(lesson.files);
+  const [fileError, setFileError] = useState('');
+
+  async function attach(file: File) {
+    setFileError('');
+    const fd = new FormData();
+    fd.set('file', file);
+    const res = await addLessonFile(courseSlug, lesson.id, fd);
+    if (!res.ok) return setFileError(res.error);
+    setFiles((f) => [...f, res.file]);
+    router.refresh();
+  }
+  async function detach(id: string) {
+    setFileError('');
+    const res = await removeLessonFile(courseSlug, id);
+    if (!res.ok) return setFileError('Could not remove that file.');
+    setFiles((f) => f.filter((x) => x.id !== id));
+    router.refresh();
+  }
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   function change(patch: Partial<CanvasDoc>, now = false) {
@@ -221,6 +246,49 @@ export function LessonCanvas({
             </button>
           )}
         </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {files.map((f) => (
+            <span key={f.id} className={chip}>
+              <Icon name="file-text" className="size-3.5" />
+              <span className="max-w-48 truncate" title={f.name}>
+                {f.name}
+              </span>
+              <button
+                type="button"
+                aria-label={`Remove ${f.name}`}
+                className="-mr-2 grid size-9 place-items-center rounded-full hover:bg-muted lg:size-6"
+                onClick={() => detach(f.id)}
+              >
+                <X className="size-3.5" />
+              </button>
+            </span>
+          ))}
+          <button
+            type="button"
+            className={cn(chip, 'border-dashed hover:bg-muted')}
+            onClick={() => fileInput.current?.click()}
+          >
+            <Plus className="size-3.5" />
+            Attach file
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            hidden
+            aria-label="File to attach"
+            accept=".pdf,.docx,.png,.jpg,.jpeg"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void attach(file);
+            }}
+          />
+        </div>
+        {fileError && (
+          <p role="alert" className="mt-2 text-sm text-destructive">
+            {fileError}
+          </p>
+        )}
       </div>
 
       <DndContext
@@ -264,7 +332,10 @@ export function LessonCanvas({
       <ImportFileDialog
         open={importAt !== null}
         onOpenChange={(o) => !o && setImportAt(null)}
-        onImported={(blocks) => importAt !== null && insertImported(importAt, blocks)}
+        onImported={(blocks, file, withFile) => {
+          if (importAt !== null) insertImported(importAt, blocks);
+          if (withFile) void attach(file);
+        }}
       />
     </div>
   );
