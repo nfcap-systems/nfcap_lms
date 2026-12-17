@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from '@/components/admin-ui/select';
 import { Textarea } from '@/components/admin-ui/textarea';
-import { Badge, StateCard } from '@/components/ui';
+import { Badge, DataTable, StateCard } from '@/components/ui';
 import { Icon } from '@/components/icons';
 
 const AUDIENCE_OPTIONS: { value: AnnouncementAudience; label: string }[] = [
@@ -190,24 +190,16 @@ export function AnnouncementsView({
           </div>
           {latest ? (
             <>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Channel</th>
-                    <th>Delivered</th>
-                    <th>Opened</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>In-app</td>
-                    <td>
-                      {latest.audienceSize} / {latest.audienceSize}
-                    </td>
-                    <td>{latest.readCount}</td>
-                  </tr>
-                </tbody>
-              </table>
+              <DataTable
+                rows={[latest]}
+                rowKey={(a) => a.id}
+                paginate={false}
+                columns={[
+                  { header: 'Channel', cell: () => 'In-app' },
+                  { header: 'Delivered', cell: (a) => `${a.audienceSize} / ${a.audienceSize}` },
+                  { header: 'Opened', cell: (a) => a.readCount },
+                ]}
+              />
               <div style={{ marginTop: 14, fontSize: 12, color: 'var(--ink-muted)' }}>
                 Email delivery isn&apos;t built yet — announcements are in-app only until a sending
                 domain is verified.

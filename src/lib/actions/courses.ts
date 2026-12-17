@@ -26,9 +26,22 @@ function revalidateCourseLists() {
 export type NewCourseInput = {
   title: string;
   description: string;
-  category: string;
+  /** Optional for now — the Add course dialog doesn't ask for it. */
+  category?: string;
+  /** Omit to use the default pathway; the New course dialog only asks when more than one exists. */
+  pathwayId?: string;
   access: CourseAccess;
 };
+
+export type PathwayOption = { id: string; name: string; isDefault: boolean };
+
+export async function getPathwayOptions(): Promise<PathwayOption[]> {
+  await requireAdmin();
+  return prisma.pathway.findMany({
+    select: { id: true, name: true, isDefault: true },
+    orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+  });
+}
 
 /** Appends a wholly new course to the end of the pathway (Curriculum Builder scope note,
  * docs/product/PRODUCT_CONTEXT.md Section 8 — one per-course authoring tool, no course reordering). */
@@ -42,6 +55,11 @@ export async function createCourse(input: NewCourseInput): Promise<{ slug: strin
     slug = `${baseSlug}-${n++}`;
   }
 
+  const pathway = input.pathwayId
+    ? await prisma.pathway.findUnique({ where: { id: input.pathwayId }, select: { id: true } })
+    : await prisma.pathway.findFirst({ where: { isDefault: true }, select: { id: true } });
+  if (!pathway) throw new Error('That pathway no longer exists.');
+
   const maxOrder = await prisma.course.aggregate({ _max: { pathwayOrder: true } });
   const pathwayOrder = (maxOrder._max.pathwayOrder ?? 0) + 1;
 
@@ -50,9 +68,8 @@ export async function createCourse(input: NewCourseInput): Promise<{ slug: strin
       slug,
       title: input.title,
       description: input.description,
-      category: input.category,
-      // Single seeded pathway until the multi-pathway decision lands (docs/build/PHASE_1_DB_ACCESS_DECISION.md).
-      pathwayId: 'default-pathway',
+      category: input.category?.trim() || 'General',
+      pathwayId: pathway.id,
       access:
         input.access === 'restricted' ? PrismaCourseAccess.RESTRICTED : PrismaCourseAccess.OPEN,
       pathwayOrder,
@@ -79,7 +96,9 @@ export async function setCourseAccess(slug: string, access: CourseAccess): Promi
   await requireAdmin();
   await prisma.course.update({
     where: { slug },
-    data: { access: access === 'restricted' ? PrismaCourseAccess.RESTRICTED : PrismaCourseAccess.OPEN },
+    data: {
+      access: access === 'restricted' ? PrismaCourseAccess.RESTRICTED : PrismaCourseAccess.OPEN,
+    },
   });
   revalidateCourseLists();
 }

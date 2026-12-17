@@ -24,9 +24,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         data-system="staff"
         style={{ '--sidebar-width': 'calc(var(--spacing) * 68)' } as CSSProperties}
       >
-        <AppSidebar showPendingReview />
+        <AppSidebar showPendingReview showQuickCreate={false} showInbox={false} />
         <SidebarInset>
           <AdminHeader
+            showInbox
             headerMenus={
               <Suspense fallback={<NotificationsBellSkeleton />}>
                 <ResolvedStaffHeaderMenus />

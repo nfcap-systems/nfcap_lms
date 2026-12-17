@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { Badge, Button, Card, CardContent, ProgressBar } from '@/components/ui';
+import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { CourseProgress } from '@/lib/data/progress';
 import { courseDurationMinutes, courseLessonCount, type Course } from '@/lib/types';
@@ -15,6 +15,7 @@ const CATALOG_PHOTOS = [
   '/images/learner/tile-installation.jpg',
 ];
 
+/** Same card shell as My Learning's ContinueLearningCard (`.cl-card`), for the Explore catalog. */
 export function ExploreCourseCard({
   course,
   progress,
@@ -32,61 +33,65 @@ export function ExploreCourseCard({
   const canSelfEnroll = course.access === 'open' || unlocked;
   const lessonCount = courseLessonCount(course);
   const done = progress?.completedLessonIds.length ?? 0;
+  const percent = lessonCount > 0 ? Math.round((done / lessonCount) * 100) : 0;
   const hours = Math.round((courseDurationMinutes(course) / 60) * 10) / 10;
 
   return (
-    <Card className="flex flex-col overflow-hidden">
-      <Image
-        src={CATALOG_PHOTOS[photoIndex % CATALOG_PHOTOS.length]}
-        alt=""
-        width={400}
-        height={128}
-        style={{ width: '100%', height: 128, objectFit: 'cover', display: 'block' }}
-      />
-      <CardContent className="flex flex-1 flex-col gap-4">
-        <div className="flex items-start justify-between gap-3">
-          <Badge tone="neutral">{course.category}</Badge>
-          {course.access === 'restricted' ? (
-            <Badge tone="restricted">
-              <Icon name="lock" className="size-3" />
-              Restricted
-            </Badge>
-          ) : (
-            <Badge tone="info">Open</Badge>
+    <div className="cl-card">
+      <div className="cl-card-top">
+        <Image
+          src={CATALOG_PHOTOS[photoIndex % CATALOG_PHOTOS.length]}
+          alt=""
+          width={180}
+          height={128}
+          className="cl-card-thumb"
+        />
+        <div className="cl-card-body">
+          <div className="cl-card-badges">
+            <span className="catalog-pill">{course.category}</span>
+            {course.access === 'restricted' ? (
+              <Badge tone="restricted" className="ml-auto">
+                <Icon name="lock" className="size-3" />
+                Restricted
+              </Badge>
+            ) : (
+              <Badge tone="info" className="ml-auto">
+                Open
+              </Badge>
+            )}
+          </div>
+          <div className="cl-card-title">{course.title}</div>
+          <p className="line-clamp-2 text-xs leading-relaxed text-[var(--ink-muted)]">
+            {course.description}
+          </p>
+          {enrolled && (
+            <div className="cl-card-progress-row">
+              <span className="lbl">
+                {done} of {lessonCount} lessons
+              </span>
+              <div className="bar-wrap">
+                <div className="bar">
+                  <div className="fill" style={{ width: `${percent}%` }} />
+                </div>
+              </div>
+              <span className="lbl">{percent}%</span>
+            </div>
           )}
         </div>
-
-        <div>
-          <h3 className="text-base font-semibold text-[var(--ink)]">{course.title}</h3>
-          <p className="mt-1 text-sm text-[var(--ink-muted)]">{course.description}</p>
-        </div>
-
-        {enrolled ? (
-          <ProgressBar
-            value={done}
-            max={lessonCount}
-            label={`${done} of ${lessonCount} lessons`}
-            showPercentage
-          />
-        ) : (
-          <div className="mt-auto flex items-center gap-4 text-xs text-[var(--ink-muted)]">
-            <span className="inline-flex items-center gap-1">
-              <Icon name="book" className="size-3.5" />
-              {lessonCount} lessons
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Icon name="clock" className="size-3.5" />
-              {hours}h
-            </span>
-          </div>
-        )}
-
+      </div>
+      <div className="cl-card-foot justify-between">
+        <span className="inline-flex items-center gap-3">
+          <span className="inline-flex items-center gap-1">
+            <Icon name="book" className="size-3.5" />
+            {lessonCount} lessons
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Icon name="clock" className="size-3.5" />
+            {hours}h
+          </span>
+        </span>
         {enrolled && canSelfEnroll ? (
-          <Button
-            size="sm"
-            className="w-full"
-            onClick={() => router.push(`/learner/courses/${course.id}`)}
-          >
+          <Button size="sm" onClick={() => router.push(`/learner/courses/${course.id}`)}>
             Continue
             <Icon name="arrow-right" className="size-4" />
           </Button>
@@ -94,18 +99,17 @@ export function ExploreCourseCard({
           <Button
             size="sm"
             variant="outline"
-            className="w-full"
             onClick={() => router.push(`/learner/courses/${course.id}`)}
           >
             View course
           </Button>
         ) : (
-          <Button size="sm" variant="outline" className="w-full" disabled>
+          <Button size="sm" variant="outline" disabled>
             <Icon name="lock" className="size-4" />
             Assigned by NFCAP
           </Button>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

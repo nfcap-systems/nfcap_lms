@@ -10,14 +10,7 @@ import type { LearnerRecord } from '@/lib/data/learners';
 import type { AdminCourse } from '@/lib/data/courses';
 import type { CourseProgress } from '@/lib/data/progress';
 import type { LearnerFundingStatus } from '@/lib/data/wioa';
-import {
-  Badge,
-  DataTableCard,
-  DataTableCardHeader,
-  Pagination,
-  RowActionsMenu,
-  StateCard,
-} from '@/components/ui';
+import { Badge, DataTable, DataTableCard, DataTableCardHeader, StateCard } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
 import {
   Select,
@@ -27,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/admin-ui/select';
 import { Icon } from '@/components/icons';
+import { downloadCsvFile } from '@/lib/download';
 
 type RowStatus = 'pending' | 'complete' | 'active' | 'funding';
 
@@ -93,8 +87,8 @@ export function LearnersRosterView({
   const [cohortFilter, setCohortFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | RowStatus>('all');
   const [fundingFilter, setFundingFilter] = useState<'all' | LearnerFundingStatus>('all');
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
+  const [view, setView] = useState<'list' | 'grid'>('list');
 
   const rows: LearnerRow[] = useMemo(
     () =>
@@ -196,31 +190,6 @@ export function LearnersRosterView({
     [rows],
   );
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  function toggleRow(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleAllOnPage() {
-    const pageIds = pageRows.map((r) => r.learner.id);
-    const allSelected = pageIds.every((id) => selected.has(id));
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const id of pageIds) {
-        if (allSelected) next.delete(id);
-        else next.add(id);
-      }
-      return next;
-    });
-  }
-
   function exportCsv() {
     const header = ['Name', 'Email', 'Pathway', 'Cohort', 'Courses', 'Status', 'Funding'];
     const csvRows = filtered.map((row) =>
@@ -239,13 +208,7 @@ export function LearnersRosterView({
         .join(','),
     );
     const csv = [header.join(','), ...csvRows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `learners-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsvFile(`learners-${new Date().toISOString().slice(0, 10)}.csv`, csv);
   }
 
   if (rows.length === 0) {
@@ -257,9 +220,6 @@ export function LearnersRosterView({
       />
     );
   }
-
-  const allOnPageSelected =
-    pageRows.length > 0 && pageRows.every((r) => selected.has(r.learner.id));
 
   return (
     <div className="flex flex-col gap-4">
@@ -423,57 +383,50 @@ export function LearnersRosterView({
               </SelectContent>
             </Select>
           </div>
-        </div>
-
-        <div className="dt-selrow">
-          <span className="dt-selcount">{selected.size} selected</span>
-          {/* Grid view isn't built — List stays the only working mode, same honest-disclosure
-              pattern as the other disabled controls on this page. */}
           <div className="viewtoggle">
-            <button type="button" className="on" aria-label="List view">
+            <button
+              type="button"
+              className={view === 'list' ? 'on' : undefined}
+              aria-label="List view"
+              aria-pressed={view === 'list'}
+              onClick={() => setView('list')}
+            >
               <Icon name="list" className="h-3.5 w-3.5" />
             </button>
-            <button type="button" aria-label="Grid view" disabled title="Not yet built">
+            <button
+              type="button"
+              className={view === 'grid' ? 'on' : undefined}
+              aria-label="Grid view"
+              aria-pressed={view === 'grid'}
+              onClick={() => setView('grid')}
+            >
               <Icon name="grid" className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th className="tcol-check">
-                <span
-                  className="tcheck"
-                  aria-label="Select all"
-                  role="checkbox"
-                  aria-checked={allOnPageSelected}
-                  tabIndex={0}
-                  onClick={toggleAllOnPage}
-                  onKeyDown={(e) => e.key === 'Enter' && toggleAllOnPage()}
-                  style={allOnPageSelected ? { background: 'var(--nfcap-accent)' } : undefined}
-                />
-              </th>
-              <th>Learner</th>
-              <th>Pathway / Cohort</th>
-              <th>Courses</th>
-              <th>Status</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={6}
-                  style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--ink-muted)' }}
-                >
-                  No learners found.
-                </td>
-              </tr>
-            ) : (
-              pageRows.map((row) => {
-                const isSelected = selected.has(row.learner.id);
+        {view === 'grid' ? (
+          filtered.length === 0 ? (
+            <div
+              style={{
+                padding: '40px 20px',
+                textAlign: 'center',
+                fontSize: 13.5,
+                color: 'var(--ink-muted)',
+              }}
+            >
+              No learners found.
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                gap: 16,
+                padding: 16,
+              }}
+            >
+              {filtered.map((row) => {
                 const badge =
                   row.rowStatus === 'funding'
                     ? {
@@ -482,68 +435,102 @@ export function LearnersRosterView({
                       }
                     : rowStatusBadge[row.rowStatus];
                 return (
-                  <tr key={row.learner.id}>
-                    <td className="tcol-check">
-                      <span
-                        className="tcheck"
-                        aria-label="Select row"
-                        role="checkbox"
-                        aria-checked={isSelected}
-                        tabIndex={0}
-                        onClick={() => toggleRow(row.learner.id)}
-                        onKeyDown={(e) => e.key === 'Enter' && toggleRow(row.learner.id)}
-                        style={isSelected ? { background: 'var(--nfcap-accent)' } : undefined}
-                      />
-                    </td>
-                    <td>
-                      <Link href={`/admin/learners/${row.learner.id}`} className="rowname">
-                        <div className="av-wrap">
-                          <div className="av">{getInitials(row.learner.name)}</div>
-                          <div className={`av-dot ${row.activityTier}`} />
-                        </div>
-                        <div>
-                          <div>{row.learner.name}</div>
-                          <div className="meta">{row.learner.email}</div>
-                        </div>
-                      </Link>
-                    </td>
-                    <td>
-                      <div className="rowpathway">
-                        {row.pathway ?? '—'}
-                        <div className="sub">{row.cohortName ?? 'No cohort'}</div>
+                  <Link
+                    key={row.learner.id}
+                    href={`/admin/learners/${row.learner.id}`}
+                    className="panel"
+                    style={{ textAlign: 'left', display: 'block' }}
+                  >
+                    <div className="rowname" style={{ marginBottom: 10 }}>
+                      <div className="av-wrap">
+                        <div className="av">{getInitials(row.learner.name)}</div>
+                        <div className={`av-dot ${row.activityTier}`} />
                       </div>
-                    </td>
-                    <td>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 14.5 }}>{row.learner.name}</div>
+                        <div className="meta">{row.learner.email}</div>
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        color: 'var(--ink-muted)',
+                        lineHeight: 1.6,
+                        marginBottom: 8,
+                      }}
+                    >
+                      {row.pathway ?? '—'} · {row.cohortName ?? 'No cohort'}
+                      <br />
                       {row.enrolledCount} of {row.totalCourses} enrolled
-                    </td>
-                    <td>
-                      <Badge tone={badge.tone}>{badge.label}</Badge>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <RowActionsMenu label={`Actions for ${row.learner.name}`}>
-                        <DropdownMenuItem
-                          onSelect={() => router.push(`/admin/learners/${row.learner.id}`)}
-                        >
-                          <Icon name="chevron-right" className="h-4 w-4" />
-                          View learner
-                        </DropdownMenuItem>
-                      </RowActionsMenu>
-                    </td>
-                  </tr>
+                    </div>
+                    <Badge tone={badge.tone}>{badge.label}</Badge>
+                  </Link>
                 );
-              })
+              })}
+            </div>
+          )
+        ) : (
+          <DataTable
+            rows={filtered}
+            rowKey={(r) => r.learner.id}
+            selectable
+            pageSize={PAGE_SIZE}
+            page={page}
+            onPageChange={setPage}
+            empty="No learners found."
+            columns={[
+              {
+                header: 'Learner',
+                cell: (row) => (
+                  <Link href={`/admin/learners/${row.learner.id}`} className="rowname">
+                    <div className="av-wrap">
+                      <div className="av">{getInitials(row.learner.name)}</div>
+                      <div className={`av-dot ${row.activityTier}`} />
+                    </div>
+                    <div>
+                      <div>{row.learner.name}</div>
+                      <div className="meta">{row.learner.email}</div>
+                    </div>
+                  </Link>
+                ),
+              },
+              {
+                header: 'Pathway / Cohort',
+                cell: (row) => (
+                  <div className="rowpathway">
+                    {row.pathway ?? '—'}
+                    <div className="sub">{row.cohortName ?? 'No cohort'}</div>
+                  </div>
+                ),
+              },
+              {
+                header: 'Courses',
+                cell: (row) => `${row.enrolledCount} of ${row.totalCourses} enrolled`,
+              },
+              {
+                header: 'Status',
+                cell: (row) => {
+                  const badge =
+                    row.rowStatus === 'funding'
+                      ? {
+                          tone: fundingTone[row.fundingStatus],
+                          label: fundingLabel[row.fundingStatus],
+                        }
+                      : rowStatusBadge[row.rowStatus];
+                  return <Badge tone={badge.tone}>{badge.label}</Badge>;
+                },
+              },
+            ]}
+            rowActionsLabel={(row) => `Actions for ${row.learner.name}`}
+            rowActions={(row) => (
+              <DropdownMenuItem onSelect={() => router.push(`/admin/learners/${row.learner.id}`)}>
+                <Icon name="chevron-right" className="h-4 w-4" />
+                View learner
+              </DropdownMenuItem>
             )}
-          </tbody>
-        </table>
-
-        <div className="dt-footer">
-          <span className="dt-selcount">
-            {filtered.length} learner{filtered.length === 1 ? '' : 's'}
-          </span>
-        </div>
+          />
+        )}
       </DataTableCard>
-
-      {pageCount > 1 && <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />}
     </div>
   );
 }

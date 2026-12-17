@@ -27,7 +27,7 @@ import type {
 import type { ContactType, WioaEligibilityStatus } from '@/generated/prisma/enums';
 import { Icon } from '@/components/icons';
 import { WIOA_STATUS_LABEL } from '@/lib/wioa/status';
-import { RowActionsMenu } from '@/components/ui';
+import { DataTable, RowActionsMenu } from '@/components/ui';
 import { Badge } from '@/components/admin-ui/badge';
 import { Button } from '@/components/admin-ui/button';
 import { Card, CardContent } from '@/components/admin-ui/card';
@@ -790,10 +790,6 @@ function ActiveCasesPanel({
 }: {
   cases: { id: string; learnerName: string; status: WioaEligibilityStatus }[];
 }) {
-  const [page, setPage] = useState(1);
-  const pageCount = Math.max(1, Math.ceil(cases.length / CASES_PAGE_SIZE));
-  const pageRows = cases.slice((page - 1) * CASES_PAGE_SIZE, page * CASES_PAGE_SIZE);
-
   return (
     <Card>
       <CardContent className="flex flex-col gap-3">
@@ -801,62 +797,26 @@ function ActiveCasesPanel({
         {cases.length === 0 ? (
           <p className="text-sm text-muted-foreground">No open cases matched to this board.</p>
         ) : (
-          <>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Learner</th>
-                  <th>Stage</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((c) => (
-                  <tr key={c.id}>
-                    <td>{c.learnerName}</td>
-                    <td>
-                      <span
-                        className={
-                          FUNDED_CASE_STATUSES.includes(c.status)
-                            ? 'badge-complete'
-                            : 'badge-pending'
-                        }
-                      >
-                        {WIOA_STATUS_LABEL[c.status]}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="table-footer">
-              <span>
-                Showing {pageRows.length} of {cases.length}
-              </span>
-              <span>
-                Page {page} of {pageCount}
-              </span>
-            </div>
-            {pageCount > 1 && (
-              <div style={{ display: 'flex', justifyContent: 'center', gap: 6 }}>
-                <button
-                  type="button"
-                  className="dtbtn"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="dtbtn"
-                  onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
-                  disabled={page === pageCount}
-                >
-                  Next
-                </button>
-              </div>
-            )}
-          </>
+          <DataTable
+            rows={cases}
+            rowKey={(c) => c.id}
+            pageSize={CASES_PAGE_SIZE}
+            columns={[
+              { header: 'Learner', cell: (c) => c.learnerName },
+              {
+                header: 'Stage',
+                cell: (c) => (
+                  <span
+                    className={
+                      FUNDED_CASE_STATUSES.includes(c.status) ? 'badge-complete' : 'badge-pending'
+                    }
+                  >
+                    {WIOA_STATUS_LABEL[c.status]}
+                  </span>
+                ),
+              },
+            ]}
+          />
         )}
 
         <div style={{ borderTop: '1px solid var(--nfcap-border)', paddingTop: 14, marginTop: 2 }}>

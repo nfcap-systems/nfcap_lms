@@ -112,7 +112,8 @@
   --nfcap-border: oklch(0.922 0 0);
   --nfcap-sidebar-bg: oklch(0.985 0 0);
   --nfcap-sidebar-fg: oklch(0.145 0 0);
-  --nfcap-sidebar-accent-bg: oklch(0.97 0 0);
+  --nfcap-sidebar-accent-bg: oklch(0.92 0 0);
+  --sidebar-accent: oklch(0.92 0 0);
   --nfcap-sidebar-border: oklch(0.922 0 0);
   --nfcap-sidebar-primary: oklch(0.205 0 0);
   --nfcap-sidebar-primary-fg: oklch(0.985 0 0);
@@ -124,4 +125,13 @@
   --space-md: 14px;
   --space-lg: 20px;
   --space-xl: 32px;
+
+  /* Chart colours (indigo / teal / amber / red) — the accent is black here, which made donuts
+     and score charts solid black. Only charts use these; buttons/nav keep the graphite accent. */
+  --chart-1: #5b4fe9;
+  --chart-teal: #0d9488;
+  --chart-approved: #5b4fe9;
+  --chart-pending: #f5a524;
+  --chart-rejected: #ef4444;
+  --chart-accent: #5b4fe9;
 }

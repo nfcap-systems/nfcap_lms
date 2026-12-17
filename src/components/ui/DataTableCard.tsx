@@ -16,18 +16,18 @@ export function DataTableCard({ className, ...props }: HTMLAttributes<HTMLDivEle
 
 export function DataTableCardHeader({
   title,
-  description,
+  description: _description,
   actions,
   className,
   ...props
 }: HTMLAttributes<HTMLDivElement> & { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
     <div className={cn('dtcard-head', className)} {...props}>
-      <div>
-        <div className="dtcard-title">{title}</div>
-        {description && <div className="dtcard-desc">{description}</div>}
-      </div>
-      {actions && <div className="dtcard-actions">{actions}</div>}
+      {/* The page's own heading already says this — the in-card title/description duplicated it,
+          so only the search/actions row shows. Title stays for screen readers; `description` is
+          accepted but intentionally not rendered. */}
+      <h2 className="sr-only">{title}</h2>
+      {actions && <div className="dtcard-actions ml-auto">{actions}</div>}
     </div>
   );
 }

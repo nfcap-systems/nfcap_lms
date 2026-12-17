@@ -1,5 +1,7 @@
+'use client';
+
 import Link from 'next/link';
-import { Badge, StateCard } from '@/components/ui';
+import { Badge, DataTable, StateCard } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { WioaReportingSummary } from '@/lib/data/wioa';
 import { WIOA_STATUS_LABEL } from '@/lib/wioa/status';
@@ -238,34 +240,32 @@ export function WioaReportsView({
                 <div className="dtcard-head">
                   <div className="dtcard-title">By workforce board</div>
                 </div>
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Workforce board</th>
-                      <th>Cases funded</th>
-                      <th>Approval rate</th>
-                      <th>Avg time to approval</th>
-                      <th>Total requested</th>
-                      <th>Total approved</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {boardPerformance.map((b) => (
-                      <tr key={b.boardName}>
-                        <td>{b.boardName}</td>
-                        <td>{b.fundedCases}</td>
-                        <td>{formatPercent(b.fundingConversionRate)}</td>
-                        <td>{formatDays(b.avgDaysToApproval)}</td>
-                        <td>
-                          {b.totalRequestedAmount > 0
-                            ? formatCurrency(b.totalRequestedAmount)
-                            : '—'}
-                        </td>
-                        <td>{formatCurrency(b.totalApprovedAmount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <DataTable
+                  rows={boardPerformance}
+                  rowKey={(b) => b.boardName}
+                  paginate={false}
+                  columns={[
+                    { header: 'Workforce board', cell: (b) => b.boardName },
+                    { header: 'Cases funded', cell: (b) => b.fundedCases },
+                    {
+                      header: 'Approval rate',
+                      cell: (b) => formatPercent(b.fundingConversionRate),
+                    },
+                    {
+                      header: 'Avg time to approval',
+                      cell: (b) => formatDays(b.avgDaysToApproval),
+                    },
+                    {
+                      header: 'Total requested',
+                      cell: (b) =>
+                        b.totalRequestedAmount > 0 ? formatCurrency(b.totalRequestedAmount) : '—',
+                    },
+                    {
+                      header: 'Total approved',
+                      cell: (b) => formatCurrency(b.totalApprovedAmount),
+                    },
+                  ]}
+                />
               </div>
             </section>
           )}

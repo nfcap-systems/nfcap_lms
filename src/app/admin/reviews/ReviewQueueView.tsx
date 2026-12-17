@@ -4,11 +4,10 @@ import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
+  DataTable,
   DataTableCard,
   DataTableCardHeader,
   DataTableFilters,
-  Pagination,
-  RowActionsMenu,
   StateCard,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
@@ -22,6 +21,7 @@ import {
 import { Icon } from '@/components/icons';
 import { bulkApproveEvidence } from '@/lib/actions/progress';
 import { timeAgo } from '@/lib/time-ago';
+import { downloadCsvFile } from '@/lib/download';
 
 export type ReviewQueueRow = {
   evidenceId: string;
@@ -82,8 +82,6 @@ export function ReviewQueueView({
   }, [rows, courseFilter, sort, search]);
 
   const oldestAge = rows.length > 0 ? timeAgo(rows[0].submittedAt) : null;
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   function exportCsv() {
     const header = ['Learner', 'Course', 'Submitted', 'Photos'];
@@ -96,28 +94,7 @@ export function ReviewQueueView({
     const csv = [header, ...csvRows]
       .map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(','))
       .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `review-queue-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function toggleRow(evidenceId: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(evidenceId)) next.delete(evidenceId);
-      else next.add(evidenceId);
-      return next;
-    });
-  }
-
-  function toggleAll() {
-    setSelected((prev) =>
-      prev.size === filtered.length ? new Set() : new Set(filtered.map((r) => r.evidenceId)),
-    );
+    downloadCsvFile(`review-queue-${new Date().toISOString().slice(0, 10)}.csv`, csv);
   }
 
   function bulkApprove() {
@@ -308,104 +285,55 @@ export function ReviewQueueView({
           </div>
         </DataTableFilters>
 
-        <div className="dt-selrow">
-          <span className="dt-selcount">{selected.size} selected</span>
-        </div>
-
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th className="tcol-check">
-                <input
-                  type="checkbox"
-                  className="tcheck"
-                  aria-label="Select all"
-                  checked={filtered.length > 0 && selected.size === filtered.length}
-                  onChange={toggleAll}
-                />
-              </th>
-              <th>Learner</th>
-              <th>Course</th>
-              <th>Submitted</th>
-              <th>Attachment</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.map((row) => (
-              <tr key={row.evidenceId}>
-                <td className="tcol-check">
-                  <input
-                    type="checkbox"
-                    className="tcheck"
-                    aria-label={`Select ${row.learnerName}`}
-                    checked={selected.has(row.evidenceId)}
-                    onChange={() => toggleRow(row.evidenceId)}
-                  />
-                </td>
-                <td>{row.learnerName}</td>
-                <td>{row.courseTitle}</td>
-                <td>{timeAgo(row.submittedAt)}</td>
-                <td>
-                  {row.fileCount > 0 ? (
-                    <span
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        color: 'var(--nfcap-accent)',
-                        fontWeight: 600,
-                        fontSize: 12.5,
-                      }}
-                    >
-                      <Icon name="image" className="h-3.5 w-3.5" />
-                      {row.fileCount} photo{row.fileCount === 1 ? '' : 's'}
-                    </span>
-                  ) : (
-                    <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>No attachment</span>
-                  )}
-                </td>
-                <td style={{ textAlign: 'right' }}>
-                  <RowActionsMenu label={`Actions for ${row.learnerName}'s submission`}>
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        router.push(`/admin/learners/${row.learnerId}/review/${row.courseId}`)
-                      }
-                    >
-                      <Icon name="chevron-right" className="h-4 w-4" />
-                      Review submission
-                    </DropdownMenuItem>
-                  </RowActionsMenu>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {filtered.length === 0 ? (
-          <div
-            style={{
-              padding: '40px 20px',
-              textAlign: 'center',
-              fontSize: 13.5,
-              color: 'var(--ink-muted)',
-            }}
-          >
-            No submissions match this filter.
-          </div>
-        ) : (
-          <div className="dt-footer">
-            <span>
-              Showing {pageRows.length} of {filtered.length}
-            </span>
-            <span>
-              Page {page} of {pageCount}
-            </span>
-          </div>
-        )}
+        <DataTable
+          rows={filtered}
+          rowKey={(r) => r.evidenceId}
+          selectable
+          pageSize={PAGE_SIZE}
+          page={page}
+          onPageChange={setPage}
+          selected={selected}
+          onSelectedChange={setSelected}
+          empty="No submissions match this filter."
+          columns={[
+            { header: 'Learner', cell: (row) => row.learnerName },
+            { header: 'Course', cell: (row) => row.courseTitle },
+            { header: 'Submitted', cell: (row) => timeAgo(row.submittedAt) },
+            {
+              header: 'Attachment',
+              cell: (row) =>
+                row.fileCount > 0 ? (
+                  <span
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      color: 'var(--nfcap-accent)',
+                      fontWeight: 600,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <Icon name="image" className="h-3.5 w-3.5" />
+                    {row.fileCount} photo{row.fileCount === 1 ? '' : 's'}
+                  </span>
+                ) : (
+                  <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>No attachment</span>
+                ),
+            },
+          ]}
+          rowActionsLabel={(row) => `Actions for ${row.learnerName}'s submission`}
+          rowActions={(row) => (
+            <DropdownMenuItem
+              onSelect={() =>
+                router.push(`/admin/learners/${row.learnerId}/review/${row.courseId}`)
+              }
+            >
+              <Icon name="chevron-right" className="h-4 w-4" />
+              Review submission
+            </DropdownMenuItem>
+          )}
+        />
       </DataTableCard>
-
-      {pageCount > 1 && <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />}
     </div>
   );
 }

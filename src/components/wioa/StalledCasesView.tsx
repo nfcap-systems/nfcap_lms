@@ -5,10 +5,10 @@ import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/icons';
 import {
   Badge,
+  DataTable,
   DataTableCard,
   DataTableCardHeader,
   DataTableFilters,
-  RowActionsMenu,
   StateCard,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
@@ -22,6 +22,7 @@ import {
 import type { StatusTone } from '@/components/ui/Badge';
 import type { StalledCase } from '@/lib/data/wioa';
 import { WIOA_STATUS_LABEL, WIOA_STATUS_PHASE, type WioaUiPhase } from '@/lib/wioa/status';
+import { downloadCsvFile } from '@/lib/download';
 
 const PHASE_TONE: Record<WioaUiPhase, StatusTone> = {
   Registration: 'neutral',
@@ -77,21 +78,12 @@ export function StalledCasesView({
     });
   }, [cases, boardFilter, search]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
-  const pageRows = filtered.slice((page - 1) * 10, page * 10);
-
   const longestStalled = cases[0]?.daysStalled ?? 0;
   const pctOfTotal =
     totalCaseCount === 0 ? 0 : Math.round((cases.length / totalCaseCount) * 100 * 10) / 10;
 
   function exportCsv() {
-    const blob = new Blob([toCsv(filtered)], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `stalled-cases-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsvFile(`stalled-cases-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(filtered));
   }
 
   if (cases.length === 0) {
@@ -189,87 +181,55 @@ export function StalledCasesView({
           </div>
         </DataTableFilters>
 
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Case</th>
-              <th>Workforce board</th>
-              <th>Status</th>
-              <th>Stalled since</th>
-              <th>Likely cause</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.map((c) => {
-              const phase = WIOA_STATUS_PHASE[c.status];
-              return (
-                <tr key={c.id}>
-                  <td>
-                    <div className="rowname">
-                      <div className="av-wrap">
-                        <div className="av">{initials(c.learnerName)}</div>
-                      </div>
-                      <div>
-                        <div>{c.learnerName}</div>
-                        <div className="meta">{c.courseTitle}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <div className="rowboard">{c.boardName ?? 'No workforce board matched'}</div>
-                  </td>
-                  <td>
-                    <Badge tone={PHASE_TONE[phase]}>{WIOA_STATUS_LABEL[c.status]}</Badge>
-                  </td>
-                  <td>
-                    <span className="stalled-tag">{c.daysStalled} days</span>
-                  </td>
-                  <td>{c.likelyCause}</td>
-                  <td style={{ textAlign: 'right' }}>
-                    <RowActionsMenu label={`Actions for ${c.learnerName}`}>
-                      <DropdownMenuItem onSelect={() => router.push(`/coordinator/${c.id}`)}>
-                        <Icon name="chevron-right" className="h-4 w-4" />
-                        View case
-                      </DropdownMenuItem>
-                    </RowActionsMenu>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-
-        <div className="dt-footer">
-          <span>
-            Showing {pageRows.length} of {filtered.length}
-          </span>
-          <span>
-            Page {page} of {pageCount}
-          </span>
-        </div>
+        <DataTable
+          rows={filtered}
+          rowKey={(c) => c.id}
+          page={page}
+          onPageChange={setPage}
+          columns={[
+            {
+              header: 'Case',
+              cell: (c) => (
+                <div className="rowname">
+                  <div className="av-wrap">
+                    <div className="av">{initials(c.learnerName)}</div>
+                  </div>
+                  <div>
+                    <div>{c.learnerName}</div>
+                    <div className="meta">{c.courseTitle}</div>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              header: 'Workforce board',
+              cell: (c) => (
+                <div className="rowboard">{c.boardName ?? 'No workforce board matched'}</div>
+              ),
+            },
+            {
+              header: 'Status',
+              cell: (c) => (
+                <Badge tone={PHASE_TONE[WIOA_STATUS_PHASE[c.status]]}>
+                  {WIOA_STATUS_LABEL[c.status]}
+                </Badge>
+              ),
+            },
+            {
+              header: 'Stalled since',
+              cell: (c) => <span className="stalled-tag">{c.daysStalled} days</span>,
+            },
+            { header: 'Likely cause', cell: (c) => c.likelyCause },
+          ]}
+          rowActionsLabel={(c) => `Actions for ${c.learnerName}`}
+          rowActions={(c) => (
+            <DropdownMenuItem onSelect={() => router.push(`/coordinator/${c.id}`)}>
+              <Icon name="chevron-right" className="h-4 w-4" />
+              View case
+            </DropdownMenuItem>
+          )}
+        />
       </DataTableCard>
-
-      {pageCount > 1 && (
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 6 }}>
-          <button
-            type="button"
-            className="dtbtn"
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-          >
-            Previous
-          </button>
-          <button
-            type="button"
-            className="dtbtn"
-            onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
-            disabled={page === pageCount}
-          >
-            Next
-          </button>
-        </div>
-      )}
     </div>
   );
 }

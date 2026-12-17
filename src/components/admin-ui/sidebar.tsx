@@ -16,7 +16,7 @@ import {
 } from '@/components/admin-ui/sheet';
 import { Skeleton } from '@/components/admin-ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/admin-ui/tooltip';
-import { PanelLeftIcon } from 'lucide-react';
+import { ArrowLeftToLineIcon, ArrowRightToLineIcon, PanelLeftIcon } from 'lucide-react';
 
 const SIDEBAR_COOKIE_NAME = 'sidebar_state';
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
@@ -242,28 +242,26 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
   );
 }
 
+/** Round edge button beside the logo (replaces the old header trigger + drag rail on desktop). */
 function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
-  const { toggleSidebar } = useSidebar();
+  const { toggleSidebar, state } = useSidebar();
+  const Icon = state === 'collapsed' ? ArrowRightToLineIcon : ArrowLeftToLineIcon;
 
   return (
     <button
       data-sidebar="rail"
       data-slot="sidebar-rail"
       aria-label="Toggle Sidebar"
-      tabIndex={-1}
-      onClick={toggleSidebar}
       title="Toggle Sidebar"
+      onClick={toggleSidebar}
       className={cn(
-        'absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2',
-        'in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize',
-        '[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize',
-        'group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar',
-        '[[data-side=left][data-collapsible=offcanvas]_&]:-right-2',
-        '[[data-side=right][data-collapsible=offcanvas]_&]:-left-2',
+        'absolute top-[15px] -right-3 z-30 hidden size-[18px] items-center justify-center rounded-full border border-sidebar-border bg-background text-muted-foreground shadow-sm hover:text-foreground sm:flex',
         className,
       )}
       {...props}
-    />
+    >
+      <Icon className="size-3" />
+    </button>
   );
 }
 
