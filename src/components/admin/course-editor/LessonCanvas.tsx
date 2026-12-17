@@ -208,7 +208,7 @@ export function LessonCanvas({
               onChange={(n) => change({ durationMinutes: n })}
             />
           </label>
-          {doc.handsOnMinutes > 0 ? (
+          {doc.handsOnMinutes > 0 && (
             <span className={chip}>
               <Hammer className="size-3.5" />
               Hands-on
@@ -227,50 +227,13 @@ export function LessonCanvas({
                 <X className="size-3.5" />
               </button>
             </span>
-          ) : (
-            <button
-              type="button"
-              className={cn(chip, 'border-dashed hover:bg-muted')}
-              onClick={() => change({ handsOnMinutes: 30 }, true)}
-            >
-              <Plus className="size-3.5" />
-              Add hands-on time
-            </button>
           )}
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className={cn(chip, 'border-dashed hover:bg-muted')}
-            onClick={() => setImportAt(doc.blocks.length - 1)}
-          >
-            <Icon name="upload" className="size-3.5" />
-            Import text from file
-          </button>
-          <button
-            type="button"
-            className={cn(chip, 'border-dashed hover:bg-muted')}
-            onClick={() => fileInput.current?.click()}
-          >
-            <Plus className="size-3.5" />
-            Add download
-          </button>
-          <input
-            ref={fileInput}
-            type="file"
-            hidden
-            aria-label="File to attach"
-            accept=".pdf,.docx,.png,.jpg,.jpeg"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) void attach(file);
-            }}
-          />
-        </div>
-        {files.length > 0 && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Downloads</span>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {files.length > 0 && (
+              <span className="text-xs font-medium text-muted-foreground">Downloads</span>
+            )}
             {files.map((f) => (
               <span key={f.id} className={chip}>
                 <Icon name="file-text" className="size-3.5" />
@@ -288,7 +251,47 @@ export function LessonCanvas({
               </span>
             ))}
           </div>
-        )}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {doc.handsOnMinutes === 0 && (
+              <button
+                type="button"
+                className={cn(chip, 'border-dashed hover:bg-muted')}
+                onClick={() => change({ handsOnMinutes: 30 }, true)}
+              >
+                <Plus className="size-3.5" />
+                Add hands-on time
+              </button>
+            )}
+            <button
+              type="button"
+              className={cn(chip, 'border-dashed hover:bg-muted')}
+              onClick={() => setImportAt(doc.blocks.length - 1)}
+            >
+              <Icon name="upload" className="size-3.5" />
+              Import text from file
+            </button>
+            <button
+              type="button"
+              className={cn(chip, 'border-dashed hover:bg-muted')}
+              onClick={() => fileInput.current?.click()}
+            >
+              <Plus className="size-3.5" />
+              Add download
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              hidden
+              aria-label="File to attach"
+              accept=".pdf,.docx,.png,.jpg,.jpeg"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void attach(file);
+              }}
+            />
+          </div>
+        </div>
         {fileError && (
           <p role="alert" className="mt-2 text-sm text-destructive">
             {fileError}
