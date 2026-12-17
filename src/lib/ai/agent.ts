@@ -16,7 +16,12 @@ export function getLessonAssistantAgent(): Agent {
     id: 'lesson-assistant',
     name: 'Lesson Assistant',
     instructions: 'You are a lesson assistant.',
-    model: { providerId: 'moonshot', modelId: AI_MODEL_ID, url: 'https://api.moonshot.ai/v1', apiKey },
+    model: {
+      providerId: 'moonshot',
+      modelId: AI_MODEL_ID,
+      url: 'https://api.moonshot.ai/v1',
+      apiKey,
+    },
   });
   return cached;
 }
