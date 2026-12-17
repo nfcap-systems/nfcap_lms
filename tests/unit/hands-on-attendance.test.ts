@@ -15,7 +15,7 @@ async function setupCourse(cohortStartDate: Date, learnerId: string) {
   // 2nd section: current week clamps to the section count, so week 1 is only "past" with one.
   await prisma.section.create({ data: { courseId: course.id, title: 'Week 2', order: 2 } });
   const lesson = await prisma.lesson.create({
-    data: { sectionId: section.id, title: 'L1', type: 'TEXT', durationMinutes: 60, order: 1 },
+    data: { sectionId: section.id, title: 'L1', type: 'TEXT', durationMinutes: 60, handsOnMinutes: 60, order: 1 },
   });
   await prisma.lessonScheduleBlock.create({
     data: { lessonId: lesson.id, weekday: 'FRIDAY', kind: 'HANDS_ON', minutes: 60, order: 1 },
