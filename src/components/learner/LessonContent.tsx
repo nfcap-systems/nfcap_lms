@@ -1,4 +1,5 @@
 import { Icon } from '@/components/icons';
+import { listRows } from '@/lib/list-items';
 import { renderRichText } from '@/lib/rich-text';
 import type { ContentBlock, Lesson } from '@/lib/types';
 
@@ -36,20 +37,18 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
     case 'header-3':
       return <h3 className="text-base font-semibold text-[var(--ink)]">{block.content}</h3>;
     case 'bullet-list':
-      return (
-        <ul className="list-disc space-y-1 pl-5 text-base leading-relaxed text-[var(--ink)]">
-          {block.items.map((item, i) => (
-            <li key={i}>{item}</li>
-          ))}
-        </ul>
-      );
     case 'numbered-list':
       return (
-        <ol className="list-decimal space-y-1 pl-5 text-base leading-relaxed text-[var(--ink)]">
-          {block.items.map((item, i) => (
-            <li key={i}>{item}</li>
+        <ul className="space-y-1 text-base leading-relaxed text-[var(--ink)]">
+          {listRows(block.items, block.type === 'numbered-list').map((r, i) => (
+            <li key={i} className="flex gap-2" style={{ paddingLeft: r.depth * 24 }}>
+              <span className="w-6 shrink-0 text-right tabular-nums text-[var(--ink-muted)]" aria-hidden>
+                {r.marker}
+              </span>
+              <span>{r.text}</span>
+            </li>
           ))}
-        </ol>
+        </ul>
       );
     case 'image':
       return (

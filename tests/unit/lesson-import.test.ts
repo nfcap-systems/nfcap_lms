@@ -42,3 +42,13 @@ describe('textToBlocks', () => {
     expect(textToBlocks('  ')).toEqual([]);
   });
 });
+
+describe('nested lists', () => {
+  it('keeps nesting as leading tabs and still reads the text after a nested list', () => {
+    const html =
+      '<ol><li>One<ul><li>Sub a</li><li>Sub b</li></ul></li><li>Two</li></ol><p>After</p>';
+    const blocks = htmlToBlocks(html);
+    expect(blocks[0]).toMatchObject({ type: 'numbered-list', items: ['One', '\tSub a', '\tSub b', 'Two'] });
+    expect(blocks[1].content).toBe('After');
+  });
+});

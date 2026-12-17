@@ -72,19 +72,53 @@ function paragraph(html: string): ImportedBlock | null {
   return { type: 'text', content: JSON.stringify(doc), items: [] };
 }
 
+/** Walks a (possibly nested) list that starts just after its opening tag. A nested item is stored with one
+ * leading tab per level (see src/lib/list-items.ts), so the block shape stays a flat string[]. */
+function listItems(html: string, start: number): { items: string[]; end: number } {
+  const items: string[] = [];
+  const tok = /<(\/?)(ul|ol|li)(?:\s[^>]*)?>/gi;
+  tok.lastIndex = start;
+  let depth = 1;
+  let level = 0;
+  let pos = start;
+  let buf = '';
+  const flush = () => {
+    const text = plain(runs(buf)).trim();
+    if (text) items.push('\t'.repeat(level) + text);
+    buf = '';
+  };
+  for (let m = tok.exec(html); m; m = tok.exec(html)) {
+    buf += html.slice(pos, m.index);
+    pos = tok.lastIndex;
+    flush();
+    if (m[2].toLowerCase() !== 'li') depth += m[1] ? -1 : 1;
+    if (depth === 0) break;
+    level = depth - 1;
+  }
+  return { items, end: pos };
+}
+
 export function htmlToBlocks(html: string): ImportedBlock[] {
   const blocks: ImportedBlock[] = [];
-  const re = /<(h[1-6]|p|ul|ol)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
-  for (const m of html.matchAll(re)) {
+  const open = /<(h[1-6]|p|ul|ol)(?:\s[^>]*)?>/gi;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
     const tag = m[1].toLowerCase();
-    const inner = m[2];
+    let items: string[] = [];
+    let inner = '';
+    if (tag === 'ul' || tag === 'ol') {
+      const r = listItems(html, open.lastIndex);
+      items = r.items;
+      open.lastIndex = r.end;
+    } else {
+      const close = html.toLowerCase().indexOf(`</${tag}>`, open.lastIndex);
+      if (close < 0) break;
+      inner = html.slice(open.lastIndex, close);
+      open.lastIndex = close + tag.length + 3;
+    }
     if (tag === 'p') {
       const b = paragraph(inner);
       if (b) blocks.push(b);
     } else if (tag === 'ul' || tag === 'ol') {
-      const items = [...inner.matchAll(/<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/gi)]
-        .map((li) => plain(runs(li[1])).trim())
-        .filter(Boolean);
       if (items.length) {
         blocks.push({
           type: tag === 'ul' ? 'bullet-list' : 'numbered-list',
