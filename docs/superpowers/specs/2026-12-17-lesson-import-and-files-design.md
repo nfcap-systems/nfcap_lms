@@ -20,14 +20,14 @@ Images, tables, old `.doc`, OCR, file reordering, per-file permissions, replacin
 **Import is server-side, one action.** `importLessonFile(formData)` checks admin + magic bytes
 (`PK` zip header + `word/` for docx, `%PDF` for pdf) + 10 MB, extracts text, and returns a
 Tiptap JSON string. Nothing is stored for import alone.
-- docx: `mammoth` → HTML → Tiptap JSON (`@tiptap/html` `generateJSON` with the same StarterKit
-  extensions the editor uses, so unknown markup is dropped by the schema).
-- pdf: `unpdf` → text → paragraphs split on blank lines, built as Tiptap JSON by hand.
-- The result goes through the existing `parseRichText` path, so rendering/safety is unchanged.
-- **My call:** the import becomes **one rich-text block** (headings and lists live inside it as
-  Tiptap nodes), inserted where the `+` was clicked, same replace-if-empty rule as `insertAfter`.
-  Simpler than splitting into many typed blocks, and fully editable. Check that `rich-text.tsx`
-  renders lists; add if missing.
+- docx: `mammoth` → HTML → blocks, via a small tokenizer in `src/lib/lesson-import.ts` (mammoth output
+  is simple machine-made HTML; no HTML-parser dependency exists and none is added).
+- pdf: `unpdf` → text → one text block per blank-line-separated paragraph.
+- **Changed after reading the code:** the editor has lists switched off inside text blocks and
+  `rich-text.tsx` renders no lists, so lists cannot live in a rich-text block. The import produces the
+  editor's existing block types: `header-1..3` (plain text), `text` (Tiptap JSON only when it has
+  bold/italic, else plain), `bullet-list`/`numbered-list` (`items[]`, plain text, so bold inside a list
+  item is lost). Blocks are inserted at the clicked spot, same replace-if-empty rule as `insertAfter`.
 - The import dialog has a checkbox "Also attach the original file" (on by default). It calls the
   Files upload below.
 
@@ -50,7 +50,7 @@ lesson content in `LessonPlayerView`, each a download link.
 
 ## Constraints
 - Migration touches the shared dev DB: I ask before applying; `prisma migrate status` before merge.
-- New deps: `mammoth`, `unpdf`, `@tiptap/html` (matching existing tiptap 3.x).
+- New deps: `mammoth`, `unpdf`.
 - Tests only on the Docker test DB (`npm test`), never Supabase.
 
 ## Left to the builder
