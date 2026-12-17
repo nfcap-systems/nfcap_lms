@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { lessonToText, MAX_LESSON_CHARS } from '@/lib/ai/lesson-text';
 import { isOutOfScope } from '@/lib/ai/prefilter';
 import { MAX_MESSAGES, WINDOW_MS, allowMessage, resetRateLimitForTests } from '@/lib/ai/rate-limit';
-import type { Lesson } from '@/lib/types';
+import { summarizeProgress } from '@/lib/ai/progress-tool';
+import { GENERAL_REFUSAL, NOT_FOUND, QUIZ_REDIRECT, isLessonGrounded } from '@/lib/ai/protocol';
+import type { CourseProgress } from '@/lib/data/progress';
+import type { Course, Lesson } from '@/lib/types';
 
 describe('isOutOfScope', () => {
   it.each([
@@ -47,5 +50,51 @@ describe('lessonToText', () => {
       ],
     } as unknown as Lesson;
     expect(lessonToText(big).length).toBe(MAX_LESSON_CHARS);
+  });
+});
+
+describe('isLessonGrounded', () => {
+  it('cites only lesson-grounded answers', () => {
+    expect(isLessonGrounded('Thinset is a mortar.', false)).toBe(true);
+    expect(isLessonGrounded(NOT_FOUND, false)).toBe(false);
+    expect(isLessonGrounded(`${QUIZ_REDIRECT} Good luck.`, false)).toBe(false);
+    expect(isLessonGrounded(GENERAL_REFUSAL, false)).toBe(false);
+    expect(isLessonGrounded('You have done 2 lessons.', true)).toBe(false);
+    expect(isLessonGrounded('  ', false)).toBe(false);
+  });
+});
+
+describe('summarizeProgress', () => {
+  const course = {
+    id: 'c',
+    title: 'Course',
+    sections: [
+      {
+        lessons: [
+          { id: 'l1', title: 'One' },
+          { id: 'l2', title: 'Two' },
+        ],
+      },
+    ],
+  } as unknown as Course;
+  it('finds the next incomplete lesson and counts', () => {
+    const r = summarizeProgress(course, {
+      completedLessonIds: ['l1'],
+      timeSpentSeconds: 5400,
+    } as unknown as CourseProgress);
+    expect(r).toMatchObject({
+      lessonsCompleted: 1,
+      lessonsTotal: 2,
+      quizPassed: false,
+      hoursLogged: 1.5,
+    });
+    expect(r.nextLesson).toEqual({ title: 'Two', href: '/learner/courses/c/learn/l2' });
+  });
+  it('has no next lesson when all are done', () => {
+    const r = summarizeProgress(course, {
+      completedLessonIds: ['l1', 'l2'],
+      timeSpentSeconds: 0,
+    } as unknown as CourseProgress);
+    expect(r.nextLesson).toBeNull();
   });
 });

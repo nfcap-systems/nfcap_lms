@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { getLessonAssistantAgent } from '@/lib/ai/agent';
 import { lessonToText } from '@/lib/ai/lesson-text';
+import { buildInstructions } from '@/lib/ai/prompt';
+import { makeProgressTool } from '@/lib/ai/progress-tool';
+import { TRAILER_SEPARATOR, isLessonGrounded } from '@/lib/ai/protocol';
 import { OUT_OF_SCOPE_REPLY, isOutOfScope } from '@/lib/ai/prefilter';
 import { allowMessage } from '@/lib/ai/rate-limit';
 import { getCourseBySlug } from '@/lib/data/courses';
@@ -77,15 +80,27 @@ export async function POST(request: Request) {
           : { role: 'assistant' as const, content: m.content },
       ),
       {
-        // Placeholder prompt — Step 3 replaces it with the full rules.
-        instructions: `Answer only from the lesson text below.\n\n${lessonToText(lesson)}`,
+        // Stop button (client abort) and a hard ceiling — Kimi latency spikes to 30–50s at times.
+        abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(45_000)]),
+        instructions: buildInstructions(lessonToText(lesson)),
+        toolsets: { progress: { getMyProgress: makeProgressTool(course, progress) } },
       },
     );
     const enc = new TextEncoder();
     const body = new ReadableStream<Uint8Array>({
       async start(controller) {
         try {
-          for await (const chunk of result.textStream) controller.enqueue(enc.encode(chunk));
+          let answer = '';
+          for await (const chunk of result.textStream) {
+            answer += chunk;
+            controller.enqueue(enc.encode(chunk));
+          }
+          // Citation is added here, not by the model, and only for lesson-grounded answers.
+          if (isLessonGrounded(answer, (await result.toolCalls).length > 0)) {
+            controller.enqueue(
+              enc.encode(TRAILER_SEPARATOR + JSON.stringify({ cite: lesson.title })),
+            );
+          }
           controller.close();
         } catch (e) {
           controller.error(e);
