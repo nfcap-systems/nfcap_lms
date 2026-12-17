@@ -127,6 +127,7 @@ export function CalendarView({
     return new Date(n.getFullYear(), n.getMonth(), 1);
   });
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  const [detail, setDetail] = useState<CalendarEvent | null>(null);
 
   // `useState(initialEvents)` only seeds state on first mount — `router.refresh()` re-runs the
   // server page and passes a new `initialEvents` array, but a mounted client component never
@@ -158,6 +159,15 @@ export function CalendarView({
       const list = map.get(key) ?? [];
       if (!list.includes(e.source)) list.push(e.source);
       map.set(key, list);
+    }
+    return map;
+  }, [events]);
+
+  const eventsByDay = useMemo(() => {
+    const map = new Map<string, CalendarEvent[]>();
+    for (const e of events) {
+      const key = dayKey(e.startsAt);
+      map.set(key, [...(map.get(key) ?? []), e]);
     }
     return map;
   }, [events]);
@@ -356,6 +366,10 @@ export function CalendarView({
                   const outside = day.getMonth() !== month.getMonth();
                   const selected = selectedDay !== null && sameDay(day, selectedDay);
                   const sources = (sourcesByDay.get(dayKey(day)) ?? []).slice(0, 3);
+                  const dayEvents = eventsByDay.get(dayKey(day)) ?? [];
+                  // A day with events takes its first event type's colour (the dots show the rest).
+                  const tint =
+                    !selected && sources.length > 0 ? SOURCE_TAG_STYLE[sources[0]].ink : null;
                   return (
                     <button
                       key={day.toISOString()}
@@ -366,10 +380,33 @@ export function CalendarView({
                         month: 'long',
                         day: 'numeric',
                       })}
-                      className={`cal-day${outside ? ' out' : ''}${selected ? ' sel' : ''}${sameDay(day, new Date()) ? ' today' : ''}`}
+                      className={`cal-day${day.getDay() === 0 ? ' tip-l' : day.getDay() === 6 ? ' tip-r' : ''}${outside ? ' out' : ''}${selected ? ' sel' : ''}${sameDay(day, new Date()) ? ' today' : ''}`}
                       onClick={() => setSelectedDay(selected ? null : day)}
+                      style={
+                        tint
+                          ? {
+                              background: `color-mix(in srgb, ${tint} 16%, white)`,
+                              color: tint,
+                              fontWeight: 700,
+                            }
+                          : undefined
+                      }
                     >
                       <span>{day.getDate()}</span>
+                      {dayEvents.length > 0 && (
+                        <span className="cal-tip" role="tooltip">
+                          {dayEvents.slice(0, 4).map((e) => (
+                            <span key={e.id} className="cal-tip-row">
+                              <i style={{ background: SOURCE_TAG_STYLE[e.source].ink }} />
+                              <b>{e.title}</b>
+                              <small>
+                                {SOURCE_LABEL[e.source]} · {formatTimeRange(e)}
+                              </small>
+                            </span>
+                          ))}
+                          {dayEvents.length > 4 && <small>+{dayEvents.length - 4} more</small>}
+                        </span>
+                      )}
                       <span className="cal-dots">
                         {sources.map((src) => (
                           <i
@@ -426,6 +463,9 @@ export function CalendarView({
                       <span className="srctag" style={{ background: tag.bg, color: tag.ink }}>
                         {SOURCE_LABEL[event.source]}
                       </span>
+                      <Button variant="ghost" size="sm" onClick={() => setDetail(event)}>
+                        Details
+                      </Button>
                       {event.meetingLink && (
                         <Button
                           variant="secondary"
@@ -494,6 +534,8 @@ export function CalendarView({
         }
       />
 
+      <EventDetailDialog event={detail} onClose={() => setDetail(null)} />
+
       <Dialog
         open={confirmDeleteId !== null}
         onClose={() => setConfirmDeleteId(null)}
@@ -521,6 +563,58 @@ export function CalendarView({
         }
       />
     </div>
+  );
+}
+
+function EventDetailDialog({
+  event,
+  onClose,
+}: {
+  event: CalendarEvent | null;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const tag = event ? SOURCE_TAG_STYLE[event.source] : null;
+  return (
+    <Dialog open={event !== null} onClose={onClose} title={event?.title ?? ''}>
+      {event && tag && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 14 }}>
+          <span
+            className="srctag"
+            style={{ background: tag.bg, color: tag.ink, alignSelf: 'flex-start' }}
+          >
+            {SOURCE_LABEL[event.source]}
+          </span>
+          <div>
+            <div style={{ fontWeight: 600 }}>
+              {event.startsAt.toLocaleDateString('en-US', {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric',
+              })}
+            </div>
+            <div style={{ color: 'var(--ink-muted)', marginTop: 2 }}>{formatTimeRange(event)}</div>
+          </div>
+          {event.notes && <p style={{ whiteSpace: 'pre-wrap' }}>{event.notes}</p>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            {event.meetingLink && (
+              <Button
+                onClick={() => window.open(event.meetingLink!, '_blank', 'noopener,noreferrer')}
+              >
+                Join link
+              </Button>
+            )}
+            {!event.meetingLink && event.href && (
+              <Button onClick={() => router.push(event.href!)}>View</Button>
+            )}
+            <Button variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+          </div>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -572,8 +666,8 @@ function PersonalEventDialog({
         <Field label="Title" htmlFor="pce-title">
           <Input id="pce-title" name="title" defaultValue={editing?.title} required />
         </Field>
-        <div style={{ display: 'flex', gap: 12 }}>
-          <Field label="Start" htmlFor="pce-start" className="flex-1">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Field label="Start" htmlFor="pce-start">
             <Input
               id="pce-start"
               name="startsAt"
@@ -582,7 +676,7 @@ function PersonalEventDialog({
               required
             />
           </Field>
-          <Field label="End (optional)" htmlFor="pce-end" className="flex-1">
+          <Field label="End (optional)" htmlFor="pce-end">
             <Input
               id="pce-end"
               name="endsAt"

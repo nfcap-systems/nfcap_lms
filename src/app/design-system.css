@@ -5453,8 +5453,68 @@ button.resrow {
   gap: 3px;
   cursor: pointer;
 }
+.cal-day {
+  position: relative;
+}
 .cal-day:hover {
   border-color: var(--nfcap-border);
+}
+/* Hover/focus card listing that day's events. */
+.cal-tip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: max-content;
+  min-width: 170px;
+  max-width: 240px;
+  padding: 10px 12px;
+  border: 1px solid var(--nfcap-border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgba(20, 33, 61, 0.16);
+  text-align: left;
+  font-weight: 400;
+  pointer-events: none;
+}
+.cal-day.tip-l .cal-tip {
+  left: 0;
+  transform: none;
+}
+.cal-day.tip-r .cal-tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.cal-day:hover .cal-tip,
+.cal-day:focus-visible .cal-tip {
+  display: block;
+}
+.cal-tip-row {
+  display: grid;
+  grid-template-columns: 8px 1fr;
+  column-gap: 8px;
+  align-items: baseline;
+}
+.cal-tip-row + .cal-tip-row {
+  margin-top: 8px;
+}
+.cal-tip-row i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.cal-tip-row b {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.cal-tip-row small {
+  grid-column: 2;
+  font-size: 11.5px;
+  color: var(--ink-muted);
 }
 .cal-day.out {
   background: transparent;
