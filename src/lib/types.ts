@@ -34,6 +34,8 @@ export type Lesson = {
   blocks: ContentBlock[];
   /** Files attached for learners to download. */
   files: { id: string; name: string; size: number }[];
+  /** See src/lib/course-thumbnails.ts. */
+  thumbnail?: string | null;
 };
 
 export type Section = {

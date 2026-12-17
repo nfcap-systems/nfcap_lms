@@ -276,8 +276,8 @@ export function CurriculumBuilderView({
   );
 
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-4">
-      <aside className="hidden w-72 shrink-0 lg:block lg:sticky lg:top-4 lg:h-[calc(100dvh-10rem)] lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:pr-4">
+    <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:flex-row lg:gap-0">
+      <aside className="hidden w-72 shrink-0 lg:block lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:bg-sidebar lg:p-3">
         {rail}
       </aside>
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -293,7 +293,10 @@ export function CurriculumBuilderView({
         </SheetContent>
       </Sheet>
 
-      <div className="min-w-0 flex-1" onBlur={() => void saver.flush()}>
+      <div
+        className="min-w-0 flex-1 lg:overflow-y-auto lg:px-8 lg:py-6 lg:pr-16"
+        onBlur={() => void saver.flush()}
+      >
         <SaveState status={saveStatus} />
         {(railSelection.type === 'general' || railSelection.type === 'section') && (
           <GeneralInfoPanel

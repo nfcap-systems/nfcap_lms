@@ -25,18 +25,22 @@ export default async function CurriculumBuilderPage({
   if (!course) notFound();
 
   return (
-    <div className="-mt-6 flex flex-col gap-2">
-      <EditorTopBar course={course} />
-      <CurriculumBuilderView
-        course={course}
-        criteria={criteria}
-        bankQuestions={bankQuestions}
-        sessions={sessions}
-        cohortOptions={cohortOptions}
-        initialSectionId={section}
-        initialLessonId={lesson}
-        newLesson={newLesson === '1'}
-      />
+    <div className="fixed inset-0 z-40 flex flex-col bg-background">
+      <div className="h-12 shrink-0 border-b">
+        <EditorTopBar course={course} />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 lg:overflow-hidden lg:p-0">
+        <CurriculumBuilderView
+          course={course}
+          criteria={criteria}
+          bankQuestions={bankQuestions}
+          sessions={sessions}
+          cohortOptions={cohortOptions}
+          initialSectionId={section}
+          initialLessonId={lesson}
+          newLesson={newLesson === '1'}
+        />
+      </div>
     </div>
   );
 }

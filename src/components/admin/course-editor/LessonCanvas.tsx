@@ -17,6 +17,10 @@ import {
   Copy,
   GripVertical,
   Hammer,
+  ImageIcon,
+  Video,
+  Paperclip,
+  Settings,
   Plus,
   Trash2,
   X,
@@ -36,6 +40,8 @@ import { lessonTypeIcon, lessonTypeLabel } from '@/components/learner/lesson-typ
 import type { LessonDocument } from '@/lib/actions/curriculum';
 import { cn } from '@/lib/cn';
 import { deriveLessonType } from '@/lib/derive-lesson-type';
+import { listRows } from '@/lib/list-items';
+import { ThumbnailBanner } from './ThumbnailBanner';
 import type { ContentBlockType, Lesson } from '@/lib/types';
 
 type CanvasBlock = {
@@ -87,6 +93,9 @@ const bare =
   'doc-field w-full border-0 bg-transparent p-0 text-foreground outline-none placeholder:text-muted-foreground/60';
 const chip =
   'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs text-muted-foreground focus-within:border-primary lg:min-h-8';
+
+const railButton =
+  'relative grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:size-9';
 
 function MinutesInput({
   value,
@@ -142,6 +151,7 @@ export function LessonCanvas({
   const fileInput = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState(lesson.files);
   const [fileError, setFileError] = useState('');
+  const [panel, setPanel] = useState<'settings' | 'files' | null>(null);
 
   async function attach(file: File) {
     setFileError('');
@@ -191,115 +201,19 @@ export function LessonCanvas({
   const type = deriveLessonType(lesson.type, doc.blocks);
 
   return (
-    <div className="w-full max-w-3xl pb-24">
+    <div className="mx-auto w-full max-w-3xl pb-24">
       <div className="pl-16 lg:pl-12">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={chip}>
-            <Icon name={lessonTypeIcon[type]} className="size-3.5" />
-            {lessonTypeLabel[type]} lesson
-          </span>
-          <label className={chip}>
-            <Clock className="size-3.5" />
-            Classroom
-            <MinutesInput
-              label="Classroom"
-              min={1}
-              value={doc.durationMinutes}
-              onChange={(n) => change({ durationMinutes: n })}
-            />
-          </label>
-          {doc.handsOnMinutes > 0 && (
-            <span className={chip}>
-              <Hammer className="size-3.5" />
-              Hands-on
-              <MinutesInput
-                label="Hands-on"
-                min={1}
-                value={doc.handsOnMinutes}
-                onChange={(n) => change({ handsOnMinutes: n })}
-              />
-              <button
-                type="button"
-                aria-label="Remove hands-on time"
-                className="-mr-2 grid size-9 place-items-center rounded-full hover:bg-muted lg:size-6"
-                onClick={() => change({ handsOnMinutes: 0 }, true)}
-              >
-                <X className="size-3.5" />
-              </button>
-            </span>
-          )}
+        <div className="mb-4">
+          <ThumbnailBanner
+            compact
+            slug={courseSlug}
+            thumbnail={lesson.thumbnail}
+            lessonId={lesson.id}
+          />
         </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {files.length > 0 && (
-              <span className="text-xs font-medium text-muted-foreground">Downloads</span>
-            )}
-            {files.map((f) => (
-              <span key={f.id} className={chip}>
-                <Icon name="file-text" className="size-3.5" />
-                <span className="max-w-48 truncate" title={f.name}>
-                  {f.name}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${f.name}`}
-                  className="-mr-2 grid size-9 place-items-center rounded-full hover:bg-muted lg:size-6"
-                  onClick={() => detach(f.id)}
-                >
-                  <X className="size-3.5" />
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {doc.handsOnMinutes === 0 && (
-              <button
-                type="button"
-                className={cn(chip, 'border-dashed hover:bg-muted')}
-                onClick={() => change({ handsOnMinutes: 30 }, true)}
-              >
-                <Plus className="size-3.5" />
-                Add hands-on time
-              </button>
-            )}
-            <button
-              type="button"
-              className={cn(chip, 'border-dashed hover:bg-muted')}
-              onClick={() => setImportAt(doc.blocks.length - 1)}
-            >
-              <Icon name="upload" className="size-3.5" />
-              Import text from file
-            </button>
-            <button
-              type="button"
-              className={cn(chip, 'border-dashed hover:bg-muted')}
-              onClick={() => fileInput.current?.click()}
-            >
-              <Plus className="size-3.5" />
-              Add download
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              hidden
-              aria-label="File to attach"
-              accept=".pdf,.docx,.png,.jpg,.jpeg"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file) void attach(file);
-              }}
-            />
-          </div>
-        </div>
-        {fileError && (
-          <p role="alert" className="mt-2 text-sm text-destructive">
-            {fileError}
-          </p>
-        )}
         <input
           aria-label="Lesson title"
-          className={cn(bare, 'mt-4 text-2xl font-semibold')}
+          className={cn(bare, 'text-2xl font-semibold')}
           placeholder="Untitled lesson"
           value={doc.title}
           autoFocus={!doc.title}
@@ -345,6 +259,141 @@ export function LessonCanvas({
           </div>
         </SortableContext>
       </DndContext>
+      <aside className="fixed bottom-0 right-0 top-12 z-30 flex w-12 flex-col items-center gap-1 border-l bg-background py-2">
+        {(
+          [
+            ['settings', 'Lesson settings', <Settings key="s" className="size-4" />],
+            ['files', 'Downloads', <Paperclip key="f" className="size-4" />],
+          ] as const
+        ).map(([id, label, icon]) => (
+          <button
+            key={id}
+            type="button"
+            aria-label={label}
+            title={label}
+            aria-pressed={panel === id}
+            className={cn(railButton, panel === id && 'bg-muted text-foreground')}
+            onClick={() => setPanel(panel === id ? null : id)}
+          >
+            {icon}
+            {id === 'files' && files.length > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-primary text-[10px] text-primary-foreground">
+                {files.length}
+              </span>
+            )}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-label="Import text from file"
+          title="Import text from file"
+          className={railButton}
+          onClick={() => setImportAt(doc.blocks.length - 1)}
+        >
+          <Icon name="upload" className="size-4" />
+        </button>
+      </aside>
+      {panel && (
+        <section
+          aria-label={panel === 'settings' ? 'Lesson settings' : 'Downloads'}
+          className="fixed bottom-0 right-12 top-12 z-30 w-72 max-w-[calc(100vw-3rem)] overflow-y-auto border-l bg-background p-4 shadow-lg"
+        >
+          {panel === 'settings' ? (
+            <div className="flex flex-col gap-4 text-sm">
+              <h2 className="font-semibold">Lesson settings</h2>
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Icon name={lessonTypeIcon[type]} className="size-4" />
+                {lessonTypeLabel[type]} lesson
+              </div>
+              <label className={chip}>
+                <Clock className="size-3.5" />
+                Classroom
+                <MinutesInput
+                  label="Classroom"
+                  min={1}
+                  value={doc.durationMinutes}
+                  onChange={(n) => change({ durationMinutes: n })}
+                />
+              </label>
+              {doc.handsOnMinutes > 0 ? (
+                <span className={chip}>
+                  <Hammer className="size-3.5" />
+                  Hands-on
+                  <MinutesInput
+                    label="Hands-on"
+                    min={1}
+                    value={doc.handsOnMinutes}
+                    onChange={(n) => change({ handsOnMinutes: n })}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Remove hands-on time"
+                    className="-mr-2 grid size-9 place-items-center rounded-full hover:bg-muted lg:size-6"
+                    onClick={() => change({ handsOnMinutes: 0 }, true)}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className={cn(chip, 'hover:bg-muted')}
+                  onClick={() => change({ handsOnMinutes: 30 }, true)}
+                >
+                  <Plus className="size-3.5" />
+                  Add hands-on time
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3 text-sm">
+              <h2 className="font-semibold">Downloads</h2>
+              {files.length === 0 && <p className="text-muted-foreground">No files attached.</p>}
+              {files.map((f) => (
+                <span key={f.id} className={chip}>
+                  <Icon name="file-text" className="size-3.5" />
+                  <span className="min-w-0 flex-1 truncate" title={f.name}>
+                    {f.name}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${f.name}`}
+                    className="-mr-2 grid size-9 place-items-center rounded-full hover:bg-muted lg:size-6"
+                    onClick={() => detach(f.id)}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </span>
+              ))}
+              <button
+                type="button"
+                className={cn(chip, 'hover:bg-muted')}
+                onClick={() => fileInput.current?.click()}
+              >
+                <Plus className="size-3.5" />
+                Add download
+              </button>
+              {fileError && (
+                <p role="alert" className="text-destructive">
+                  {fileError}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+      <input
+        ref={fileInput}
+        type="file"
+        hidden
+        aria-label="File to attach"
+        accept=".pdf,.docx,.png,.jpg,.jpeg"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void attach(file);
+        }}
+      />
       <ImportFileDialog
         open={importAt !== null}
         onOpenChange={(o) => !o && setImportAt(null)}
@@ -449,7 +498,7 @@ function BlockRow({
         </DropdownMenu>
       </div>
       <div className="min-w-0 flex-1 py-2.5 lg:py-0.5">
-        <BlockBody block={block} onPatch={onPatch} />
+        <BlockBody block={block} onPatch={onPatch} onDelete={onDelete} />
       </div>
     </div>
   );
@@ -465,9 +514,11 @@ const textStyles: Partial<Record<ContentBlockType, { className: string; placehol
 function BlockBody({
   block,
   onPatch,
+  onDelete,
 }: {
   block: CanvasBlock;
   onPatch: (patch: Partial<CanvasBlock>) => void;
+  onDelete: () => void;
 }) {
   if (block.type === 'text') {
     return <RichTextEditor content={block.content} onChange={(content) => onPatch({ content })} />;
@@ -490,7 +541,21 @@ function BlockBody({
   if (block.type === 'image' || block.type === 'video') {
     const kind = block.type === 'image' ? 'Image' : 'Video';
     return (
-      <div className="flex flex-col gap-2">
+      <div
+        className={cn(
+          'relative flex flex-col gap-2',
+          !block.url && 'rounded-xl border-2 border-dashed bg-muted/40 p-6',
+        )}
+      >
+        <button
+          type="button"
+          aria-label={`Delete ${kind.toLowerCase()} block`}
+          title="Delete"
+          className="absolute top-2 right-2 z-10 grid size-9 place-items-center rounded-full bg-background/90 text-muted-foreground shadow-sm hover:text-destructive lg:size-7"
+          onClick={onDelete}
+        >
+          <Trash2 className="size-4" />
+        </button>
         {block.url &&
           (block.type === 'image' ? (
             // eslint-disable-next-line @next/next/no-img-element -- admin-supplied external URL
@@ -502,11 +567,24 @@ function BlockBody({
           ) : (
             <video controls src={block.url} className="max-h-96 w-full rounded-xl border" />
           ))}
+        {!block.url && (
+          <div className="flex flex-col items-center gap-1 pt-2 text-muted-foreground">
+            {block.type === 'image' ? (
+              <ImageIcon className="size-8" aria-hidden />
+            ) : (
+              <Video className="size-8" aria-hidden />
+            )}
+            <p className="text-sm font-medium text-foreground">
+              Add {kind === 'Image' ? 'an image' : 'a video'}
+            </p>
+            <p className="text-xs">Paste a link below. Learners will see it here.</p>
+          </div>
+        )}
         <input
           type="url"
           aria-label={`${kind} URL`}
-          className={cn(bare, 'min-h-9 rounded-md bg-muted px-3 text-sm')}
-          placeholder={`Paste ${kind === 'Image' ? 'an image' : 'a video'} URL`}
+          className="min-h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus:border-primary"
+          placeholder={`Paste ${kind === 'Image' ? 'an image' : 'a video'} link, e.g. https://…`}
           value={block.url}
           onChange={(e) => onPatch({ url: e.target.value })}
         />
@@ -523,25 +601,47 @@ function BlockBody({
 
   const items = block.items.length > 0 ? block.items : [''];
   const set = (next: string[]) => onPatch({ items: next });
+  const rows = listRows(items, block.type === 'numbered-list');
+  const depthOf = (i: number) => rows[i].depth;
+  // Word-style: Tab nests under the item above (one level deeper at most), Shift+Tab lifts it back out.
+  const reindent = (i: number, d: number) =>
+    set(items.map((v, j) => (j === i ? '\t'.repeat(d) + rows[i].text : v)));
   return (
     <div className="flex flex-col gap-1">
-      {items.map((item, i) => (
-        <div key={i} className="group/item flex items-center gap-2">
-          <span className="w-5 shrink-0 text-right text-muted-foreground" aria-hidden>
-            {block.type === 'numbered-list' ? `${i + 1}.` : '•'}
+      {rows.map((row, i) => (
+        <div
+          key={i}
+          className="group/item flex items-center gap-2"
+          style={{ paddingLeft: row.depth * 24 }}
+        >
+          <span
+            className="w-6 shrink-0 text-right tabular-nums text-base leading-relaxed text-muted-foreground"
+            aria-hidden
+          >
+            {row.marker}
           </span>
           <input
             aria-label={`Item ${i + 1}`}
             className={cn(bare, 'text-base leading-relaxed')}
             placeholder="List item"
-            value={item}
-            onChange={(e) => set(items.map((v, j) => (j === i ? e.target.value : v)))}
+            value={row.text}
+            onChange={(e) =>
+              set(items.map((v, j) => (j === i ? '\t'.repeat(row.depth) + e.target.value : v)))
+            }
             onKeyDown={(e) => {
-              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === 'Tab') {
+                const d = e.shiftKey ? row.depth - 1 : row.depth + 1;
+                if (d < 0 || (i === 0 && d > 0) || (i > 0 && d > depthOf(i - 1) + 1)) return;
+                e.preventDefault();
+                reindent(i, d);
+                return;
+              }
+              if (e.key !== 'Enter') return;
               e.preventDefault();
-              set([...items.slice(0, i + 1), '', ...items.slice(i + 1)]);
-              const row = e.currentTarget.parentElement;
-              requestAnimationFrame(() => row?.nextElementSibling?.querySelector('input')?.focus());
+              set([...items.slice(0, i + 1), '\t'.repeat(row.depth), ...items.slice(i + 1)]);
+              const el = e.currentTarget.parentElement;
+              requestAnimationFrame(() => el?.nextElementSibling?.querySelector('input')?.focus());
             }}
           />
           {items.length > 1 && (
@@ -561,7 +661,7 @@ function BlockBody({
       ))}
       <button
         type="button"
-        className="ml-7 flex min-h-9 items-center gap-1.5 self-start text-xs text-muted-foreground hover:text-foreground"
+        className="ml-8 flex min-h-9 items-center gap-1.5 self-start text-xs text-muted-foreground hover:text-foreground"
         onClick={() => set([...items, ''])}
       >
         <Plus className="size-3.5" />

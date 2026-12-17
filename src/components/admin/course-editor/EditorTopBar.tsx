@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, Eye } from 'lucide-react';
+import { ArrowLeft, BookOpen, Eye } from 'lucide-react';
 import { PublishButton } from '@/components/admin/PublishButton';
 import { Badge } from '@/components/ui';
 import type { AdminCourse } from '@/lib/data/courses';
@@ -7,14 +7,20 @@ import type { AdminCourse } from '@/lib/data/courses';
 /** docs/superpowers/specs/2026-12-16-course-editor-design.md, goal 2. */
 export function EditorTopBar({ course }: { course: AdminCourse }) {
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b py-1">
-      <Link
-        href={`/admin/courses/${course.id}`}
-        aria-label="Back to course overview"
-        className="grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:size-7"
-      >
-        <ArrowLeft className="size-4" />
-      </Link>
+    <header className="flex h-full items-center gap-x-3 pr-4">
+      <div className="flex h-full w-72 shrink-0 items-center gap-2 border-r bg-sidebar px-3">
+        <Link
+          href={`/admin/courses/${course.id}`}
+          aria-label="Back to course overview"
+          className="grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:size-8"
+        >
+          <ArrowLeft className="size-4" />
+        </Link>
+        <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground">
+          <BookOpen className="size-4" />
+        </span>
+        <span className="font-semibold">Lesson Builder</span>
+      </div>
       <span className="text-xs text-muted-foreground">
         Edited{' '}
         {course.updatedAt.toLocaleDateString('en-US', {

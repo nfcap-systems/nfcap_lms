@@ -155,6 +155,8 @@ model Lesson {
   handsOnMinutes  Int @default(0)
   /// Display order among sibling lessons of the same section.
   order           Int
+  /// See src/lib/course-thumbnails.ts.
+  thumbnail       String?
 
   blocks         ContentBlock[]
   completions    CompletedLesson[]
