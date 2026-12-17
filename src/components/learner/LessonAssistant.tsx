@@ -113,8 +113,13 @@ export function LessonAssistant({ courseId, lessonId }: { courseId: string; less
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
   }, [msgs, notice]);
 
+  // Move focus into the panel on open and back to the button on close (the button remounts, so
+  // this has to run after the render, not inside the click handler).
+  const wasOpen = useRef(false);
   useEffect(() => {
     if (open) inputRef.current?.focus();
+    else if (wasOpen.current) fabRef.current?.focus();
+    wasOpen.current = open;
   }, [open]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -197,10 +202,7 @@ export function LessonAssistant({ courseId, lessonId }: { courseId: string; less
   }
 
   const limited = notice?.kind === 'limited';
-  const close = () => {
-    setOpen(false);
-    fabRef.current?.focus();
-  };
+  const close = () => setOpen(false);
 
   return (
     <div className="la-root">
