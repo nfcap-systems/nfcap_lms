@@ -20,6 +20,7 @@ import {
 } from '@/components/admin-ui/select';
 import { Checkbox } from '@/components/admin-ui/checkbox';
 import { Icon } from '@/components/icons';
+import { triggerDownload } from '@/lib/download';
 
 type Step = 'config' | 'map' | 'issues' | 'import';
 const STEPS: { key: Step; label: string }[] = [
@@ -41,13 +42,7 @@ const EMAIL_HEADER_GUESSES = ['email', 'email address', 'e-mail'];
 const PATHWAY_HEADER_GUESSES = ['pathway'];
 
 function downloadText(filename: string, content: string, mimeType = 'text/csv') {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  triggerDownload(new Blob([content], { type: mimeType }), filename);
 }
 
 /** Delimiter-aware CSV parser with quoted-field support ("" escapes an inner quote) — still no
@@ -257,7 +252,11 @@ function FileDropzone({
               if (file) onFile(file);
             }}
           />
-          <Icon name="upload" className="h-6 w-6" style={{ marginBottom: 6, color: 'var(--ink-muted)' }} />
+          <Icon
+            name="upload"
+            className="h-6 w-6"
+            style={{ marginBottom: 6, color: 'var(--ink-muted)' }}
+          />
           <div style={{ fontSize: 13.5 }}>{promptLabel}</div>
           <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{hint}</div>
         </label>
@@ -492,17 +491,32 @@ export function DataIoView() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         <div>
           <div style={{ fontSize: 17, color: 'var(--ink-muted)', marginBottom: 20 }}>
-            Data Import / <span style={{ color: 'var(--ink)', fontWeight: 600 }}>Bulk-enroll learners</span>
+            Data Import /{' '}
+            <span style={{ color: 'var(--ink)', fontWeight: 600 }}>Bulk-enroll learners</span>
           </div>
 
-          <ol style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4, marginBottom: 16 }}>
+          <ol
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, 1fr)',
+              gap: 4,
+              marginBottom: 16,
+            }}
+          >
             {STEPS.map((s, i) => {
               const active = step === s.key;
               const completed = STEP_ORDER.indexOf(step) > i;
               const locked =
-                s.key === 'map' ? !canMap : s.key === 'issues' || s.key === 'import' ? !canIssues : false;
+                s.key === 'map'
+                  ? !canMap
+                  : s.key === 'issues' || s.key === 'import'
+                    ? !canIssues
+                    : false;
               return (
-                <li key={s.key} style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+                <li
+                  key={s.key}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}
+                >
                   <button
                     type="button"
                     disabled={locked || active}
@@ -614,12 +628,31 @@ export function DataIoView() {
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
-                        <Checkbox checked={muteEmails} onCheckedChange={(v) => setMuteEmails(v === true)} />
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          fontSize: 13,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Checkbox
+                          checked={muteEmails}
+                          onCheckedChange={(v) => setMuteEmails(v === true)}
+                        />
                         Don&apos;t Send Emails
                       </label>
                       <div>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            fontSize: 13,
+                            cursor: 'pointer',
+                          }}
+                        >
                           <Checkbox
                             checked={customDelimiters}
                             onCheckedChange={(v) => setCustomDelimiters(v === true)}
@@ -635,7 +668,15 @@ export function DataIoView() {
                           />
                         )}
                       </div>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          fontSize: 13,
+                          cursor: 'pointer',
+                        }}
+                      >
                         <Checkbox
                           checked={useCsvSniffer}
                           onCheckedChange={(v) => setUseCsvSniffer(v === true)}
@@ -691,7 +732,8 @@ export function DataIoView() {
                             padding: '0 0 10px',
                             background: 'none',
                             border: 'none',
-                            borderBottom: source === key ? '2px solid var(--ink)' : '2px solid transparent',
+                            borderBottom:
+                              source === key ? '2px solid var(--ink)' : '2px solid transparent',
                             color: source === key ? 'var(--ink)' : 'var(--ink-muted)',
                             cursor: 'pointer',
                             marginBottom: -1,
@@ -825,11 +867,24 @@ export function DataIoView() {
                     </div>
                   </div>
 
-                  <div style={{ overflowX: 'auto', border: '1px solid var(--nfcap-border)', borderRadius: 'var(--nfcap-radius-md)' }}>
+                  <div
+                    style={{
+                      overflowX: 'auto',
+                      border: '1px solid var(--nfcap-border)',
+                      borderRadius: 'var(--nfcap-radius-md)',
+                    }}
+                  >
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                       <thead>
                         <tr style={{ borderBottom: '1px solid var(--nfcap-border)' }}>
-                          <th style={{ ...cellStyle, color: 'var(--ink-muted)', fontWeight: 500, width: 40 }}>
+                          <th
+                            style={{
+                              ...cellStyle,
+                              color: 'var(--ink-muted)',
+                              fontWeight: 500,
+                              width: 40,
+                            }}
+                          >
                             Sr
                           </th>
                           {headers.map((h) => (
@@ -850,7 +905,10 @@ export function DataIoView() {
                                 value={columnRoles[h] ?? 'ignore'}
                                 onValueChange={(v) => setColumnRole(h, v as ColumnRole)}
                               >
-                                <SelectTrigger aria-label={`Map ${h}`} style={{ width: '100%', fontWeight: 400 }}>
+                                <SelectTrigger
+                                  aria-label={`Map ${h}`}
+                                  style={{ width: '100%', fontWeight: 400 }}
+                                >
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -918,7 +976,9 @@ export function DataIoView() {
                     </div>
                   ) : (
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8 }}>Row errors</div>
+                      <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8 }}>
+                        Row errors
+                      </div>
                       <ul
                         style={{
                           fontSize: 12.5,
@@ -948,7 +1008,9 @@ export function DataIoView() {
 
               {step === 'import' && result && (
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 14 }}>Import complete</div>
+                  <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 14 }}>
+                    Import complete
+                  </div>
 
                   <div style={{ display: 'flex', gap: 12, marginBottom: 14 }}>
                     <StatCard label="Total rows" value={validRows.length} />
@@ -982,7 +1044,8 @@ export function DataIoView() {
                           padding: '5px 10px',
                           borderRadius: 999,
                           border: '1px solid var(--nfcap-border)',
-                          background: resultFilter === key ? 'var(--surface-muted, #f3f4f6)' : 'transparent',
+                          background:
+                            resultFilter === key ? 'var(--surface-muted, #f3f4f6)' : 'transparent',
                           cursor: 'pointer',
                         }}
                       >
@@ -991,7 +1054,12 @@ export function DataIoView() {
                     ))}
                   </div>
 
-                  <div style={{ border: '1px solid var(--nfcap-border)', borderRadius: 'var(--nfcap-radius-md)' }}>
+                  <div
+                    style={{
+                      border: '1px solid var(--nfcap-border)',
+                      borderRadius: 'var(--nfcap-radius-md)',
+                    }}
+                  >
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                       <thead>
                         <tr style={{ borderBottom: '1px solid var(--nfcap-border)' }}>
@@ -1002,7 +1070,10 @@ export function DataIoView() {
                       </thead>
                       <tbody>
                         {visibleResultRows.map((r) => (
-                          <tr key={`${r.row}-${r.email}`} style={{ borderBottom: '1px solid var(--nfcap-border)' }}>
+                          <tr
+                            key={`${r.row}-${r.email}`}
+                            style={{ borderBottom: '1px solid var(--nfcap-border)' }}
+                          >
                             <td style={cellStyle}>{r.row}</td>
                             <td style={cellStyle}>
                               <span
@@ -1064,12 +1135,22 @@ export function DataIoView() {
               </div>
               <div>
                 {step === 'config' && (
-                  <Button size="sm" variant="outline" disabled={!canMap} onClick={() => setStep('map')}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!canMap}
+                    onClick={() => setStep('map')}
+                  >
                     Next →
                   </Button>
                 )}
                 {step === 'map' && (
-                  <Button size="sm" variant="outline" disabled={!canIssues} onClick={() => setStep('issues')}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!canIssues}
+                    onClick={() => setStep('issues')}
+                  >
                     Next →
                   </Button>
                 )}
@@ -1079,7 +1160,11 @@ export function DataIoView() {
                   </Button>
                 )}
                 {step === 'import' && !result && (
-                  <Button size="sm" disabled={enrolling || validRows.length === 0} onClick={runImport}>
+                  <Button
+                    size="sm"
+                    disabled={enrolling || validRows.length === 0}
+                    onClick={runImport}
+                  >
                     {enrolling ? 'Starting…' : 'Import'}
                   </Button>
                 )}

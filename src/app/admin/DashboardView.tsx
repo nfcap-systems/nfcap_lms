@@ -11,7 +11,9 @@ import type { LearnerRecord } from '@/lib/data/learners';
 import type { AdminCourse } from '@/lib/data/courses';
 import type { CourseProgress } from '@/lib/data/progress';
 import type { UpcomingAppointment, LearnerFundingStatus } from '@/lib/data/wioa';
-import { Badge, RowActionsMenu } from '@/components/ui';
+import { Badge, DataTable } from '@/components/ui';
+import { NewCourseDialog } from '@/components/admin-shell/quick-create/NewCourseDialog';
+import { NewWorkforceBoardDialog } from '@/components/admin-shell/quick-create/NewWorkforceBoardDialog';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
 import { Icon } from '@/components/icons';
 import {
@@ -98,31 +100,6 @@ function trendPct(current: number, thirtyDaysAgo: number): { pct: number; up: bo
   if (thirtyDaysAgo === 0) return null;
   const pct = Math.round(((current - thirtyDaysAgo) / thirtyDaysAgo) * 100);
   return { pct, up: pct >= 0 };
-}
-
-function TrendBadge({ trend }: { trend: { pct: number; up: boolean } | null }) {
-  if (!trend) {
-    return (
-      <span
-        className="trend"
-        style={{ background: 'var(--surface-muted)', color: 'var(--ink-faint)' }}
-      >
-        —
-      </span>
-    );
-  }
-  return (
-    <span
-      className="trend"
-      style={{
-        background: trend.up ? 'var(--status-complete-bg)' : 'var(--status-problem-bg)',
-        color: trend.up ? 'var(--status-complete)' : 'var(--status-problem)',
-      }}
-    >
-      <Icon name={trend.up ? 'chevron-up' : 'chevron-down'} className="h-3 w-3" />
-      {Math.abs(trend.pct)}% vs last month
-    </span>
-  );
 }
 
 export function DashboardView({
@@ -252,68 +229,302 @@ export function DashboardView({
     .sort((a, b) => b.activity!.at - a.activity!.at)
     .slice(0, 6);
 
+  const overdue = pendingReviews.filter((r) => daysWaiting(r.evidence.submittedAt) >= 3).length;
+  const oldestDays = pendingReviews[0] ? daysWaiting(pendingReviews[0].evidence.submittedAt) : 0;
+
+  const statusCounts = { done: 0, active: 0, notStarted: 0 };
+  for (const learner of learners) {
+    const progress = progressByLearner[learner.id] ?? {};
+    for (const c of courses) {
+      if (!progress[c.id]?.enrolled) continue;
+      const status = getCourseStatus(c, progress[c.id]);
+      if (status === 'verified') statusCounts.done += 1;
+      else if (status === 'not-started') statusCounts.notStarted += 1;
+      else statusCounts.active += 1;
+    }
+  }
+  const pct = (n: number) => (enrolledNow ? Math.round((n / enrolledNow) * 100) : 0);
+  const donePct = pct(statusCounts.done);
+  const activePct = pct(statusCounts.active);
+
+  const topScorers = learners
+    .map((learner) => {
+      const attempts = courses.flatMap(
+        (c) => progressByLearner[learner.id]?.[c.id]?.quizAttempt ?? [],
+      );
+      const best = attempts.sort((a, b) => b.scorePercent - a.scorePercent)[0];
+      return best ? { learner, score: Math.round(best.scorePercent) } : null;
+    })
+    .filter((row): row is NonNullable<typeof row> => row !== null)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+
+  const learnerNameById = new Map(learners.map((l) => [l.id, l.name]));
+  const [courseOpen, setCourseOpen] = useState(false);
+  const [boardOpen, setBoardOpen] = useState(false);
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="pagehdr">
-        <div>
-          <h1>Admin Dashboard</h1>
-          {/* suppressHydrationWarning: the server's local hour and the browser's local hour can
-              fall on opposite sides of a morning/afternoon/evening boundary (different
-              timezones, or just clock skew), which made this text mismatch between SSR and
-              hydration and threw React error #418 — that hydration failure forced React to
-              discard and re-render the whole tree client-side, which is what made the sidebar's
-              Quick Create button and borders appear to vanish on first load until a refresh.
-              The text itself is cosmetic and safe to let differ for one render. */}
-          <p suppressHydrationWarning>
-            {timeOfDayGreeting()}, {adminName}. Here&apos;s today&apos;s overview.
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flex: 'none' }}>
-          <Link href="/admin/reviews" className="btn-primary btn-sm">
-            Review Queue
-          </Link>
-          {/* No admin-initiated learner-creation flow exists anywhere in the app yet (learners
-              sign up themselves) — disabled rather than fabricated, same pattern as Pathway's
-              "Preview as Learner" button. */}
-          <button type="button" className="btn-secondary btn-sm" disabled title="Not yet built">
-            Add Learner
-          </button>
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 16 }}>
-        {kpis.map((kpi) => (
-          <div className="mcard" key={kpi.label}>
-            <div className="ic">
-              <Icon name={kpi.icon} className="h-4 w-4" />
+      <div className="dash-grid">
+        <div className="dash-head">
+          <div className="pagehdr">
+            <div>
+              <h1>Admin Dashboard</h1>
+              {/* suppressHydrationWarning: server and browser local hour can straddle a
+                  morning/afternoon/evening boundary — see the original note in git history
+                  (React error #418 broke first-load styling). Cosmetic text, safe to differ. */}
+              <p suppressHydrationWarning>
+                {timeOfDayGreeting()}, {adminName}. Here&apos;s what needs you today.
+              </p>
             </div>
-            <span className="l">{kpi.label}</span>
-            <span className="n">{kpi.value}</span>
-            <TrendBadge trend={kpi.trend} />
           </div>
-        ))}
-      </div>
+          <div className="qa-row">
+            <button type="button" className="qa-item" onClick={() => setCourseOpen(true)}>
+              <span className="qa-ic" style={{ background: '#2563eb' }}>
+                <Icon name="layers" className="h-3.5 w-3.5" />
+              </span>
+              New course <em>+</em>
+            </button>
+            <Link href="/admin/cohorts" className="qa-item">
+              <span className="qa-ic" style={{ background: '#7c3aed' }}>
+                <Icon name="users" className="h-3.5 w-3.5" />
+              </span>
+              New cohort <em>+</em>
+            </Link>
+            <button type="button" className="qa-item" onClick={() => setBoardOpen(true)}>
+              <span className="qa-ic" style={{ background: '#0d9488' }}>
+                <Icon name="map-pin" className="h-3.5 w-3.5" />
+              </span>
+              Workforce board <em>+</em>
+            </button>
+            <Link href="/admin/announcements" className="qa-item">
+              <span className="qa-ic" style={{ background: '#ea580c' }}>
+                <Icon name="bell" className="h-3.5 w-3.5" />
+              </span>
+              Announcement <em>+</em>
+            </Link>
+          </div>
+        </div>
 
-      <div
-        style={{ display: 'grid', gridTemplateColumns: '5fr 7fr', gap: 16, alignItems: 'stretch' }}
-      >
-        <ReviewQueueCard items={pendingReviews} />
-        <EvidenceByWeekChart data={evidenceByWeek} />
-      </div>
+        <div className="dash-main">
+          <div className="dash-row2">
+            <div className="mcard">
+              <div className="card-head">
+                <h2>Review queue</h2>
+                <span>Evidence</span>
+              </div>
+              <span className="n">{pendingReviews.length}</span>
+              <span className="l">
+                {pendingReviews.length === 0
+                  ? 'nothing waiting'
+                  : `waiting · oldest ${oldestDays}d`}
+              </span>
+              <Link href="/admin/reviews" className="card-foot">
+                See all reviews <span>›</span>
+              </Link>
+            </div>
+            <div className="mcard">
+              <div className="card-head">
+                <h2>Enrollments</h2>
+                <span>All courses</span>
+              </div>
+              <span className="n">
+                {enrolledNow} <small>active</small>
+              </span>
+              <div className="dash-bar">
+                <i style={{ width: `${donePct}%` }} />
+              </div>
+              <span className="l">
+                {donePct}% completed · {statusCounts.active} in progress
+              </span>
+              <Link href="/admin/learners" className="card-foot">
+                See all learners <span>›</span>
+              </Link>
+            </div>
+          </div>
 
-      <div
-        style={{ display: 'grid', gridTemplateColumns: '8fr 4fr', gap: 16, alignItems: 'stretch' }}
-      >
+          <div className="dash-row2">
+            <div className="panel dash-card">
+              <div className="card-head">
+                <h2>Learner progress</h2>
+                <span>By status</span>
+              </div>
+              <div className="dash-donut-row">
+                <div
+                  className="dash-donut"
+                  style={{
+                    background: `conic-gradient(var(--chart-teal) 0 ${donePct}%, var(--chart-accent) 0 ${donePct + activePct}%, var(--ink-faint) 0 100%)`,
+                  }}
+                >
+                  <div>
+                    <span>Enrollments</span>
+                    <b>{enrolledNow}</b>
+                  </div>
+                </div>
+                <div className="dash-legend">
+                  <span>
+                    <em>
+                      <i style={{ background: 'var(--chart-teal)' }} />
+                      Completed
+                    </em>
+                    {donePct}%
+                  </span>
+                  <span>
+                    <em>
+                      <i style={{ background: 'var(--chart-accent)' }} />
+                      In progress
+                    </em>
+                    {activePct}%
+                  </span>
+                  <span>
+                    <em>
+                      <i style={{ background: 'var(--ink-faint)' }} />
+                      Not started
+                    </em>
+                    {enrolledNow ? 100 - donePct - activePct : 0}%
+                  </span>
+                </div>
+              </div>
+              <Link href="/admin/learners" className="card-foot">
+                See all learners <span>›</span>
+              </Link>
+            </div>
+            <div className="panel dash-card">
+              <div className="card-head">
+                <h2>Top quiz scorers</h2>
+              </div>
+              {topScorers.length === 0 ? (
+                <p className="dash-empty">No quiz attempts recorded yet.</p>
+              ) : (
+                topScorers.map(({ learner, score }, i) => (
+                  <Link
+                    key={learner.id}
+                    href={`/admin/learners/${learner.id}`}
+                    className="dash-lrn"
+                  >
+                    <span>#{i + 1}</span>
+                    <span className="av">{getInitials(learner.name)}</span>
+                    <div>{learner.name}</div>
+                    <b>{score}%</b>
+                  </Link>
+                ))
+              )}
+              <Link href="/admin/learners" className="card-foot">
+                See all scores <span>›</span>
+              </Link>
+            </div>
+          </div>
+
+          <div className="panel dash-card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="card-head" style={{ padding: '16px 20px 0' }}>
+              <h2>Pending evidence reviews</h2>
+            </div>
+            {pendingReviews.length === 0 ? (
+              <p className="dash-empty">No practical evidence is waiting on review.</p>
+            ) : (
+              <table className="dash-table">
+                <thead>
+                  <tr>
+                    <th>Learner</th>
+                    <th>Course</th>
+                    <th>Waiting</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {pendingReviews.slice(0, 6).map(({ learner, course, evidence }) => {
+                    const days = daysWaiting(evidence.submittedAt);
+                    const tone = urgencyTone(days);
+                    return (
+                      <tr key={`${learner.id}-${course.id}`}>
+                        <td>{learner.name}</td>
+                        <td>{course.title}</td>
+                        <td>
+                          <span className={`badge-sq ${tone}`}>
+                            {days === 0 ? 'Today' : `${days}d`} · {urgencyLabel[tone]}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <Link
+                            href={`/admin/learners/${learner.id}`}
+                            className="btn-secondary btn-sm"
+                          >
+                            Review
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            <Link href="/admin/reviews" className="card-foot" style={{ margin: 'auto 0 0' }}>
+              View full queue <span>›</span>
+            </Link>
+          </div>
+        </div>
+
+        <div className="dash-rail">
+          <div className="panel">
+            <div className="card-head">
+              <h2>At a glance</h2>
+            </div>
+            {kpis.map((kpi) => (
+              <div className="dash-glance" key={kpi.label}>
+                <span>{kpi.label}</span>
+                <b>{kpi.value}</b>
+              </div>
+            ))}
+          </div>
+          <div className="panel">
+            <div className="card-head">
+              <h2>Needs attention</h2>
+            </div>
+            {overdue === 0 && upcomingAppointments.length === 0 ? (
+              <p className="dash-empty">Nothing needs you right now.</p>
+            ) : null}
+            {overdue > 0 && (
+              <Link href="/admin/reviews" className="dash-todo">
+                <i />
+                <div>
+                  {overdue} review{overdue === 1 ? '' : 's'} overdue
+                  <small style={{ color: 'var(--status-problem)' }}>Oldest {oldestDays} days</small>
+                </div>
+              </Link>
+            )}
+            {upcomingAppointments.slice(0, 4).map((a) => (
+              <div className="dash-todo" key={a.id}>
+                <i />
+                <div>
+                  {appointmentTypeLabel[a.type]} —{' '}
+                  {learnerNameById.get(a.learnerId) ?? 'Unknown learner'}
+                  <small>
+                    {new Date(a.scheduledAt).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                    })}
+                    ,{' '}
+                    {new Date(a.scheduledAt).toLocaleTimeString('en-US', {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </small>
+                </div>
+              </div>
+            ))}
+          </div>
+          <EvidenceByWeekChart data={evidenceByWeek} />
+          <PerformanceHighlights data={performanceByCourse} />
+        </div>
         <RecentLearnersTable
           rows={recentLearners}
           courses={courses}
           totalLearners={learners.length}
           fundingStatusByLearner={fundingStatusByLearner}
         />
-        <UpcomingAppointmentsCard appointments={upcomingAppointments} learners={learners} />
       </div>
-
-      <PerformanceHighlights data={performanceByCourse} />
+      <NewCourseDialog open={courseOpen} onOpenChange={setCourseOpen} />
+      <NewWorkforceBoardDialog open={boardOpen} onOpenChange={setBoardOpen} />
     </div>
   );
 }
@@ -334,88 +545,6 @@ const urgencyLabel: Record<'red' | 'yellow' | 'green', string> = {
   green: 'New',
 };
 
-function ReviewQueueCard({
-  items,
-}: {
-  items: {
-    learner: LearnerRecord;
-    course: AdminCourse;
-    evidence: { submittedAt: string; status: string };
-  }[];
-}) {
-  return (
-    <div className="panel" style={{ height: '100%' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'baseline',
-          justifyContent: 'space-between',
-          marginBottom: 2,
-        }}
-      >
-        <div style={{ fontWeight: 600, fontSize: 14.5 }}>Review Queue</div>
-        <Link
-          href="/admin/reviews"
-          style={{
-            fontSize: 12,
-            color: 'var(--ink-muted)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-          }}
-        >
-          View Full Queue
-          <Icon name="chevron-right" className="h-3 w-3" />
-        </Link>
-      </div>
-      {items.length === 0 ? (
-        <p
-          style={{
-            padding: '32px 0',
-            textAlign: 'center',
-            fontSize: 13.5,
-            color: 'var(--ink-muted)',
-          }}
-        >
-          No practical evidence is waiting on review.
-        </p>
-      ) : (
-        <div>
-          {items.slice(0, 6).map(({ learner, course, evidence }) => {
-            const days = daysWaiting(evidence.submittedAt);
-            const tone = urgencyTone(days);
-            return (
-              <Link
-                key={`${learner.id}-${course.id}`}
-                href={`/admin/learners/${learner.id}`}
-                className="sched-row"
-              >
-                <div className="sched-left">
-                  <div className={`sched-bar ${tone}`} />
-                  <div className="sched-time">
-                    <div className="main">{days === 0 ? 'Today' : `${days}d waiting`}</div>
-                    <div className="sub">
-                      {new Date(evidence.submittedAt).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                      })}
-                    </div>
-                  </div>
-                </div>
-                <div className="sched-mid">
-                  <div className="title">{learner.name}</div>
-                  <div className="sub">{course.title}</div>
-                </div>
-                <span className={`badge-sq ${tone}`}>{urgencyLabel[tone]}</span>
-              </Link>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
 const evidenceWeekChartConfig = {
   approved: { label: 'Approved', color: 'var(--chart-approved)' },
   pending: { label: 'Pending', color: 'var(--chart-pending)' },
@@ -434,16 +563,9 @@ function EvidenceByWeekChart({
   const hasData = data.some((d) => d.approved + d.pending + d.rejected > 0);
 
   return (
-    <div className="panel" style={{ height: '100%' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'baseline',
-          justifyContent: 'space-between',
-          marginBottom: 10,
-        }}
-      >
-        <div style={{ fontWeight: 600, fontSize: 14.5 }}>Evidence submissions by week</div>
+    <div className="panel dash-card" style={{ height: '100%' }}>
+      <div className="card-head">
+        <h2>Evidence submissions by week</h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div className="segrange">
             <button
@@ -499,16 +621,7 @@ function EvidenceByWeekChart({
         </span>
       </div>
       {!hasData ? (
-        <p
-          style={{
-            padding: '32px 0',
-            textAlign: 'center',
-            fontSize: 13.5,
-            color: 'var(--ink-muted)',
-          }}
-        >
-          No practical evidence submitted in the last 4 weeks.
-        </p>
+        <p className="dash-empty">No practical evidence submitted in the last 4 weeks.</p>
       ) : (
         <ChartContainer config={evidenceWeekChartConfig} className="h-55 w-full">
           <BarChart
@@ -562,8 +675,8 @@ function RecentLearnersTable({
   const router = useRouter();
   return (
     <div
-      className="panel"
-      style={{ padding: 0, overflowX: 'auto', overflowY: 'hidden', height: '100%' }}
+      className="panel dash-full dash-table-card"
+      style={{ padding: 0, overflowX: 'auto', overflowY: 'hidden' }}
     >
       <div
         style={{
@@ -593,61 +706,53 @@ function RecentLearnersTable({
         </p>
       ) : (
         <>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th className="tcol-check">
-                  <span className="tcheck" aria-label="Select all" />
-                </th>
-                <th>Name</th>
-                <th>Pathway</th>
-                <th>Progress</th>
-                <th>Last activity</th>
-                <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ learner, activity }) => {
-                const status = getCourseStatus(activity!.course, activity!.progress);
-                const funding = fundingStatusByLearner[learner.id] ?? 'self_pay';
-                const fundingBadge = fundingStatusBadge[funding];
-                return (
-                  <tr key={learner.id}>
-                    <td className="tcol-check">
-                      <span className="tcheck" aria-label="Select row" />
-                    </td>
-                    <td>
-                      <Link href={`/admin/learners/${learner.id}`} className="rowname">
-                        <div className="av-wrap">
-                          <div className="av">{getInitials(learner.name)}</div>
-                        </div>
-                        <div>{learner.name}</div>
-                      </Link>
-                    </td>
-                    <td>{activity!.course.category}</td>
-                    <td>
-                      <Badge tone={courseStatusTone[status]}>{courseStatusLabel[status]}</Badge>
-                    </td>
-                    <td style={{ color: 'var(--ink-muted)' }}>{formatRelative(activity!.at)}</td>
-                    <td>
-                      <Badge tone={fundingBadge.tone}>{fundingBadge.label}</Badge>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <RowActionsMenu label={`Actions for ${learner.name}`}>
-                        <DropdownMenuItem
-                          onSelect={() => router.push(`/admin/learners/${learner.id}`)}
-                        >
-                          <Icon name="chevron-right" className="h-4 w-4" />
-                          View learner
-                        </DropdownMenuItem>
-                      </RowActionsMenu>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <DataTable
+            rows={rows}
+            rowKey={({ learner }) => learner.id}
+            selectable
+            paginate={false}
+            columns={[
+              {
+                header: 'Name',
+                cell: ({ learner }) => (
+                  <Link href={`/admin/learners/${learner.id}`} className="rowname">
+                    <div className="av-wrap">
+                      <div className="av">{getInitials(learner.name)}</div>
+                    </div>
+                    <div>{learner.name}</div>
+                  </Link>
+                ),
+              },
+              { header: 'Pathway', cell: ({ activity }) => activity!.course.category },
+              {
+                header: 'Progress',
+                cell: ({ activity }) => {
+                  const status = getCourseStatus(activity!.course, activity!.progress);
+                  return <Badge tone={courseStatusTone[status]}>{courseStatusLabel[status]}</Badge>;
+                },
+              },
+              {
+                header: 'Last activity',
+                cell: ({ activity }) => formatRelative(activity!.at),
+                style: { color: 'var(--ink-muted)' },
+              },
+              {
+                header: 'Status',
+                cell: ({ learner }) => {
+                  const fundingBadge =
+                    fundingStatusBadge[fundingStatusByLearner[learner.id] ?? 'self_pay'];
+                  return <Badge tone={fundingBadge.tone}>{fundingBadge.label}</Badge>;
+                },
+              },
+            ]}
+            rowActionsLabel={({ learner }) => `Actions for ${learner.name}`}
+            rowActions={({ learner }) => (
+              <DropdownMenuItem onSelect={() => router.push(`/admin/learners/${learner.id}`)}>
+                <Icon name="chevron-right" className="h-4 w-4" />
+                View learner
+              </DropdownMenuItem>
+            )}
+          />
           <div className="table-footer">
             <span>
               Showing {rows.length} of {totalLearners}
@@ -673,86 +778,8 @@ const appointmentTypeLabel: Record<UpcomingAppointment['type'], string> = {
   FOLLOWUP: 'Follow-up',
 };
 
-function UpcomingAppointmentsCard({
-  appointments,
-  learners,
-}: {
-  appointments: UpcomingAppointment[];
-  learners: LearnerRecord[];
-}) {
-  const learnerNameById = new Map(learners.map((l) => [l.id, l.name]));
-  return (
-    <div className="panel" style={{ height: '100%' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'baseline',
-          justifyContent: 'space-between',
-          marginBottom: 6,
-        }}
-      >
-        <div style={{ fontWeight: 600, fontSize: 14.5 }}>Upcoming WIOA Appointments</div>
-        {/* No admin calendar view exists anywhere in the app yet — same honest-disclosure
-            pattern as the disabled "Add Learner" button above, not a fabricated destination. */}
-        <span
-          style={{
-            fontSize: 12,
-            color: 'var(--ink-faint)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-          }}
-          title="Not yet built"
-        >
-          View Calendar
-          <Icon name="chevron-right" className="h-3 w-3" />
-        </span>
-      </div>
-      {appointments.length === 0 ? (
-        <p
-          style={{
-            padding: '32px 0',
-            textAlign: 'center',
-            fontSize: 13.5,
-            color: 'var(--ink-muted)',
-          }}
-        >
-          No upcoming appointments scheduled.
-        </p>
-      ) : (
-        <div>
-          {appointments.map((a) => (
-            <div className="evt-row" key={a.id}>
-              <div className="evt-left">
-                <div className="evt-date">
-                  <div className="mon">
-                    {new Date(a.scheduledAt).toLocaleDateString('en-US', { month: 'short' })}
-                  </div>
-                  <div className="day">{new Date(a.scheduledAt).getDate()}</div>
-                </div>
-                <div className="evt-mid">
-                  <div className="title">
-                    {learnerNameById.get(a.learnerId) ?? 'Unknown learner'}
-                  </div>
-                  <div className="sub">
-                    {new Date(a.scheduledAt).toLocaleTimeString('en-US', {
-                      hour: 'numeric',
-                      minute: '2-digit',
-                    })}
-                  </div>
-                </div>
-              </div>
-              <span className="badge-outline">{appointmentTypeLabel[a.type]}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 const performanceChartConfig = {
-  avgScore: { label: 'Avg. Score', color: 'var(--nfcap-accent)' },
+  avgScore: { label: 'Avg. Score', color: 'var(--chart-accent)' },
 } satisfies ChartConfig;
 
 function PerformanceHighlightBar({
@@ -781,7 +808,7 @@ function PerformanceHighlightBar({
   return (
     <g>
       <rect
-        fill="color-mix(in oklch, var(--nfcap-accent) 16%, transparent)"
+        fill="color-mix(in oklch, var(--chart-accent) 16%, transparent)"
         height={barHeight}
         rx={radius}
         width={width}
@@ -789,7 +816,7 @@ function PerformanceHighlightBar({
         y={barY}
       />
       <rect
-        fill="var(--nfcap-accent)"
+        fill="var(--chart-accent)"
         height={barHeight}
         rx={radius}
         width={fillWidth}
@@ -812,7 +839,7 @@ function PerformanceHighlightBar({
             dominantBaseline="middle"
             fontSize={8}
             fontWeight={600}
-            fill="var(--nfcap-accent)"
+            fill="var(--chart-accent)"
           >
             {student.initials}
           </text>
@@ -843,21 +870,12 @@ function PerformanceHighlights({
   }[];
 }) {
   return (
-    <div className="panel">
-      <div style={{ fontWeight: 600, fontSize: 14.5, marginBottom: 10 }}>
-        Performance Highlights
+    <div className="panel dash-card" style={{ height: '100%' }}>
+      <div className="card-head">
+        <h2>Performance Highlights</h2>
       </div>
       {data.length === 0 ? (
-        <p
-          style={{
-            padding: '32px 0',
-            textAlign: 'center',
-            fontSize: 13.5,
-            color: 'var(--ink-muted)',
-          }}
-        >
-          No quiz attempts recorded yet.
-        </p>
+        <p className="dash-empty">No quiz attempts recorded yet.</p>
       ) : (
         <ChartContainer config={performanceChartConfig} className="h-70 w-full">
           <BarChart
@@ -881,7 +899,7 @@ function PerformanceHighlights({
               tickLine={false}
               tickMargin={10}
               type="category"
-              width={140}
+              width={100}
               tick={{ fill: 'var(--ink-muted)' }}
             />
             <Bar dataKey="avgScore" shape={<PerformanceHighlightBar />} />

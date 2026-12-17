@@ -11,7 +11,14 @@ import { Badge as AdminBadge, type badgeVariants } from '@/components/admin-ui/b
 import { Button as AdminButton } from '@/components/admin-ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin-ui/card';
 import { Progress } from '@/components/admin-ui/progress';
-import { Badge, CompletionRing, ProfileHeader, ProfileTabs, RowActionsMenu } from '@/components/ui';
+import {
+  Badge,
+  CompletionRing,
+  DataTable,
+  ProfileHeader,
+  ProfileTabs,
+  RowActionsMenu,
+} from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
 import {
   Select,
@@ -1083,57 +1090,52 @@ function DocumentsTab({
       {rows.length === 0 ? (
         <p style={{ fontSize: 13.5, color: 'var(--ink-muted)' }}>No documents on file yet.</p>
       ) : (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Document</th>
-              <th>Category</th>
-              <th>Updated</th>
-              <th>Status</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.key}>
-                <td style={{ fontWeight: 600 }}>{row.name}</td>
-                <td style={{ color: 'var(--ink-muted)' }}>{row.category}</td>
-                <td style={{ color: 'var(--ink-muted)' }}>{row.updated}</td>
-                <td>
-                  <span className="pbadge">{row.status}</span>
-                </td>
-                <td style={{ textAlign: 'right' }}>
-                  {row.restricted ? (
-                    <span
-                      style={{
-                        fontSize: 11.5,
-                        color: 'var(--ink-muted)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        justifyContent: 'flex-end',
-                      }}
-                    >
-                      <Icon name="lock" className="h-3 w-3" />
-                      Restricted
-                    </span>
-                  ) : (
-                    <RowActionsMenu label={`Actions for ${row.name}`}>
-                      {row.download ? (
-                        <DropdownMenuItem onSelect={row.download}>
-                          <Icon name="download" className="h-4 w-4" />
-                          Download
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem disabled>No file on record</DropdownMenuItem>
-                      )}
-                    </RowActionsMenu>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable
+          rows={rows}
+          rowKey={(row) => row.key}
+          paginate={false}
+          columns={[
+            { header: 'Document', cell: (row) => row.name, style: { fontWeight: 600 } },
+            {
+              header: 'Category',
+              cell: (row) => row.category,
+              style: { color: 'var(--ink-muted)' },
+            },
+            { header: 'Updated', cell: (row) => row.updated, style: { color: 'var(--ink-muted)' } },
+            { header: 'Status', cell: (row) => <span className="pbadge">{row.status}</span> },
+            {
+              header: 'Actions',
+              align: 'right',
+              cell: (row) =>
+                row.restricted ? (
+                  <span
+                    style={{
+                      fontSize: 11.5,
+                      color: 'var(--ink-muted)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      justifyContent: 'flex-end',
+                    }}
+                  >
+                    <Icon name="lock" className="h-3 w-3" />
+                    Restricted
+                  </span>
+                ) : (
+                  <RowActionsMenu label={`Actions for ${row.name}`}>
+                    {row.download ? (
+                      <DropdownMenuItem onSelect={row.download}>
+                        <Icon name="download" className="h-4 w-4" />
+                        Download
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem disabled>No file on record</DropdownMenuItem>
+                    )}
+                  </RowActionsMenu>
+                ),
+            },
+          ]}
+        />
       )}
     </div>
   );

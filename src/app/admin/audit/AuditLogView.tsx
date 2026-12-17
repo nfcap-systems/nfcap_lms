@@ -1,9 +1,9 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { AuditLogEntry } from '@/lib/actions/audit';
-import { Badge, Pagination, StateCard } from '@/components/ui';
+import { Badge, DataTable, StateCard } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import {
   Select,
@@ -12,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/admin-ui/select';
+import { downloadCsvFile } from '@/lib/download';
 
 function toCsv(entries: AuditLogEntry[]): string {
   const header = [
@@ -41,13 +42,7 @@ function toCsv(entries: AuditLogEntry[]): string {
 
 function downloadCsv(entries: AuditLogEntry[]) {
   const csv = toCsv(entries);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadCsvFile(`audit-log-${new Date().toISOString().slice(0, 10)}.csv`, csv);
 }
 
 function actionTone(action: string): 'success' | 'pending' | 'danger' | 'info' | 'neutral' {
@@ -87,9 +82,6 @@ export function AuditLogView({ entries }: { entries: AuditLogEntry[] }) {
       );
     });
   }, [entries, search, actionFilter, dateRange, now]);
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   if (entries.length === 0) {
     return (
@@ -174,93 +166,71 @@ export function AuditLogView({ entries }: { entries: AuditLogEntry[] }) {
       </div>
 
       <div className="panel" style={{ padding: 0, overflowX: 'auto', overflowY: 'hidden' }}>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Actor</th>
-              <th>Action</th>
-              <th>Target</th>
-              <th>Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={5}
-                  style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--ink-muted)' }}
-                >
-                  No entries match this search.
-                </td>
-              </tr>
-            ) : (
-              pageRows.map((entry) => (
-                <Fragment key={entry.id}>
-                  <tr
-                    style={entry.metadata != null ? { cursor: 'pointer' } : undefined}
-                    onClick={() =>
-                      entry.metadata != null && setExpanded(expanded === entry.id ? null : entry.id)
-                    }
-                  >
-                    <td style={{ whiteSpace: 'nowrap', color: 'var(--ink-muted)' }}>
-                      {entry.createdAt.toLocaleString('en-US')}
-                    </td>
-                    <td>
-                      <Badge tone="neutral">{entry.actorRole}</Badge>{' '}
-                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                        {entry.actorId}
-                      </span>
-                    </td>
-                    <td>
-                      <Badge tone={actionTone(entry.action)}>{entry.action}</Badge>
-                    </td>
-                    <td style={{ color: 'var(--ink-muted)' }}>
-                      {entry.targetType}
-                      {entry.targetId ? ` #${entry.targetId}` : ''}
-                    </td>
-                    <td style={{ color: 'var(--ink-muted)', fontSize: 12.5 }}>
-                      {entry.metadata != null
-                        ? expanded === entry.id
-                          ? 'Hide details'
-                          : 'View details'
-                        : '—'}
-                    </td>
-                  </tr>
-                  {expanded === entry.id && entry.metadata != null && (
-                    <tr>
-                      <td colSpan={5} style={{ background: 'var(--surface-muted)' }}>
-                        <pre
-                          style={{
-                            overflowX: 'auto',
-                            fontSize: 12,
-                            color: 'var(--ink-muted)',
-                            margin: 0,
-                            padding: '8px 4px',
-                          }}
-                        >
-                          {JSON.stringify(entry.metadata, null, 2)}
-                        </pre>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))
-            )}
-          </tbody>
-        </table>
-        <div className="table-footer">
-          <span>
-            Showing {pageRows.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}–
-            {(page - 1) * PAGE_SIZE + pageRows.length} of {filtered.length}
-          </span>
-          <span>
-            Page {page} of {pageCount}
-          </span>
-        </div>
+        <DataTable
+          rows={filtered}
+          rowKey={(e) => e.id}
+          pageSize={PAGE_SIZE}
+          page={page}
+          onPageChange={setPage}
+          empty="No entries match this search."
+          rowProps={(entry) => ({
+            style: entry.metadata != null ? { cursor: 'pointer' } : undefined,
+            onClick: () =>
+              entry.metadata != null && setExpanded(expanded === entry.id ? null : entry.id),
+          })}
+          rowDetail={(entry) =>
+            expanded === entry.id && entry.metadata != null ? (
+              <pre
+                style={{
+                  overflowX: 'auto',
+                  fontSize: 12,
+                  color: 'var(--ink-muted)',
+                  margin: 0,
+                  padding: '8px 4px',
+                  background: 'var(--surface-muted)',
+                }}
+              >
+                {JSON.stringify(entry.metadata, null, 2)}
+              </pre>
+            ) : null
+          }
+          columns={[
+            {
+              header: 'Time',
+              style: { whiteSpace: 'nowrap', color: 'var(--ink-muted)' },
+              cell: (entry) => entry.createdAt.toLocaleString('en-US'),
+            },
+            {
+              header: 'Actor',
+              cell: (entry) => (
+                <>
+                  <Badge tone="neutral">{entry.actorRole}</Badge>{' '}
+                  <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{entry.actorId}</span>
+                </>
+              ),
+            },
+            {
+              header: 'Action',
+              cell: (entry) => <Badge tone={actionTone(entry.action)}>{entry.action}</Badge>,
+            },
+            {
+              header: 'Target',
+              style: { color: 'var(--ink-muted)' },
+              cell: (entry) => `${entry.targetType}${entry.targetId ? ` #${entry.targetId}` : ''}`,
+            },
+            {
+              header: 'Details',
+              style: { color: 'var(--ink-muted)', fontSize: 12.5 },
+              cell: (entry) =>
+                entry.metadata != null
+                  ? expanded === entry.id
+                    ? 'Hide details'
+                    : 'View details'
+                  : '—',
+            },
+          ]}
+        />
       </div>
-
-      {pageCount > 1 && <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />}
     </div>
   );
 }

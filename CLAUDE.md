@@ -41,6 +41,17 @@ Do not reopen decisions already closed in `PRODUCT_CONTEXT.md` or the client sco
 
 ## Current state (as of 2026-12-09)
 
+- **Lesson-player idle overlay built, 2026-12-14** (commit `0442074` on
+  `feature/weekly-hours-tracking`, local only — not pushed, no PR). When the learner's lesson timer
+  pauses (tab visible, no mouse/key/scroll/touch for 60s, no video playing — the existing
+  `IDLE_THRESHOLD_MS` rule in `LessonPlayerView.tsx`), the lesson card blurs/dims and a scaled-up
+  version of the header timer pill appears: Time spent, Est. duration, "You're idle · Timer paused ·
+  idle mm:ss" and a "move your mouse to continue" hint. Any input removes it instantly. Idle
+  duration is client-side display only — nothing stored or reported. Styles: `.lp-idle*` in
+  `src/app/design-system.css`. Preview (gitignored, local): `temp_ss/LRN-idle-overlay-preview.html`.
+  **Not verified:** type-check and lint pass, but it has not been seen in a browser and no unit/e2e
+  test covers it. The amber "You're idle" colour (`#92400e`) is a guess, not a design token.
+  Idle-time-per-lesson for coordinators was deliberately left out.
 - **Phase 6 features #6 (Admin Reporting Depth) and #8 (Quiz Engine Depth) are built, 2026-12-09**
   (`docs/plans/phase6-quiz-reporting-kickoff.md`, PR #56, not yet merged). #8 wires the
   already-existing question-bank draw/shuffle into the live learner quiz flow and adds admin

@@ -23,8 +23,10 @@ export function AppSidebar({
   basePath = '/admin',
   navItems = adminNav,
   showQuickCreate = true,
+  showInbox = true,
   showPendingReview = false,
 }: {
+  showInbox?: boolean;
   /** Defaults to today's Admin values — other admin-ui-shell roles (coordinator, partner) pass
    * their own basePath/navItems to reuse this same sidebar rather than a duplicate copy. */
   basePath?: string;
@@ -50,7 +52,7 @@ export function AppSidebar({
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={navItems} showQuickCreate={showQuickCreate} />
+        <NavMain items={navItems} showQuickCreate={showQuickCreate} showInbox={showInbox} />
       </SidebarContent>
       <SidebarFooter className="gap-3">
         {showPendingReview && (

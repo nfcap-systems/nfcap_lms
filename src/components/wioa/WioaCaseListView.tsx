@@ -8,6 +8,7 @@ import { showActionError } from '@/lib/toast';
 import {
   Badge,
   Button,
+  DataTable,
   DataTableCard,
   DataTableCardHeader,
   DataTableFilters,
@@ -40,6 +41,7 @@ import {
   assignWioaCasePartnerStaff,
   sendWioaCaseReminder,
 } from '@/lib/actions/wioa';
+import { downloadCsvFile } from '@/lib/download';
 
 type PhaseFilter = 'all' | WioaUiPhase;
 
@@ -127,6 +129,7 @@ export function WioaCaseListView({
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
+  const [view, setView] = useState<'list' | 'grid'>('list');
   // One shared note dialog for the whole table, not one per row — a <dialog> can't legally sit
   // between <tr> rows inside <tbody> (invalid HTML; browsers foster-parent it out of the table,
   // which would cause a hydration mismatch), so the target case is tracked here instead.
@@ -176,30 +179,6 @@ export function WioaCaseListView({
     });
   }, [cases, phaseFilter, boardFilter, stalledOnly, search]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
-  const pageRows = filtered.slice((page - 1) * 10, page * 10);
-  const allOnPageSelected = pageRows.length > 0 && pageRows.every((c) => selected.has(c.id));
-
-  function toggleRow(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleAllOnPage() {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const c of pageRows) {
-        if (allOnPageSelected) next.delete(c.id);
-        else next.add(c.id);
-      }
-      return next;
-    });
-  }
-
   const [now] = useState(() => Date.now());
   const kpis = useMemo(
     () => ({
@@ -216,13 +195,7 @@ export function WioaCaseListView({
   );
 
   function exportCsv() {
-    const blob = new Blob([toCsv(filtered)], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `wioa-cases-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsvFile(`wioa-cases-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(filtered));
   }
 
   if (cases.length === 0) {
@@ -355,104 +328,179 @@ export function WioaCaseListView({
             <Icon name="alert-circle" className="h-3 w-3" />
             Stalled only
           </button>
-        </DataTableFilters>
-
-        <div className="dt-selrow">
-          <span className="dt-selcount">{selected.size} selected</span>
-          {/* Grid view isn't built — List stays the only working mode, same honest-disclosure
-              pattern used elsewhere (e.g. the Admin Learners roster). */}
+          {/* Grid view isn't built — List stays the only working mode. */}
           <div className="viewtoggle">
-            <button type="button" className="on" aria-label="List view">
+            <button
+              type="button"
+              className={view === 'list' ? 'on' : undefined}
+              aria-label="List view"
+              aria-pressed={view === 'list'}
+              onClick={() => setView('list')}
+            >
               <Icon name="list" className="h-3.5 w-3.5" />
             </button>
-            <button type="button" aria-label="Grid view" disabled title="Not yet built">
+            <button
+              type="button"
+              className={view === 'grid' ? 'on' : undefined}
+              aria-label="Grid view"
+              aria-pressed={view === 'grid'}
+              onClick={() => setView('grid')}
+            >
               <Icon name="grid" className="h-3.5 w-3.5" />
             </button>
           </div>
-        </div>
+        </DataTableFilters>
 
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th className="tcol-check">
-                <span
-                  className="tcheck"
-                  aria-label="Select all"
-                  role="checkbox"
-                  aria-checked={allOnPageSelected}
-                  tabIndex={0}
-                  onClick={toggleAllOnPage}
-                  onKeyDown={(e) => e.key === 'Enter' && toggleAllOnPage()}
-                  style={allOnPageSelected ? { background: 'var(--nfcap-accent)' } : undefined}
-                />
-              </th>
-              <th>Case</th>
-              <th>Workforce board</th>
-              <th>Status</th>
-              {partnerStaffRoster && <th>Assigned to</th>}
-              <th>Next appointment</th>
-              <th>Time in status</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.map((c) => (
-              <CaseRow
-                key={c.id}
-                c={c}
-                basePath={basePath}
-                partnerStaffRoster={partnerStaffRoster}
-                selected={selected.has(c.id)}
-                onToggleSelect={() => toggleRow(c.id)}
-                onAddNote={(caseId, learnerName) => setNoteTarget({ caseId, learnerName })}
-              />
-            ))}
-          </tbody>
-        </table>
-
-        {filtered.length === 0 ? (
-          <div
-            style={{
-              padding: '40px 20px',
-              textAlign: 'center',
-              fontSize: 13.5,
-              color: 'var(--ink-muted)',
-            }}
-          >
-            No cases match this filter.
-          </div>
+        {view === 'grid' ? (
+          filtered.length === 0 ? (
+            <div
+              style={{
+                padding: '40px 20px',
+                textAlign: 'center',
+                fontSize: 13.5,
+                color: 'var(--ink-muted)',
+              }}
+            >
+              No cases match this filter.
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                gap: 16,
+                padding: 16,
+              }}
+            >
+              {filtered.map((c) => {
+                const phase = WIOA_STATUS_PHASE[c.status];
+                return (
+                  <Link
+                    key={c.id}
+                    href={`${basePath}/${c.id}`}
+                    className="panel"
+                    style={{ textAlign: 'left', display: 'block' }}
+                  >
+                    <div className="rowname" style={{ marginBottom: 10 }}>
+                      <div className="av-wrap">
+                        <div className="av">{initials(c.learnerName)}</div>
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 14.5 }}>{c.learnerName}</div>
+                        <div className="meta">{c.courseTitle}</div>
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        color: 'var(--ink-muted)',
+                        lineHeight: 1.6,
+                        marginBottom: 8,
+                      }}
+                    >
+                      {c.boardName ?? 'No workforce board matched'}
+                      <br />
+                      {WIOA_STATUS_LABEL[c.status]} · {daysInStatus(c.lastStatusChangeAt)} days
+                      {isStalled(c) ? ' — stalled' : ''}
+                    </div>
+                    <Badge tone={PHASE_TONE[phase]}>{phase}</Badge>
+                  </Link>
+                );
+              })}
+            </div>
+          )
         ) : (
-          <div className="dt-footer">
-            <span>
-              Showing {pageRows.length} of {filtered.length}
-            </span>
-            <span>
-              Page {page} of {pageCount}
-            </span>
-          </div>
+          <DataTable
+            rows={filtered}
+            rowKey={(c) => c.id}
+            selectable
+            selected={selected}
+            onSelectedChange={setSelected}
+            page={page}
+            onPageChange={setPage}
+            empty="No cases match this filter."
+            // Whole row navigates to the case; the checkbox cell and each interactive cell below
+            // (which stop propagation) are excluded, matching "View case" in the actions menu.
+            rowProps={(c) => ({
+              className: 'clickable-row',
+              onClick: (e) => {
+                if ((e.target as HTMLElement).closest('.tcol-check')) return;
+                router.push(`${basePath}/${c.id}`);
+              },
+            })}
+            columns={[
+              {
+                header: 'Case',
+                cell: (c) => (
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Link href={`${basePath}/${c.id}`} className="rowname">
+                      <div className="av-wrap">
+                        <div className="av">{initials(c.learnerName)}</div>
+                      </div>
+                      <div>
+                        <div>{c.learnerName}</div>
+                        <div className="meta">{c.courseTitle}</div>
+                      </div>
+                    </Link>
+                  </div>
+                ),
+              },
+              {
+                header: 'Workforce board',
+                cell: (c) => (
+                  <div className="rowboard">{c.boardName ?? 'No workforce board matched'}</div>
+                ),
+              },
+              {
+                header: 'Status',
+                cell: (c) => {
+                  const phase = WIOA_STATUS_PHASE[c.status];
+                  return (
+                    <div className="rowstatus">
+                      <Badge tone={PHASE_TONE[phase]}>{phase}</Badge>
+                      <div className="sub">{WIOA_STATUS_LABEL[c.status]}</div>
+                    </div>
+                  );
+                },
+              },
+              ...(partnerStaffRoster
+                ? [
+                    {
+                      header: 'Assigned to',
+                      cell: (c: WioaCaseSummary) => (
+                        <AssignCell c={c} partnerStaffRoster={partnerStaffRoster} />
+                      ),
+                    },
+                  ]
+                : []),
+              { header: 'Next appointment', cell: (c) => formatAppointment(c.nextAppointment) },
+              {
+                header: 'Time in status',
+                cell: (c) =>
+                  isStalled(c) ? (
+                    <span className="stalled-tag">
+                      <Icon name="alert-circle" className="h-3 w-3" />
+                      {daysInStatus(c.lastStatusChangeAt)} days — stalled
+                    </span>
+                  ) : (
+                    `${daysInStatus(c.lastStatusChangeAt)} days`
+                  ),
+              },
+              {
+                header: 'Actions',
+                align: 'right',
+                cell: (c) => (
+                  <ActionsCell
+                    c={c}
+                    basePath={basePath}
+                    onAddNote={(caseId, learnerName) => setNoteTarget({ caseId, learnerName })}
+                  />
+                ),
+              },
+            ]}
+          />
         )}
       </DataTableCard>
-
-      {pageCount > 1 && (
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 6 }}>
-          <button
-            type="button"
-            className="dtbtn"
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-          >
-            Previous
-          </button>
-          <button
-            type="button"
-            className="dtbtn"
-            onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
-            disabled={page === pageCount}
-          >
-            Next
-          </button>
-        </div>
-      )}
 
       <Dialog
         open={noteTarget !== null}
@@ -483,25 +531,15 @@ export function WioaCaseListView({
   );
 }
 
-function CaseRow({
+function AssignCell({
   c,
-  basePath,
   partnerStaffRoster,
-  selected,
-  onToggleSelect,
-  onAddNote,
 }: {
   c: WioaCaseSummary;
-  basePath: '/coordinator' | '/partner';
-  partnerStaffRoster?: LearnerRecord[];
-  selected: boolean;
-  onToggleSelect: () => void;
-  onAddNote: (caseId: string, learnerName: string) => void;
+  partnerStaffRoster: LearnerRecord[];
 }) {
   const router = useRouter();
   const [assigning, setAssigning] = useState(false);
-  const [sendingReminder, setSendingReminder] = useState(false);
-  const phase = WIOA_STATUS_PHASE[c.status];
 
   async function assign(partnerStaffId: string) {
     setAssigning(true);
@@ -514,6 +552,47 @@ function CaseRow({
     }
     setAssigning(false);
   }
+
+  return (
+    <div onClick={(e) => e.stopPropagation()}>
+      {/* Radix reserves "" for "no value" — "unassigned" is a real sentinel translated back
+          to '' at the call site, which assign() already treats as "unassign"
+          (`partnerStaffId || null`). */}
+      <Select
+        value={c.assignedPartnerStaffId ?? 'unassigned'}
+        disabled={assigning}
+        onValueChange={(v) => assign(v === 'unassigned' ? '' : v)}
+      >
+        <SelectTrigger
+          aria-label={`Assigned partner staff for ${c.learnerName}`}
+          style={{ height: 30, fontSize: 12.5 }}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="unassigned">Unassigned</SelectItem>
+          {partnerStaffRoster.map((p) => (
+            <SelectItem key={p.id} value={p.id}>
+              {p.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function ActionsCell({
+  c,
+  basePath,
+  onAddNote,
+}: {
+  c: WioaCaseSummary;
+  basePath: '/coordinator' | '/partner';
+  onAddNote: (caseId: string, learnerName: string) => void;
+}) {
+  const router = useRouter();
+  const [sendingReminder, setSendingReminder] = useState(false);
 
   async function remind() {
     setSendingReminder(true);
@@ -528,97 +607,21 @@ function CaseRow({
   }
 
   return (
-    // Whole row navigates to the case now, not just the name cell — clicking anywhere that isn't
-    // one of the row's own interactive controls (checkbox, assignment dropdown, actions menu,
-    // each of which stops propagation below) opens the case, matching "View case" in the actions
-    // menu rather than requiring that menu for the common case (2026-11-30 feedback).
-    <tr className="clickable-row" onClick={() => router.push(`${basePath}/${c.id}`)}>
-      <td className="tcol-check" onClick={(e) => e.stopPropagation()}>
-        <span
-          className="tcheck"
-          aria-label={`Select ${c.learnerName}`}
-          role="checkbox"
-          aria-checked={selected}
-          tabIndex={0}
-          onClick={onToggleSelect}
-          onKeyDown={(e) => e.key === 'Enter' && onToggleSelect()}
-          style={selected ? { background: 'var(--nfcap-accent)' } : undefined}
-        />
-      </td>
-      <td onClick={(e) => e.stopPropagation()}>
-        <Link href={`${basePath}/${c.id}`} className="rowname">
-          <div className="av-wrap">
-            <div className="av">{initials(c.learnerName)}</div>
-          </div>
-          <div>
-            <div>{c.learnerName}</div>
-            <div className="meta">{c.courseTitle}</div>
-          </div>
-        </Link>
-      </td>
-      <td>
-        <div className="rowboard">{c.boardName ?? 'No workforce board matched'}</div>
-      </td>
-      <td>
-        <div className="rowstatus">
-          <Badge tone={PHASE_TONE[phase]}>{phase}</Badge>
-          <div className="sub">{WIOA_STATUS_LABEL[c.status]}</div>
-        </div>
-      </td>
-      {partnerStaffRoster && (
-        <td onClick={(e) => e.stopPropagation()}>
-          {/* Radix reserves "" for "no value" — "unassigned" is a real sentinel translated back
-              to '' at the call site, which assign() already treats as "unassign"
-              (`partnerStaffId || null`). */}
-          <Select
-            value={c.assignedPartnerStaffId ?? 'unassigned'}
-            disabled={assigning}
-            onValueChange={(v) => assign(v === 'unassigned' ? '' : v)}
-          >
-            <SelectTrigger
-              aria-label={`Assigned partner staff for ${c.learnerName}`}
-              style={{ height: 30, fontSize: 12.5 }}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="unassigned">Unassigned</SelectItem>
-              {partnerStaffRoster.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </td>
-      )}
-      <td>{formatAppointment(c.nextAppointment)}</td>
-      <td>
-        {isStalled(c) ? (
-          <span className="stalled-tag">
-            <Icon name="alert-circle" className="h-3 w-3" />
-            {daysInStatus(c.lastStatusChangeAt)} days — stalled
-          </span>
-        ) : (
-          `${daysInStatus(c.lastStatusChangeAt)} days`
-        )}
-      </td>
-      <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-        <RowActionsMenu label={`Actions for ${c.learnerName}`}>
-          <DropdownMenuItem onSelect={() => router.push(`${basePath}/${c.id}`)}>
-            <Icon name="chevron-right" className="h-4 w-4" />
-            View case
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={remind} disabled={sendingReminder}>
-            <Icon name="mail" className="h-4 w-4" />
-            {sendingReminder ? 'Sending…' : 'Send document reminder'}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onAddNote(c.id, c.learnerName)}>
-            <Icon name="message-circle" className="h-4 w-4" />
-            Add note
-          </DropdownMenuItem>
-        </RowActionsMenu>
-      </td>
-    </tr>
+    <div onClick={(e) => e.stopPropagation()}>
+      <RowActionsMenu label={`Actions for ${c.learnerName}`}>
+        <DropdownMenuItem onSelect={() => router.push(`${basePath}/${c.id}`)}>
+          <Icon name="chevron-right" className="h-4 w-4" />
+          View case
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={remind} disabled={sendingReminder}>
+          <Icon name="mail" className="h-4 w-4" />
+          {sendingReminder ? 'Sending…' : 'Send document reminder'}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onAddNote(c.id, c.learnerName)}>
+          <Icon name="message-circle" className="h-4 w-4" />
+          Add note
+        </DropdownMenuItem>
+      </RowActionsMenu>
+    </div>
   );
 }

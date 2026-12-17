@@ -29,8 +29,11 @@ import { QuickCreateMenu } from './quick-create/QuickCreateMenu';
 export function NavMain({
   items,
   showQuickCreate = true,
+  showInbox = true,
 }: {
   items: NavEntry[];
+  /** Admin moves Inbox to the header, next to the bell. */
+  showInbox?: boolean;
   /** Admin-only (course/workforce-board creation) — other admin-ui-shell roles (coordinator,
    * partner) don't have anything to quick-create yet, so they opt out rather than getting a
    * disabled/irrelevant menu. */
@@ -53,8 +56,9 @@ export function NavMain({
     <SidebarGroup>
       <SidebarGroupContent>
         <SidebarMenu>
-          <SidebarMenuItem>
-            {/* Sidebar.dc.html's .qc row: Quick Create + a bordered, white 36x36 "btn-ic" square
+          {(showQuickCreate || showInbox) && (
+            <SidebarMenuItem>
+              {/* Sidebar.dc.html's .qc row: Quick Create + a bordered, white 36x36 "btn-ic" square
                 (not a plain icon button) holding an envelope icon, side by side when expanded.
                 Collapsed (.sb.collapsed/.rail-ic), the same two stack vertically as plain
                 32x32 icons with no border/white-bg — group-data-[collapsible=icon] below mirrors
@@ -71,30 +75,31 @@ export function NavMain({
                 below it) so the disabled dimming doesn't wash the solid color down into the same
                 gray the nav list's own hover/active rows use, which is what made it read as a
                 disabled list item instead of an action button. */}
-            {showQuickCreate ? (
-              <div className="flex items-center gap-2 group-data-[collapsible=icon]:flex-col">
-                <QuickCreateMenu />
+              {showQuickCreate ? (
+                <div className="flex items-center gap-2 group-data-[collapsible=icon]:flex-col">
+                  <QuickCreateMenu />
+                  <SidebarMenuButton
+                    className="w-9 shrink-0 justify-center rounded-lg border border-sidebar-border bg-background px-0 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent"
+                    disabled
+                    tooltip="Inbox — not yet built"
+                    aria-label="Inbox"
+                  >
+                    <Icon name="mail" className="size-4" />
+                  </SidebarMenuButton>
+                </div>
+              ) : (
                 <SidebarMenuButton
-                  className="w-9 shrink-0 justify-center rounded-lg border border-sidebar-border bg-background px-0 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent"
+                  className="mb-1 cursor-not-allowed bg-primary text-primary-foreground opacity-100! hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground disabled:opacity-100!"
                   disabled
                   tooltip="Inbox — not yet built"
                   aria-label="Inbox"
                 >
                   <Icon name="mail" className="size-4" />
+                  <span>Inbox</span>
                 </SidebarMenuButton>
-              </div>
-            ) : (
-              <SidebarMenuButton
-                className="mb-1 cursor-not-allowed bg-primary text-primary-foreground opacity-100! hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground disabled:opacity-100!"
-                disabled
-                tooltip="Inbox — not yet built"
-                aria-label="Inbox"
-              >
-                <Icon name="mail" className="size-4" />
-                <span>Inbox</span>
-              </SidebarMenuButton>
-            )}
-          </SidebarMenuItem>
+              )}
+            </SidebarMenuItem>
+          )}
           {items.map((entry, index) => {
             const showSectionLabel = showSectionLabels[index];
 

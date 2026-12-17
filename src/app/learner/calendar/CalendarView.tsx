@@ -60,6 +60,18 @@ function toLocalInputValue(d: Date | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+function sameDay(a: Date, b: Date) {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
 const CALENDAR_TZ = Temporal.Now.timeZoneId();
 
 function toPlainDate(d: Date) {
@@ -73,7 +85,8 @@ function toZonedDateTime(d: Date) {
 
 // Schedule-X requires both start and end; FullCalendar allowed an open-ended end.
 function toSxEvent(e: CalendarEvent) {
-  const endSource = e.endsAt ?? (e.allDay ? e.startsAt : new Date(e.startsAt.getTime() + 30 * 60 * 1000));
+  const endSource =
+    e.endsAt ?? (e.allDay ? e.startsAt : new Date(e.startsAt.getTime() + 30 * 60 * 1000));
   return {
     id: e.id,
     title: e.title,
@@ -109,6 +122,11 @@ export function CalendarView({
   const [loadedRange, setLoadedRange] = useState({ from: initialFrom, to: initialTo });
   const [personalDialog, setPersonalDialog] = useState<PersonalEventDialogState | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [month, setMonth] = useState(() => {
+    const n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), 1);
+  });
+  const [selectedDay, setSelectedDay] = useState<Date | null>(null);
 
   // `useState(initialEvents)` only seeds state on first mount — `router.refresh()` re-runs the
   // server page and passes a new `initialEvents` array, but a mounted client component never
@@ -127,6 +145,45 @@ export function CalendarView({
     const now = new Date();
     return events.filter((e) => e.startsAt >= now).slice(0, 10);
   }, [events]);
+
+  const shown = useMemo(
+    () => (selectedDay ? events.filter((e) => sameDay(e.startsAt, selectedDay)) : upcoming),
+    [events, upcoming, selectedDay],
+  );
+
+  const sourcesByDay = useMemo(() => {
+    const map = new Map<string, CalendarEventSource[]>();
+    for (const e of events) {
+      const key = dayKey(e.startsAt);
+      const list = map.get(key) ?? [];
+      if (!list.includes(e.source)) list.push(e.source);
+      map.set(key, list);
+    }
+    return map;
+  }, [events]);
+
+  const monthCells = useMemo(() => {
+    const lead = month.getDay();
+    const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+    const total = Math.ceil((lead + daysInMonth) / 7) * 7;
+    return Array.from(
+      { length: total },
+      (_, i) => new Date(month.getFullYear(), month.getMonth(), i - lead + 1),
+    );
+  }, [month]);
+
+  function goToMonth(next: Date) {
+    setMonth(next);
+    setSelectedDay(null);
+    const from = next;
+    const to = new Date(next.getFullYear(), next.getMonth() + 1, 1);
+    if (from >= loadedRange.from && to <= loadedRange.to) return;
+    startTransition(async () => {
+      const fresh = await getCalendarEventsForRange(from, to);
+      setEvents(fresh);
+      setLoadedRange({ from, to });
+    });
+  }
 
   // useNextCalendarApp builds the calendar once; these refs let its callbacks (closed over that
   // first render) always read current state instead of stale values from creation time.
@@ -191,7 +248,7 @@ export function CalendarView({
   }
 
   return (
-    <div style={{ maxWidth: 1040, margin: '0 auto', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ maxWidth: 1120, margin: '0 auto', display: 'flex', flexDirection: 'column' }}>
       <div
         style={{
           display: 'flex',
@@ -251,78 +308,170 @@ export function CalendarView({
       </div>
 
       {view === 'list' ? (
-        <div className="panel">
-          <div className="cardhead">
-            <div className="cardhead-title">
-              <Icon name="calendar" className="size-4" />
-              Upcoming
+        <div className="cal-stage">
+          <div className="cal-split">
+            <div className="cal-split-left">
+              <div className="cal-month-head">
+                <h2>
+                  {month.toLocaleDateString('en-US', { month: 'long' })}{' '}
+                  <span>{month.getFullYear()}</span>
+                </h2>
+                <div className="cal-month-nav">
+                  <button
+                    type="button"
+                    aria-label="Previous month"
+                    onClick={() =>
+                      goToMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))
+                    }
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const n = new Date();
+                      goToMonth(new Date(n.getFullYear(), n.getMonth(), 1));
+                    }}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next month"
+                    onClick={() =>
+                      goToMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))
+                    }
+                  >
+                    ›
+                  </button>
+                </div>
+              </div>
+              <div className="cal-month-grid">
+                {WEEKDAYS.map((w) => (
+                  <span key={w} className="cal-dow">
+                    {w}
+                  </span>
+                ))}
+                {monthCells.map((day) => {
+                  const outside = day.getMonth() !== month.getMonth();
+                  const selected = selectedDay !== null && sameDay(day, selectedDay);
+                  const sources = (sourcesByDay.get(dayKey(day)) ?? []).slice(0, 3);
+                  return (
+                    <button
+                      key={day.toISOString()}
+                      type="button"
+                      aria-pressed={selected}
+                      aria-label={day.toLocaleDateString('en-US', {
+                        weekday: 'long',
+                        month: 'long',
+                        day: 'numeric',
+                      })}
+                      className={`cal-day${outside ? ' out' : ''}${selected ? ' sel' : ''}${sameDay(day, new Date()) ? ' today' : ''}`}
+                      onClick={() => setSelectedDay(selected ? null : day)}
+                    >
+                      <span>{day.getDate()}</span>
+                      <span className="cal-dots">
+                        {sources.map((src) => (
+                          <i
+                            key={src}
+                            style={{ background: selected ? '#fff' : SOURCE_TAG_STYLE[src].ink }}
+                          />
+                        ))}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="cal-split-right">
+              <div className="cal-right-head">
+                <h2>
+                  {selectedDay
+                    ? selectedDay.toLocaleDateString('en-US', {
+                        weekday: 'long',
+                        month: 'short',
+                        day: 'numeric',
+                      })
+                    : 'Your events'}
+                </h2>
+                {selectedDay && (
+                  <button type="button" className="cal-clear" onClick={() => setSelectedDay(null)}>
+                    Show all upcoming
+                  </button>
+                )}
+              </div>
+              {shown.length === 0 ? (
+                <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', padding: '12px 4px' }}>
+                  {selectedDay ? 'Nothing on this day.' : 'Nothing coming up.'}
+                </p>
+              ) : (
+                shown.map((event) => {
+                  const { mon, day } = formatDay(event.startsAt);
+                  const tag = SOURCE_TAG_STYLE[event.source];
+                  return (
+                    <div className="calrow" key={event.id}>
+                      <div className="caldate">
+                        <div className="mon">{mon}</div>
+                        <div className="day">{day}</div>
+                      </div>
+                      <div className="calbar" style={{ background: tag.ink }} />
+                      <div className="calrow-mid">
+                        <div className="calrow-title">{event.title}</div>
+                        <div className="calrow-sub">
+                          <Icon name="clock" className="size-3" />
+                          {formatTimeRange(event)}
+                        </div>
+                      </div>
+                      <span className="srctag" style={{ background: tag.bg, color: tag.ink }}>
+                        {SOURCE_LABEL[event.source]}
+                      </span>
+                      {event.meetingLink && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            window.open(event.meetingLink!, '_blank', 'noopener,noreferrer')
+                          }
+                        >
+                          Join link
+                        </Button>
+                      )}
+                      {!event.meetingLink && event.href && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => router.push(event.href!)}
+                        >
+                          View
+                        </Button>
+                      )}
+                      {event.editable && (
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button
+                            type="button"
+                            aria-label="Edit"
+                            className="iconbtn-sm"
+                            onClick={() => setPersonalDialog({ mode: 'edit', event })}
+                          >
+                            <Icon name="edit" className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Delete"
+                            className="iconbtn-sm"
+                            onClick={() => setConfirmDeleteId(event.id)}
+                          >
+                            <Icon name="trash" className="size-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
-          {upcoming.length === 0 ? (
-            <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', padding: '12px 4px' }}>
-              Nothing coming up.
-            </p>
-          ) : (
-            upcoming.map((event) => {
-              const { mon, day } = formatDay(event.startsAt);
-              const tag = SOURCE_TAG_STYLE[event.source];
-              return (
-                <div className="calrow" key={event.id}>
-                  <div className="caldate">
-                    <div className="mon">{mon}</div>
-                    <div className="day">{day}</div>
-                  </div>
-                  <div className="calbar" style={{ background: tag.ink }} />
-                  <div className="calrow-mid">
-                    <div className="calrow-title">{event.title}</div>
-                    <div className="calrow-sub">
-                      <Icon name="clock" className="size-3" />
-                      {formatTimeRange(event)}
-                    </div>
-                  </div>
-                  <span className="srctag" style={{ background: tag.bg, color: tag.ink }}>
-                    {SOURCE_LABEL[event.source]}
-                  </span>
-                  {event.meetingLink && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() =>
-                        window.open(event.meetingLink!, '_blank', 'noopener,noreferrer')
-                      }
-                    >
-                      Join link
-                    </Button>
-                  )}
-                  {!event.meetingLink && event.href && (
-                    <Button variant="secondary" size="sm" onClick={() => router.push(event.href!)}>
-                      View
-                    </Button>
-                  )}
-                  {event.editable && (
-                    <div style={{ display: 'flex', gap: 4 }}>
-                      <button
-                        type="button"
-                        aria-label="Edit"
-                        className="iconbtn-sm"
-                        onClick={() => setPersonalDialog({ mode: 'edit', event })}
-                      >
-                        <Icon name="edit" className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Delete"
-                        className="iconbtn-sm"
-                        onClick={() => setConfirmDeleteId(event.id)}
-                      >
-                        <Icon name="trash" className="size-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
         </div>
       ) : (
         <div className="panel sx-calendar-panel" style={{ padding: 0, overflow: 'hidden' }}>

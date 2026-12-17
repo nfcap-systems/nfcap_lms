@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import type { Cohort, CohortMember } from '@/lib/data/cohorts';
 import type { LearnerRecord } from '@/lib/data/learners';
 import { setLearnerCohort, addCohortDeadline } from '@/lib/actions/cohorts';
-import { Badge, DataTableCard, ProgressBar, StateCard } from '@/components/ui';
+import { Badge, DataTable, DataTableCard, ProgressBar, StateCard } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { Button } from '@/components/admin-ui/button';
 import {
@@ -150,35 +150,29 @@ export function CohortsView({
                   No deadlines set for this cohort yet.
                 </div>
               ) : (
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Deadline</th>
-                      <th>Type</th>
-                      <th>Due date</th>
-                      <th>Acknowledged</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selected.deadlines.map((deadline) => (
-                      <tr key={deadline.id}>
-                        <td>{deadline.label}</td>
-                        <td>
-                          {deadline.kind === 'ORIENTATION' ? (
-                            <Badge tone="info">Orientation</Badge>
-                          ) : (
-                            <Badge tone="neutral">General</Badge>
-                          )}
-                        </td>
-                        <td>{formatDate(deadline.dueDate)}</td>
-                        <td>
-                          {deadline.ackCount} / {selected.memberCount} learner
-                          {selected.memberCount === 1 ? '' : 's'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <DataTable
+                  rows={selected.deadlines}
+                  rowKey={(d) => d.id}
+                  paginate={false}
+                  columns={[
+                    { header: 'Deadline', cell: (d) => d.label },
+                    {
+                      header: 'Type',
+                      cell: (d) =>
+                        d.kind === 'ORIENTATION' ? (
+                          <Badge tone="info">Orientation</Badge>
+                        ) : (
+                          <Badge tone="neutral">General</Badge>
+                        ),
+                    },
+                    { header: 'Due date', cell: (d) => formatDate(d.dueDate) },
+                    {
+                      header: 'Acknowledged',
+                      cell: (d) =>
+                        `${d.ackCount} / ${selected.memberCount} learner${selected.memberCount === 1 ? '' : 's'}`,
+                    },
+                  ]}
+                />
               )}
             </DataTableCard>
           )}
@@ -212,29 +206,23 @@ export function CohortsView({
                   />
                 </div>
               ) : (
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Learner</th>
-                      <th>Pathway progress</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {members.map((member) => {
-                      const badge = STATUS_BADGE[member.status];
-                      return (
-                        <tr key={member.id}>
-                          <td>{member.name}</td>
-                          <td>{member.progressPercent}%</td>
-                          <td>
-                            <Badge tone={badge.tone}>{badge.label}</Badge>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <DataTable
+                  rows={members}
+                  rowKey={(m) => m.id}
+                  paginate={false}
+                  columns={[
+                    { header: 'Learner', cell: (m) => m.name },
+                    { header: 'Pathway progress', cell: (m) => `${m.progressPercent}%` },
+                    {
+                      header: 'Status',
+                      cell: (m) => (
+                        <Badge tone={STATUS_BADGE[m.status].tone}>
+                          {STATUS_BADGE[m.status].label}
+                        </Badge>
+                      ),
+                    },
+                  ]}
+                />
               )}
             </DataTableCard>
           )}

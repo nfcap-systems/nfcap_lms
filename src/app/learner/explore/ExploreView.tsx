@@ -194,7 +194,7 @@ export function ExploreView({
             )}
           </div>
 
-          <div className="grid-cols-1 sm:grid-cols-2" style={{ display: 'grid', gap: 18 }}>
+          <div className="grid-cols-1 xl:grid-cols-2" style={{ display: 'grid', gap: 16 }}>
             {filtered.map((course, index) => (
               <ExploreCourseCard
                 key={course.id}
@@ -225,7 +225,8 @@ export function ExploreView({
               If you qualify for WIOA funding, your tuition for the full apprenticeship pathway can
               be fully covered.
             </div>
-            <Link prefetch={false}
+            <Link
+              prefetch={false}
               href="/learner/funding"
               style={{
                 fontSize: 12.5,

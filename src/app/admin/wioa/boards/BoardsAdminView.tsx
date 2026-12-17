@@ -6,10 +6,10 @@ import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/icons';
 import {
   Badge,
+  DataTable,
   DataTableCard,
   DataTableCardHeader,
   DataTableFilters,
-  RowActionsMenu,
   StateCard,
 } from '@/components/ui';
 import { DropdownMenuItem } from '@/components/admin-ui/dropdown-menu';
@@ -22,6 +22,7 @@ import {
 } from '@/components/admin-ui/select';
 import { NewWorkforceBoardDialog } from '@/components/admin-shell/quick-create/NewWorkforceBoardDialog';
 import type { WorkforceBoardSummary } from '@/lib/data/wioa-boards';
+import { downloadCsvFile } from '@/lib/download';
 
 type ViewMode = 'table' | 'card';
 
@@ -63,13 +64,10 @@ export function BoardsAdminView({ boards }: { boards: WorkforceBoardSummary[] })
   }, [boards, search, statusFilter]);
 
   function exportCsv() {
-    const blob = new Blob([toCsv(filtered)], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `workforce-boards-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsvFile(
+      `workforce-boards-${new Date().toISOString().slice(0, 10)}.csv`,
+      toCsv(filtered),
+    );
   }
 
   return (
@@ -169,43 +167,32 @@ export function BoardsAdminView({ boards }: { boards: WorkforceBoardSummary[] })
               No boards match this filter.
             </div>
           ) : view === 'table' ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Board</th>
-                  <th>County</th>
-                  <th>Contact</th>
-                  <th>Active cases</th>
-                  <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((b) => (
-                  <tr key={b.id}>
-                    <td>{b.name}</td>
-                    <td>{b.county}</td>
-                    <td>{b.primaryContactName ?? '—'}</td>
-                    <td>{b.activeCaseCount}</td>
-                    <td>
-                      <Badge tone={b.active ? 'success' : 'neutral'}>
-                        {b.active ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <RowActionsMenu label={`Actions for ${b.name}`}>
-                        <DropdownMenuItem
-                          onSelect={() => router.push(`/admin/wioa/boards/${b.id}`)}
-                        >
-                          <Icon name="chevron-right" className="h-4 w-4" />
-                          View board
-                        </DropdownMenuItem>
-                      </RowActionsMenu>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable
+              rows={filtered}
+              rowKey={(b) => b.id}
+              empty="No boards match this filter."
+              columns={[
+                { header: 'Board', cell: (b) => b.name },
+                { header: 'County', cell: (b) => b.county },
+                { header: 'Contact', cell: (b) => b.primaryContactName ?? '—' },
+                { header: 'Active cases', cell: (b) => b.activeCaseCount },
+                {
+                  header: 'Status',
+                  cell: (b) => (
+                    <Badge tone={b.active ? 'success' : 'neutral'}>
+                      {b.active ? 'Active' : 'Inactive'}
+                    </Badge>
+                  ),
+                },
+              ]}
+              rowActionsLabel={(b) => `Actions for ${b.name}`}
+              rowActions={(b) => (
+                <DropdownMenuItem onSelect={() => router.push(`/admin/wioa/boards/${b.id}`)}>
+                  <Icon name="chevron-right" className="h-4 w-4" />
+                  View board
+                </DropdownMenuItem>
+              )}
+            />
           ) : (
             <div
               style={{

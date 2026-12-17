@@ -2,8 +2,8 @@
 
 import type { ReactNode } from 'react';
 
+import { Icon } from '@/components/icons';
 import { GlobalSearch } from '@/components/layout/GlobalSearch';
-import { Separator } from '@/components/admin-ui/separator';
 import { SidebarTrigger } from '@/components/admin-ui/sidebar';
 import { adminNav, type NavEntry } from '@/lib/nav';
 
@@ -15,6 +15,7 @@ import { adminNav, type NavEntry } from '@/lib/nav';
 export function AdminHeader({
   headerMenus,
   navItems = adminNav,
+  showInbox = false,
 }: {
   /** A single `<Suspense>`-wrapped `ResolvedStaffHeaderMenus` from the layout — kept as a slot
    * rather than fetched here so this static chrome (search bar, the header's own border) never
@@ -33,13 +34,28 @@ export function AdminHeader({
   /** Defaults to today's Admin nav — coordinator/partner pass their own so the search bar's
    * "Go to" shortcuts match the sidebar they actually have, not Admin's. */
   navItems?: NavEntry[];
+  /** Admin only — placeholder Inbox icon (no route yet) shown before the bell. */
+  showInbox?: boolean;
 }) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
-      <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="h-4" />
+      {/* Desktop toggle is the round edge button in SidebarRail; this is the mobile sheet opener. */}
+      <SidebarTrigger className="-ml-1 md:hidden" />
       <GlobalSearch variant="bar" navItems={navItems} />
-      <div className="ml-auto flex shrink-0 items-center gap-1">{headerMenus}</div>
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        {showInbox && (
+          <button
+            type="button"
+            disabled
+            aria-label="Inbox"
+            title="Inbox — not yet built"
+            className="flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-md text-muted-foreground"
+          >
+            <Icon name="mail" className="h-4 w-4" />
+          </button>
+        )}
+        {headerMenus}
+      </div>
     </header>
   );
 }

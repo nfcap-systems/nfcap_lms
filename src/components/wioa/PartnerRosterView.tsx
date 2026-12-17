@@ -6,11 +6,11 @@ import { useRouter } from 'next/navigation';
 import { showActionError } from '@/lib/toast';
 import {
   Badge,
+  DataTable,
   DataTableCard,
   DataTableCardHeader,
   DataTableFilters,
   Dialog,
-  RowActionsMenu,
   StateCard,
   Textarea,
 } from '@/components/ui';
@@ -28,6 +28,7 @@ import { PARTNER_ELIGIBILITY_STATUS_LABEL, type WioaUiPhase } from '@/lib/wioa/s
 import type { WioaFollowUpReasonCode } from '@/lib/wioa/follow-up';
 import type { WioaEligibilityStatus } from '@/generated/prisma/enums';
 import { addWioaCaseNote, sendWioaCaseReminder } from '@/lib/actions/wioa';
+import { downloadCsvFile } from '@/lib/download';
 
 /** Plain-language replacement for `WIOA_UI_PHASES`/`WioaUiPhase` display text, Partner-only.
  * docs/MOCKUP-INDEX.md:635-638 reads the "no WIOA jargon for Partner" rule strictly — raw phase
@@ -158,10 +159,7 @@ export function PartnerRosterView({
     () => [...new Set(rows.map((r) => r.cohortName).filter((c): c is string => !!c))].sort(),
     [rows],
   );
-  const statusOptions = useMemo(
-    () => [...new Set(rows.map((r) => r.status))],
-    [rows],
-  );
+  const statusOptions = useMemo(() => [...new Set(rows.map((r) => r.status))], [rows]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -180,17 +178,8 @@ export function PartnerRosterView({
     });
   }, [rows, docFilter, cohortFilter, statusFilter, search]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
-  const pageRows = filtered.slice((page - 1) * 10, page * 10);
-
   function exportCsv() {
-    const blob = new Blob([toCsv(filtered)], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `my-cases-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsvFile(`my-cases-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(filtered));
   }
 
   function sendReminder(row: PartnerRosterRow) {
@@ -448,138 +437,97 @@ export function PartnerRosterView({
           </div>
         </DataTableFilters>
 
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Trainee</th>
-              <th>Pathway / cohort</th>
-              <th>Status</th>
-              <th>Progress</th>
-              <th>Missing documents</th>
-              <th>Last follow-up</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.map((r) => {
-              return (
-                <tr key={r.id}>
-                  <td>
-                    <Link href={`/partner/${r.id}`} className="rowname">
-                      <div className="av-wrap">
-                        <div className="av">{initials(r.learnerName)}</div>
-                      </div>
-                      <div>
-                        <div>{r.learnerName}</div>
-                        <div className="meta">{r.learnerEmail}</div>
-                      </div>
-                    </Link>
-                  </td>
-                  <td>
-                    <div className="rowpathway">
-                      {r.courseTitle}
-                      <div className="sub">{r.cohortName ?? 'No cohort'}</div>
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={statusTone(r.status)}>
-                      {PARTNER_ELIGIBILITY_STATUS_LABEL[r.status]}
-                    </Badge>
-                  </td>
-                  <td>
-                    {r.enrolledCount} of {r.totalCourseCount} enrolled
-                  </td>
-                  <td>
-                    {r.missingDocumentCount > 0 ? (
-                      <Badge tone="danger">
-                        {r.missingDocumentCount} document{r.missingDocumentCount === 1 ? '' : 's'}{' '}
-                        missing
-                      </Badge>
-                    ) : (
-                      <Badge tone="success">All submitted</Badge>
-                    )}
-                  </td>
-                  <td
-                    style={{
-                      maxWidth: 260,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                    title={formatFollowUp(r.lastFollowUp)}
-                  >
-                    {formatFollowUp(r.lastFollowUp)}
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <RowActionsMenu label={`Actions for ${r.learnerName}`}>
-                      <DropdownMenuItem onSelect={() => router.push(`/partner/${r.id}`)}>
-                        <Icon name="chevron-right" className="h-4 w-4" />
-                        View
-                      </DropdownMenuItem>
-                      {r.missingDocumentCount > 0 && (
-                        <DropdownMenuItem
-                          onSelect={() => sendReminder(r)}
-                          disabled={sendingReminderId === r.id}
-                        >
-                          <Icon name="mail" className="h-4 w-4" />
-                          {sendingReminderId === r.id ? 'Sending…' : 'Send reminder'}
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem onSelect={() => setNoteFor(r)}>
-                        <Icon name="message-circle" className="h-4 w-4" />
-                        Add note
-                      </DropdownMenuItem>
-                    </RowActionsMenu>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-
-        {filtered.length === 0 ? (
-          <div
-            style={{
-              padding: '40px 20px',
-              textAlign: 'center',
-              fontSize: 13.5,
-              color: 'var(--ink-muted)',
-            }}
-          >
-            No trainees match this search.
-          </div>
-        ) : (
-          <div className="dt-footer">
-            <span>
-              Showing {pageRows.length} of {filtered.length}
-            </span>
-            <span>
-              Page {page} of {pageCount}
-            </span>
-          </div>
-        )}
+        <DataTable
+          rows={filtered}
+          rowKey={(r) => r.id}
+          page={page}
+          onPageChange={setPage}
+          empty="No trainees match this search."
+          columns={[
+            {
+              header: 'Trainee',
+              cell: (r) => (
+                <Link href={`/partner/${r.id}`} className="rowname">
+                  <div className="av-wrap">
+                    <div className="av">{initials(r.learnerName)}</div>
+                  </div>
+                  <div>
+                    <div>{r.learnerName}</div>
+                    <div className="meta">{r.learnerEmail}</div>
+                  </div>
+                </Link>
+              ),
+            },
+            {
+              header: 'Pathway / cohort',
+              cell: (r) => (
+                <div className="rowpathway">
+                  {r.courseTitle}
+                  <div className="sub">{r.cohortName ?? 'No cohort'}</div>
+                </div>
+              ),
+            },
+            {
+              header: 'Status',
+              cell: (r) => (
+                <Badge tone={statusTone(r.status)}>
+                  {PARTNER_ELIGIBILITY_STATUS_LABEL[r.status]}
+                </Badge>
+              ),
+            },
+            {
+              header: 'Progress',
+              cell: (r) => `${r.enrolledCount} of ${r.totalCourseCount} enrolled`,
+            },
+            {
+              header: 'Missing documents',
+              cell: (r) =>
+                r.missingDocumentCount > 0 ? (
+                  <Badge tone="danger">
+                    {r.missingDocumentCount} document{r.missingDocumentCount === 1 ? '' : 's'}{' '}
+                    missing
+                  </Badge>
+                ) : (
+                  <Badge tone="success">All submitted</Badge>
+                ),
+            },
+            {
+              header: 'Last follow-up',
+              style: {
+                maxWidth: 260,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              },
+              cell: (r) => (
+                <span title={formatFollowUp(r.lastFollowUp)}>{formatFollowUp(r.lastFollowUp)}</span>
+              ),
+            },
+          ]}
+          rowActionsLabel={(r) => `Actions for ${r.learnerName}`}
+          rowActions={(r) => (
+            <>
+              <DropdownMenuItem onSelect={() => router.push(`/partner/${r.id}`)}>
+                <Icon name="chevron-right" className="h-4 w-4" />
+                View
+              </DropdownMenuItem>
+              {r.missingDocumentCount > 0 && (
+                <DropdownMenuItem
+                  onSelect={() => sendReminder(r)}
+                  disabled={sendingReminderId === r.id}
+                >
+                  <Icon name="mail" className="h-4 w-4" />
+                  {sendingReminderId === r.id ? 'Sending…' : 'Send reminder'}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => setNoteFor(r)}>
+                <Icon name="message-circle" className="h-4 w-4" />
+                Add note
+              </DropdownMenuItem>
+            </>
+          )}
+        />
       </DataTableCard>
-
-      {pageCount > 1 && (
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 6 }}>
-          <button
-            type="button"
-            className="dtbtn"
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-          >
-            Previous
-          </button>
-          <button
-            type="button"
-            className="dtbtn"
-            onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
-            disabled={page === pageCount}
-          >
-            Next
-          </button>
-        </div>
-      )}
 
       <AddNoteDialog row={noteFor} onClose={() => setNoteFor(null)} />
     </div>
