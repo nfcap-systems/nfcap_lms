@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Icon } from '@/components/icons';
 import { Button, Dialog } from '@/components/ui';
 import { setCourseThumbnail } from '@/lib/actions/courseThumbnail';
+import { setLessonThumbnail, uploadThumbnailImage } from '@/lib/actions/itemThumbnail';
 import { GALLERY_COLORS, GALLERY_PATTERNS, thumbnailBackground } from '@/lib/course-thumbnails';
 
 const sets = [
@@ -17,9 +18,14 @@ const sets = [
 export function ThumbnailBanner({
   slug,
   thumbnail,
+  lessonId,
+  compact,
 }: {
   slug: string;
   thumbnail: string | null | undefined;
+  /** A lesson of the course; omitted for the course's own thumbnail. */
+  lessonId?: string;
+  compact?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -29,7 +35,9 @@ export function ThumbnailBanner({
   function save(value: string | null) {
     startTransition(async () => {
       try {
-        const result = await setCourseThumbnail(slug, value);
+        const result = lessonId
+          ? await setLessonThumbnail(slug, lessonId, value)
+          : await setCourseThumbnail(slug, value);
         if (!result.ok) return void toast.error(result.error);
         setOpen(false);
         router.refresh();
@@ -39,11 +47,25 @@ export function ThumbnailBanner({
     });
   }
 
+  function upload(file: File) {
+    startTransition(async () => {
+      try {
+        const fd = new FormData();
+        fd.set('file', file);
+        const up = await uploadThumbnailImage(fd);
+        if (!up.ok) return void toast.error(up.error);
+        save(up.value);
+      } catch {
+        toast.error('Could not upload the image. Try again.');
+      }
+    });
+  }
+
   return (
     <>
       {background ? (
         <div
-          className="relative h-40 rounded-xl border"
+          className={`relative rounded-xl border ${compact ? 'h-24' : 'h-40'}`}
           style={{ background }}
           data-testid="course-thumbnail"
         >
@@ -72,7 +94,7 @@ export function ThumbnailBanner({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="flex min-h-24 w-full items-center justify-center gap-2 rounded-xl border border-dashed text-sm font-medium text-muted-foreground hover:bg-muted"
+          className={`flex w-full items-center justify-center gap-2 rounded-xl border border-dashed text-sm font-medium text-muted-foreground hover:bg-muted ${compact ? 'min-h-16' : 'min-h-24'}`}
         >
           <Icon name="image" className="size-4" />
           Add thumbnail
@@ -81,6 +103,21 @@ export function ThumbnailBanner({
 
       <Dialog open={open} onClose={() => setOpen(false)} title="Choose a thumbnail">
         <div className="flex flex-col gap-4">
+          <label className="btn-secondary min-h-11 cursor-pointer justify-center">
+            <Icon name="upload" className="size-4" />
+            Upload your own image (PNG or JPG, max 2MB)
+            <input
+              type="file"
+              hidden
+              accept="image/png,image/jpeg"
+              disabled={pending}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) upload(file);
+              }}
+            />
+          </label>
           {sets.map((set) => (
             <fieldset key={set.title} disabled={pending}>
               <legend className="mb-2 text-xs font-semibold text-muted-foreground">

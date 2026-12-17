@@ -12,6 +12,7 @@ import { flattenLessons } from '@/lib/types';
 import type { Course } from '@/lib/types';
 import { formatTimeSpent } from '@/lib/format-time-spent';
 import { LessonContent } from './LessonContent';
+import { LessonFilesList } from './LessonFilesList';
 import { LessonAssistant } from './LessonAssistant';
 import { lessonTypeLabel } from './lesson-type';
 
@@ -81,11 +82,24 @@ export function LessonPlayerView({
   }
   // When the timer paused (last activity + threshold), or null while active; drives the idle overlay.
   const [idleSince, setIdleSince] = useState<number | null>(null);
+  // Once idle, the learner has to click Resume; stray mouse moves or keys no longer clear it.
+  const idle = useRef(false);
+  // A completed lesson stops counting: no ticks, no saved time, no idle overlay.
+  const completeRef = useRef(isComplete);
   useEffect(() => {
+    completeRef.current = isComplete;
+  }, [isComplete]);
+  const resume = () => {
+    idle.current = false;
+    lastActivityAt.current = Date.now();
+    setIdleSince(null);
+  };
+  useEffect(() => {
+    idle.current = false;
     lastActivityAt.current = Date.now();
     const markActive = () => {
+      if (idle.current) return;
       lastActivityAt.current = Date.now();
-      setIdleSince(null);
     };
     const events = ['mousemove', 'keydown', 'scroll', 'touchstart'] as const;
     events.forEach((e) => window.addEventListener(e, markActive));
@@ -99,16 +113,16 @@ export function LessonPlayerView({
       unflushed = 0;
     };
     const interval = setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible' || idle.current || completeRef.current) return;
       // a playing video counts as activity: someone watching full-screen sends no mouse/keyboard events.
       const videoPlaying = Array.from(document.querySelectorAll('video')).some(
         (v) => !v.paused && !v.ended,
       );
       if (!videoPlaying && Date.now() - lastActivityAt.current >= IDLE_THRESHOLD_MS) {
-        setIdleSince((s) => s ?? lastActivityAt.current + IDLE_THRESHOLD_MS);
+        idle.current = true;
+        setIdleSince(lastActivityAt.current + IDLE_THRESHOLD_MS);
         return;
       }
-      setIdleSince(null);
       unflushed += 1;
       setLiveTicks((t) => t + 1);
       if (unflushed >= HEARTBEAT_SECONDS) flush();
@@ -255,6 +269,7 @@ export function LessonPlayerView({
               ) : (
                 <LessonContent lesson={active.lesson} />
               )}
+              <LessonFilesList files={active.lesson.files} />
             </div>
           </div>
 
@@ -311,6 +326,7 @@ export function LessonPlayerView({
             timeLabel={classroomActualSeconds}
             estLabel={estLabel}
             clock={clock}
+            onResume={resume}
           />
         )}
 
@@ -412,11 +428,13 @@ function IdleOverlay({
   timeLabel,
   estLabel,
   clock,
+  onResume,
 }: {
   since: number;
   timeLabel: number;
   estLabel: string;
   clock: (sec: number) => string;
+  onResume: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -442,7 +460,10 @@ function IdleOverlay({
           <small>Timer paused · idle {clock(Math.max(0, Math.floor((now - since) / 1000)))}</small>
         </span>
       </div>
-      <p className="lp-idle-hint">Move your mouse, press a key or tap to continue</p>
+      <Button autoFocus onClick={onResume}>
+        Resume
+      </Button>
+      <p className="lp-idle-hint">Click Resume to restart the timer</p>
     </div>
   );
 }

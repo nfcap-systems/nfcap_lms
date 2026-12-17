@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   EditorContent,
   useEditor,
@@ -103,6 +103,15 @@ export function RichTextEditor({
         link: editor.isActive('link'),
       },
   });
+  // Any click outside the toolbar and its open panel closes the panel.
+  useEffect(() => {
+    if (!panel) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target as Element).closest('[role="toolbar"],[data-rte-panel]')) setPanel(null);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [panel]);
   if (!editor) return <div className="min-h-[1lh]" />;
 
   const run = () => editor.chain().focus();
@@ -199,7 +208,10 @@ export function RichTextEditor({
           </button>
         </div>
         {panel && (
-          <div className="rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg">
+          <div
+            data-rte-panel
+            className="rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
+          >
             {panel === 'text' && (
               <div className="flex flex-col" onMouseDown={(e) => e.preventDefault()}>
                 <button

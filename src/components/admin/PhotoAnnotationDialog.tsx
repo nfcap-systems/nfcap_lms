@@ -215,7 +215,7 @@ export function PhotoAnnotationDialog({
       onClose={onClose}
       title="Annotate photo"
       description={criterionTitle}
-      className="w-full max-w-5xl"
+      className="sm:max-w-5xl"
       footer={
         <>
           <button

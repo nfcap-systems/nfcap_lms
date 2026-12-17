@@ -140,8 +140,15 @@ export function LearnerProfileView({
   const completedCount = enrolledCourses.filter(
     (c) => getCourseStatus(c, progress[c.id]) === 'verified',
   ).length;
+  // Header ring + badge: lessons completed out of all lessons in the enrolled courses, so a learner
+  // part-way through a course doesn't read as 0% until a whole course is certified.
+  const totalLessons = enrolledCourses.reduce((n, c) => n + courseLessonCount(c), 0);
+  const doneLessons = enrolledCourses.reduce(
+    (n, c) => n + (progress[c.id]?.completedLessonIds.length ?? 0),
+    0,
+  );
   const percent =
-    enrolledCourses.length === 0 ? 0 : Math.round((completedCount / enrolledCourses.length) * 100);
+    totalLessons === 0 ? 0 : Math.min(100, Math.round((doneLessons / totalLessons) * 100));
   const pathway = enrolledCourses[0]?.category ?? null;
   const isActive = enrolledCourses.some((c) => {
     const p = progress[c.id]!;
@@ -734,6 +741,34 @@ function EnrollmentTab({
                     Time spent: {formatTimeSpent(courseProgress.timeSpentSeconds)} of{' '}
                     {formatTimeSpent(courseDurationMinutes(course) * 60)} target
                   </div>
+                )}
+                {courseProgress && courseProgress.timeSpentSeconds > 0 && (
+                  <details className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+                    <summary className="cursor-pointer font-medium text-foreground">
+                      Time by lesson
+                    </summary>
+                    <div className="mt-2 flex flex-col gap-1.5">
+                      {course.sections
+                        .flatMap((s) => s.lessons)
+                        .map((lesson) => {
+                          const t = courseProgress.lessonTimeByLessonId[lesson.id];
+                          return (
+                            <div
+                              key={lesson.id}
+                              className="flex items-center justify-between gap-3 text-muted-foreground"
+                            >
+                              <span className="min-w-0 truncate" title={lesson.title}>
+                                {lesson.title}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-foreground">
+                                {formatTimeSpent(t?.classroomSeconds ?? 0)} of{' '}
+                                {formatTimeSpent(lesson.durationMinutes * 60)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </details>
                 )}
                 {courseProgress && courseHandsOnMinutes(course) > 0 && (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">

@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { courseImage } from '@/lib/course-thumbnails';
+import { courseImage, thumbnailBackground } from '@/lib/course-thumbnails';
 import { toast } from 'sonner';
 import { showActionError } from '@/lib/toast';
 import { Badge, Button } from '@/components/ui';
@@ -676,6 +676,7 @@ export function CourseOverviewView({
                                 <Icon name={complete ? 'check' : 'play'} className="h-3.5 w-3.5" />
                               </span>
                             )}
+                            <ItemThumb value={lesson.thumbnail} size={32} />
                             <span
                               style={{
                                 flex: 1,
@@ -918,5 +919,17 @@ function DetailRow({ icon, text }: { icon: Parameters<typeof Icon>[0]['name']; t
       <Icon name={icon} className="h-4 w-4" style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
       {text}
     </div>
+  );
+}
+
+/** A section's or lesson's own thumbnail, if the admin set one. */
+function ItemThumb({ value, size }: { value: string | null | undefined; size: number }) {
+  const background = thumbnailBackground(value);
+  if (!background) return null;
+  return (
+    <span
+      aria-hidden
+      style={{ width: size, height: size, borderRadius: 8, flexShrink: 0, background }}
+    />
   );
 }

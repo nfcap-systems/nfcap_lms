@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Copy,
   FileText,
+  Folder,
   List,
   MoreVertical,
   Pencil,
@@ -21,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/admin-ui/dropdown-menu';
 import { cn } from '@/lib/cn';
+import { thumbnailBackground } from '@/lib/course-thumbnails';
 import type { Course, Lesson, Section } from '@/lib/types';
 
 export type RailSelection =
@@ -31,8 +33,20 @@ export type RailSelection =
   | { type: 'criteria' }
   | { type: 'sessions' };
 
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
 const iconButton =
   'grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:size-7';
+
+/** Outline icon: the item's own thumbnail when it has one, else the default icon. */
+function Thumb({ value, icon: Fallback }: { value: string | null | undefined; icon: LucideIcon }) {
+  const background = thumbnailBackground(value);
+  return background ? (
+    <span className="size-5 shrink-0 rounded" style={{ background }} aria-hidden />
+  ) : (
+    <Fallback className="size-4 shrink-0" />
+  );
+}
 
 function PanelRow({
   active,
@@ -93,11 +107,10 @@ export function EditorRail({
     () =>
       new Set(
         course.sections
-          .filter(
-            (s) =>
-              selection.type === 'section'
-                ? s.id === selection.sectionId
-                : selection.type === 'lesson' && s.lessons.some((l) => l.id === selection.lessonId),
+          .filter((s) =>
+            selection.type === 'section'
+              ? s.id === selection.sectionId
+              : selection.type === 'lesson' && s.lessons.some((l) => l.id === selection.lessonId),
           )
           .map((s) => s.id),
       ),
@@ -118,14 +131,21 @@ export function EditorRail({
       />
 
       <div className="border-b py-3">
-        <div className="flex items-center justify-between pb-1.5 pl-2">
-          <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            Sections
-          </span>
+        <div className="flex items-center justify-between pb-2 pl-2">
+          <div>
+            <h2 className="text-base font-semibold">Course outline</h2>
+            <p className="text-xs text-muted-foreground">
+              {plural(course.sections.length, 'section')} ·{' '}
+              {plural(
+                course.sections.reduce((n, sec) => n + sec.lessons.length, 0),
+                'lesson',
+              )}
+            </p>
+          </div>
           <button
             type="button"
             onClick={onAddSection}
-            className={cn(iconButton, 'rounded-full border bg-card')}
+            className={cn(iconButton, 'bg-primary/10 text-primary hover:bg-primary/20')}
             aria-label="Add section"
           >
             <Plus className="size-4" />
@@ -162,10 +182,11 @@ export function EditorRail({
                 <button
                   type="button"
                   onClick={() => toggle(section.id)}
-                  className="min-h-11 min-w-0 flex-1 truncate pr-2 text-left text-sm font-semibold lg:min-h-9"
+                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pr-2 text-left text-sm font-semibold lg:min-h-9"
                   title={section.title}
                 >
-                  {section.title}
+                  <Folder className="size-4 shrink-0" />
+                  <span className="truncate">{section.title}</span>
                 </button>
                 <button
                   type="button"
@@ -195,16 +216,18 @@ export function EditorRail({
 
               <ol
                 hidden={!open.has(section.id)}
-                className="mt-1 ml-4 flex flex-col gap-1.5 border-l pl-3 [&[hidden]]:hidden"
+                className="mt-1 ml-5 flex flex-col gap-0.5 border-l pl-2 [&[hidden]]:hidden"
               >
-                {section.lessons.map((lesson, i) => {
+                {section.lessons.map((lesson) => {
                   const active = selection.type === 'lesson' && selection.lessonId === lesson.id;
                   return (
                     <li
                       key={lesson.id}
                       className={cn(
-                        'flex items-center rounded-lg border',
-                        active ? 'border-primary/40 bg-primary/10' : 'bg-card hover:bg-muted',
+                        'flex items-center rounded-md border-l-2',
+                        active
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-transparent hover:bg-muted',
                       )}
                     >
                       <button
@@ -213,9 +236,7 @@ export function EditorRail({
                         aria-current={active || undefined}
                         className="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-1.5 pl-2 text-left text-[13px] font-medium"
                       >
-                        <span className="grid size-[22px] shrink-0 place-items-center rounded-md bg-muted text-xs text-muted-foreground">
-                          {i + 1}
-                        </span>
+                        <Thumb value={lesson.thumbnail} icon={FileText} />
                         <span className="min-w-0 flex-1 truncate" title={lesson.title}>
                           {lesson.title || 'Untitled lesson'}
                         </span>
@@ -248,7 +269,7 @@ export function EditorRail({
                   <button
                     type="button"
                     onClick={() => onAddLesson(section.id)}
-                    className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-dashed px-2 text-[13px] font-medium text-muted-foreground hover:bg-card hover:text-foreground lg:min-h-10"
+                    className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-[13px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground lg:min-h-9"
                   >
                     <Plus className="size-4" />
                     Add lesson

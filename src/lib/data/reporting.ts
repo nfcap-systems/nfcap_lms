@@ -188,6 +188,69 @@ export async function getAtRiskLearners(
   );
 }
 
+export type TimeLoggedRow = {
+  learnerId: string;
+  name: string;
+  email: string;
+  courseSlug: string;
+  courseTitle: string;
+  spentSeconds: number;
+  targetSeconds: number;
+  handsOnSeconds: number;
+  handsOnTargetSeconds: number;
+  /** Epoch ms of the last time heartbeat for this enrollment, or null if none yet. */
+  lastActiveAt: number | null;
+};
+
+/** One row per cohort member per enrolled course: classroom time logged vs the course's planned
+ * minutes, hands-on time, and when time was last logged. One enrollment query with the time rows
+ * nested (no per-learner loop). */
+export async function getTimeLogged(cohortId: string): Promise<TimeLoggedRow[]> {
+  const [memberships, roster] = await Promise.all([
+    prisma.cohortMembership.findMany({ where: { cohortId }, select: { learnerId: true } }),
+    getLearnerRoster(),
+  ]);
+  const learnerIds = memberships.map((m) => m.learnerId);
+  if (learnerIds.length === 0) return [];
+
+  const enrollments = await prisma.enrollment.findMany({
+    where: { learnerId: { in: learnerIds } },
+    select: {
+      learnerId: true,
+      course: {
+        select: {
+          slug: true,
+          title: true,
+          sections: {
+            select: { lessons: { select: { durationMinutes: true, handsOnMinutes: true } } },
+          },
+        },
+      },
+      lessonTimeSpent: { select: { seconds: true, handsOnSeconds: true, updatedAt: true } },
+    },
+  });
+
+  const rosterById = new Map(roster.map((l) => [l.id, l]));
+  return enrollments.map((e) => {
+    const lessons = e.course.sections.flatMap((s) => s.lessons);
+    return {
+      learnerId: e.learnerId,
+      name: rosterById.get(e.learnerId)?.name ?? 'Unknown learner',
+      email: rosterById.get(e.learnerId)?.email ?? '',
+      courseSlug: e.course.slug,
+      courseTitle: e.course.title,
+      spentSeconds: e.lessonTimeSpent.reduce((n, t) => n + t.seconds, 0),
+      targetSeconds: lessons.reduce((n, l) => n + l.durationMinutes, 0) * 60,
+      handsOnSeconds: e.lessonTimeSpent.reduce((n, t) => n + t.handsOnSeconds, 0),
+      handsOnTargetSeconds: lessons.reduce((n, l) => n + l.handsOnMinutes, 0) * 60,
+      lastActiveAt: e.lessonTimeSpent.reduce<number | null>(
+        (max, t) => Math.max(max ?? 0, t.updatedAt.getTime()),
+        null,
+      ),
+    };
+  });
+}
+
 export type BehindOnHoursLearner = {
   id: string;
   name: string;

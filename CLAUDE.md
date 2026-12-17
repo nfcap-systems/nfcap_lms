@@ -42,6 +42,20 @@ Do not reopen decisions already closed in `PRODUCT_CONTEXT.md` or the client sco
 
 ## Current state (as of 2026-12-09)
 
+- **Lesson builder + learner/admin polish built, 2026-12-17** (PR #63 `feature/lesson-import-from-file`
+  → `stage`, open, not merged). Lesson import from Word/PDF and attached lesson files (`LessonFile`
+  table); nested lists (flat `string[]`, one leading tab per level, `src/lib/list-items.ts`); full-screen
+  course editor with right rail and lesson thumbnails (`Lesson.thumbnail`, public bucket
+  `course-thumbnails`; `Section.thumbnail` dropped); shared `ui/Dialog` now wraps the admin Radix
+  dialog; lesson-player idle overlay needs a Resume click and completed lessons stop timing; learner
+  calendar details popup/day colours; admin "Time logged" report, dashboard Learning-time tile,
+  lesson-based % on the learner profile; `/admin/attendance` cohort roll call
+  (`src/lib/actions/attendance.ts`, `src/lib/data/attendance.ts`). Migrations
+  `20261217100000`/`200000`/`210000` applied to the live DB. **Not verified:** full test suite never
+  run (no Docker); learner file-download flow, mobile, other Dialog screens, non-Personal calendar
+  colours unchecked; roll call tried with 1 learner. Known shortcuts: deleting a lesson/course leaves
+  stored files; idle time not stored; per-learner "Mark attended" has no unmark; video blocks play
+  direct .mp4/.webm only (no YouTube/Vimeo).
 - **First AI feature merged to `stage`, 2026-12-17** — the Learner AI Assistant widget on the lesson
   player (PR #61, merge commit `9f857815`; plan `docs/plans/ai-lesson-assistant-build-plan.md`,
   local-only). Answers only from the current lesson's text via Kimi K2.6 (Moonshot) through

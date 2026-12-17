@@ -59,6 +59,7 @@ export const adminNav: NavEntry[] = [
   { label: 'Review Queue', href: '/admin/reviews', icon: 'check', section: 'Review & cohorts' },
   { label: 'Learners', href: '/admin/learners', icon: 'users' },
   { label: 'Cohorts', href: '/admin/cohorts', icon: 'users' },
+  { label: 'Attendance', href: '/admin/attendance', icon: 'clipboard' },
   // WIOA case operations moved to /coordinator and /partner (docs/build/WIOA_BUILD_WORKFLOW.md
   // Phase 3, retiring the Phase 2 /admin/wioa stopgap) — Admin keeps only the reference-data CRUD
   // that has no other owner (workforce boards/contacts, document requirements).

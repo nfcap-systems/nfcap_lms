@@ -17,7 +17,10 @@ const courseInclude = {
     include: {
       lessons: {
         orderBy: { order: 'asc' as const },
-        include: { blocks: { orderBy: { order: 'asc' as const } } },
+        include: {
+          blocks: { orderBy: { order: 'asc' as const } },
+          files: { orderBy: { order: 'asc' as const } },
+        },
       },
     },
   },
@@ -77,6 +80,8 @@ function mapCourse(db: DbCourse): AdminCourse {
         type: lesson.type.toLowerCase() as LessonType,
         durationMinutes: lesson.durationMinutes,
         handsOnMinutes: lesson.handsOnMinutes,
+        thumbnail: lesson.thumbnail,
+        files: lesson.files.map((f) => ({ id: f.id, name: f.name, size: f.size })),
         blocks: lesson.blocks.map((block): ContentBlock => ({
           id: block.id,
           type: contentBlockTypeMap[block.type],

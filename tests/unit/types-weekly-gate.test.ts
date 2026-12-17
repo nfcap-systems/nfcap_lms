@@ -8,7 +8,7 @@ import {
 } from '@/lib/types';
 
 function lesson(id: string, durationMinutes: number, handsOnMinutes = 0) {
-  return { id, title: id, type: 'text' as const, durationMinutes, handsOnMinutes, blocks: [] };
+  return { id, title: id, type: 'text' as const, durationMinutes, handsOnMinutes, blocks: [], files: [] };
 }
 
 const course: Course = {
