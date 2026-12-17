@@ -145,7 +145,7 @@ export function NewCourseDialog({
                 toast.success('Course created');
                 onOpenChange(false);
                 reset();
-                router.push(`/admin/courses/${slug}`);
+                router.push(`/admin/courses/${slug}/edit`);
               } catch (e) {
                 toast.error(e instanceof Error ? e.message : 'Could not create the course.');
               } finally {

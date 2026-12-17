@@ -69,7 +69,7 @@ export async function createCourseSession(input: {
     })),
   });
 
-  revalidatePath(`/admin/courses/${input.courseSlug}`);
+  revalidatePath(`/admin/courses/${input.courseSlug}/edit`);
   return { ok: true };
 }
 
@@ -85,6 +85,6 @@ export async function cancelCourseSession(
     where: { id: sessionId },
     data: { canceledAt: new Date() },
   });
-  revalidatePath(`/admin/courses/${courseSlug}`);
+  revalidatePath(`/admin/courses/${courseSlug}/edit`);
   return { ok: true };
 }

@@ -24,7 +24,7 @@ test.describe.skip('admin — schedule a course session', () => {
     try {
       await enrollLearner(learner.id, course.id);
       await loginAs(page, admin);
-      await page.goto(`/admin/courses/${course.slug}`);
+      await page.goto(`/admin/courses/${course.slug}/edit`);
       await page.getByRole('button', { name: 'Sessions' }).click();
       await page.getByRole('button', { name: 'Schedule session' }).click();
 
@@ -53,7 +53,7 @@ test.describe.skip('admin — schedule a course session', () => {
 
     try {
       await loginAs(page, admin);
-      await page.goto(`/admin/courses/${course.slug}`);
+      await page.goto(`/admin/courses/${course.slug}/edit`);
       await page.getByRole('button', { name: 'Sessions' }).click();
       await page.getByRole('button', { name: 'Schedule session' }).click();
 

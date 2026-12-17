@@ -86,6 +86,8 @@ export type Course = {
   access: CourseAccess;
   /** Position in the apprenticeship pathway, for display ordering only. */
   pathwayOrder: number;
+  /** See src/lib/course-thumbnails.ts. */
+  thumbnail?: string | null;
   sections: Section[];
   /** Knowledge Assessment taken after all lessons are complete (PRODUCT_CONTEXT.md Section 5). */
   assessment: Assessment;
@@ -161,7 +163,12 @@ export function sectionUnlockProgress(
     classroomActualSeconds += time.classroomSeconds;
     handsOnActualSeconds += time.handsOnSeconds;
   }
-  return { classroomActualSeconds, classroomPlannedMinutes, handsOnActualSeconds, handsOnPlannedMinutes };
+  return {
+    classroomActualSeconds,
+    classroomPlannedMinutes,
+    handsOnActualSeconds,
+    handsOnPlannedMinutes,
+  };
 }
 
 export function isSectionUnlocked(
@@ -176,8 +183,12 @@ export function isSectionUnlocked(
   const completedSet = new Set(completedLessonIds);
   if (previous.lessons.every((lesson) => completedSet.has(lesson.id))) return true;
 
-  const { classroomActualSeconds, classroomPlannedMinutes, handsOnActualSeconds, handsOnPlannedMinutes } =
-    sectionUnlockProgress(course, lessonTimeByLessonId, sectionIndex);
+  const {
+    classroomActualSeconds,
+    classroomPlannedMinutes,
+    handsOnActualSeconds,
+    handsOnPlannedMinutes,
+  } = sectionUnlockProgress(course, lessonTimeByLessonId, sectionIndex);
   return (
     classroomActualSeconds >= classroomPlannedMinutes * 60 &&
     handsOnActualSeconds >= handsOnPlannedMinutes * 60

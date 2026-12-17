@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { CourseAccess as PrismaCourseAccess } from '@/generated/prisma/enums';
 import { requireAdmin } from './guard';
+import { publishBlockers } from '@/lib/publish-check';
 import type { CourseAccess } from '@/lib/types';
 
 function slugify(title: string): string {
@@ -73,6 +74,7 @@ export async function createCourse(input: NewCourseInput): Promise<{ slug: strin
       access:
         input.access === 'restricted' ? PrismaCourseAccess.RESTRICTED : PrismaCourseAccess.OPEN,
       pathwayOrder,
+      isPublished: false,
       evidencePrompt: `Submit evidence of your applied work for ${input.title}.`,
       assessment: { create: { passThreshold: 0.75 } },
     },
@@ -82,12 +84,56 @@ export async function createCourse(input: NewCourseInput): Promise<{ slug: strin
   return { slug: course.slug };
 }
 
-/** Unpublishing hides a course from learner discovery only — it must never revoke access for
- * learners already enrolled (see src/lib/data/courses.ts getAllCourses vs getPublishedCourses). */
-export async function setCoursePublished(slug: string, published: boolean): Promise<void> {
+/** Autosave target for General Information. The slug stays as it was created. */
+export async function updateCourseDetails(
+  slug: string,
+  details: { title: string; description: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
   await requireAdmin();
+  const title = details.title.trim();
+  if (!title) return { ok: false, error: 'A course needs a title.' };
+  if (!details.description.trim()) {
+    const course = await prisma.course.findUniqueOrThrow({
+      where: { slug },
+      select: { isPublished: true },
+    });
+    if (course.isPublished) return { ok: false, error: 'A published course needs a description.' };
+  }
+  await prisma.course.update({
+    where: { slug },
+    data: { title, description: details.description },
+  });
+  revalidateCourseLists();
+  revalidatePath(`/admin/courses/${slug}`);
+  revalidatePath(`/admin/courses/${slug}/edit`);
+  revalidatePath(`/learner/courses/${slug}`);
+  return { ok: true };
+}
+
+/** An unpublished course is closed to learners, enrolled or not, until it is republished
+ * (docs/superpowers/specs/2026-12-16-course-editor-design.md, goal 8). */
+export async function setCoursePublished(
+  slug: string,
+  published: boolean,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  if (published) {
+    const course = await prisma.course.findUniqueOrThrow({
+      where: { slug },
+      select: {
+        description: true,
+        sections: { select: { lessons: { select: { id: true } } } },
+      },
+    });
+    const blockers = publishBlockers(course);
+    if (blockers.length > 0) return { ok: false, error: blockers.join('. ') };
+  }
   await prisma.course.update({ where: { slug }, data: { isPublished: published } });
   revalidateCourseLists();
+  revalidatePath(`/admin/courses/${slug}`);
+  revalidatePath(`/admin/courses/${slug}/edit`);
+  revalidatePath(`/learner/courses/${slug}`);
+  return { ok: true };
 }
 
 /** Open ↔ Restricted for a single course (Pathway tab). Restricted = locked to a learner until

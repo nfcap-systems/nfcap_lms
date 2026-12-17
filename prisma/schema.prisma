@@ -84,6 +84,8 @@ model Course {
   /// Position in the apprenticeship pathway, for display ordering only.
   pathwayOrder   Int
   evidencePrompt String
+  /// Gallery key ("g:pine") or uploaded object path ("u:<file>"), see src/lib/course-thumbnails.ts.
+  thumbnail      String?
   /// Hides the course from learner discovery (Explore/Home) when false. Never filtered on for
   /// enrollment/progress/admin queries — unpublishing must not revoke access for learners
   /// already enrolled (docs/product/PRODUCT_CONTEXT.md, course-store.tsx historical comment).

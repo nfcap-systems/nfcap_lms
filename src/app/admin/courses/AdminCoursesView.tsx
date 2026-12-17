@@ -1,5 +1,6 @@
 'use client';
 
+import { thumbnailBackground } from '@/lib/course-thumbnails';
 import * as React from 'react';
 import { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -21,6 +22,9 @@ import {
   SelectValue,
 } from '@/components/admin-ui/select';
 import { downloadCsvFile } from '@/lib/download';
+
+const listThumbnail = (value: string | null | undefined) =>
+  thumbnailBackground(value) ?? thumbnailBackground('g:slate');
 
 type StatusFilter = 'all' | 'published' | 'unpublished';
 type AccessFilter = 'all' | 'open' | 'restricted';
@@ -54,7 +58,11 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
   function togglePublished(course: AdminCourse) {
     startTransition(async () => {
       try {
-        await setCoursePublished(course.id, !course.published);
+        const result = await setCoursePublished(course.id, !course.published);
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
         toast.success(course.published ? 'Course unpublished' : 'Course published');
         router.refresh();
       } catch (e) {
@@ -69,7 +77,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
       c.title,
       c.category,
       c.access === 'restricted' ? 'Restricted' : 'Open',
-      c.published ? 'Published' : 'Unpublished',
+      c.published ? 'Published' : 'Draft',
       String(c.sections.length),
       String(courseLessonCount(c)),
     ]);
@@ -138,7 +146,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                 <SelectContent>
                   <SelectItem value="all">All</SelectItem>
                   <SelectItem value="published">Published</SelectItem>
-                  <SelectItem value="unpublished">Unpublished</SelectItem>
+                  <SelectItem value="unpublished">Draft</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -213,6 +221,10 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                   onClick={() => router.push(`/admin/courses/${course.id}`)}
                 >
                   <div
+                    className="mb-3 h-20 rounded-lg"
+                    style={{ background: listThumbnail(course.thumbnail) }}
+                  />
+                  <div
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
@@ -223,7 +235,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                   >
                     <span style={{ fontWeight: 700, fontSize: 14.5 }}>{course.title}</span>
                     <span className={course.published ? 'badge-complete' : 'badge-neutral'}>
-                      {course.published ? 'Published' : 'Unpublished'}
+                      {course.published ? 'Published' : 'Draft'}
                     </span>
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
@@ -258,6 +270,11 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                 header: 'Course',
                 cell: (course) => (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span
+                      aria-hidden
+                      className="h-9 w-14 shrink-0 rounded-md"
+                      style={{ background: listThumbnail(course.thumbnail) }}
+                    />
                     {course.access === 'restricted' && (
                       <Icon
                         name="lock"
@@ -280,7 +297,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
                 header: 'Status',
                 cell: (course) => (
                   <span className={course.published ? 'badge-complete' : 'badge-neutral'}>
-                    {course.published ? 'Published' : 'Unpublished'}
+                    {course.published ? 'Published' : 'Draft'}
                   </span>
                 ),
               },
@@ -290,7 +307,7 @@ export function AdminCoursesView({ courses }: { courses: AdminCourse[] }) {
             rowActionsLabel={(course) => `Actions for ${course.title}`}
             rowActions={(course) => (
               <>
-                <DropdownMenuItem onSelect={() => router.push(`/admin/courses/${course.id}`)}>
+                <DropdownMenuItem onSelect={() => router.push(`/admin/courses/${course.id}/edit`)}>
                   <Icon name="edit" className="h-4 w-4" />
                   Edit curriculum
                 </DropdownMenuItem>

@@ -55,6 +55,28 @@ export const WIOA_ELIGIBILITY_STATUS_LABEL: Record<WioaEligibilityStatus, string
   CLOSED_INELIGIBLE: 'Closed / Ineligible',
 };
 
+/** Plain-language status text for Partner Staff — `docs/MOCKUP-INDEX.md:635-638` reads the
+ * "no WIOA jargon" rule strictly for this role, so this drops the raw enum-style wording
+ * `WIOA_ELIGIBILITY_STATUS_LABEL` uses (and the CalJOBS/ETPL acronyms) rather than reusing it.
+ * First-pass copy, same adjustable caveat as `PARTNER_PHASE_LABEL`
+ * (`PartnerRosterView.tsx`). */
+export const PARTNER_ELIGIBILITY_STATUS_LABEL: Record<WioaEligibilityStatus, string> = {
+  REGISTERED: 'Just signed up',
+  WORKFORCE_BOARD_MATCHED: 'Matched to a workforce office',
+  INITIAL_CONTACT_SENT: 'Outreach sent, waiting to hear back',
+  AWAITING_RESPONSE: 'Waiting to hear back from the trainee',
+  ORIENTATION_SCHEDULED: 'Orientation scheduled',
+  ORIENTATION_COMPLETED: 'Orientation complete',
+  CALJOBS_COMPLETED: 'State system account set up',
+  WIOA_APPLICATION_SUBMITTED: 'WIOA application submitted',
+  DOCUMENTS_PENDING: 'Documents needed',
+  DOCUMENTS_SUBMITTED: 'Documents submitted, under review',
+  INTAKE_APPOINTMENT_SCHEDULED: 'Intake appointment scheduled',
+  ELIGIBILITY_UNDER_REVIEW: 'Eligibility under review',
+  WIOA_ELIGIBLE: 'Eligible for WIOA funding',
+  CLOSED_INELIGIBLE: 'Case closed',
+};
+
 export const WIOA_ELIGIBILITY_STATUS_PHASE: Record<WioaEligibilityStatus, WioaUiPhase> = {
   REGISTERED: 'Registration',
   WORKFORCE_BOARD_MATCHED: 'Matching',

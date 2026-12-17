@@ -3,6 +3,7 @@
 import { Suspense, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import { courseImage } from '@/lib/course-thumbnails';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { Button, Badge } from '@/components/ui';
@@ -106,7 +107,7 @@ export function HomeView({
   }
 
   const enrolledCourses = allCourses
-    .filter((c) => progressMap[c.id]?.enrolled)
+    .filter((c) => c.published && progressMap[c.id]?.enrolled)
     .sort((a, b) => a.pathwayOrder - b.pathwayOrder);
 
   // Same rule as CourseOverviewView's gate on `/learner/courses/[courseId]`: a restricted course
@@ -303,13 +304,9 @@ export function HomeView({
                 </Link>
               </div>
               {(() => {
-                const sortedPathway = [...pathway].sort(
-                  (a, b) => a.pathwayOrder - b.pathwayOrder,
-                );
+                const sortedPathway = [...pathway].sort((a, b) => a.pathwayOrder - b.pathwayOrder);
                 const advanceCourse =
-                  sortedPathway[
-                    sortedPathway.findIndex((c) => c.id === nextUp.course.id) + 1
-                  ];
+                  sortedPathway[sortedPathway.findIndex((c) => c.id === nextUp.course.id) + 1];
                 return (
                   <ContinueLearningCard
                     course={nextUp.course}
@@ -328,7 +325,7 @@ export function HomeView({
                   <div className="continue-list" style={{ marginBottom: 0 }}>
                     <div className="continue-row">
                       <Image
-                        src={MODULE_PHOTOS[0]}
+                        {...courseImage(upNext.course, MODULE_PHOTOS[0])}
                         alt=""
                         width={52}
                         height={38}
@@ -445,7 +442,7 @@ export function HomeView({
                       <div className="catalog-card" key={course.id}>
                         <div className="catalog-thumb-wrap">
                           <Image
-                            src={MODULE_PHOTOS[index % MODULE_PHOTOS.length]}
+                            {...courseImage(course, MODULE_PHOTOS[index % MODULE_PHOTOS.length])}
                             alt=""
                             width={400}
                             height={128}

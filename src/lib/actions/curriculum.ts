@@ -6,28 +6,16 @@ import {
   LessonType as PrismaLessonType,
   ContentBlockType as PrismaContentBlockType,
 } from '@/generated/prisma/enums';
+import { deriveLessonType } from '@/lib/derive-lesson-type';
 import { requireAdmin } from './guard';
 import type { ContentBlockType, LessonType } from '@/lib/types';
 
-function revalidateCourse(courseSlug: string) {
+async function revalidateCourse(courseSlug: string) {
+  // Sections, lessons and blocks have no updatedAt; the editor's "Edited <date>" reads the course's.
+  await prisma.course.updateMany({ where: { slug: courseSlug }, data: { updatedAt: new Date() } });
   revalidatePath(`/admin/courses/${courseSlug}`);
+  revalidatePath(`/admin/courses/${courseSlug}/edit`);
   revalidatePath(`/learner/courses/${courseSlug}`);
-}
-
-async function courseSlugForLesson(lessonId: string): Promise<string> {
-  const lesson = await prisma.lesson.findUniqueOrThrow({
-    where: { id: lessonId },
-    select: { section: { select: { course: { select: { slug: true } } } } },
-  });
-  return lesson.section.course.slug;
-}
-
-async function courseSlugForBlock(blockId: string): Promise<string> {
-  const block = await prisma.contentBlock.findUniqueOrThrow({
-    where: { id: blockId },
-    select: { lesson: { select: { section: { select: { course: { select: { slug: true } } } } } } },
-  });
-  return block.lesson.section.course.slug;
 }
 
 const blockTypeToPrisma: Record<ContentBlockType, PrismaContentBlockType> = {
@@ -54,7 +42,7 @@ export async function addSection(courseSlug: string, title: string): Promise<voi
   await prisma.section.create({
     data: { courseId: course.id, title, order: (maxOrder._max.order ?? -1) + 1 },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function updateSection(
@@ -64,13 +52,13 @@ export async function updateSection(
 ): Promise<void> {
   await requireAdmin();
   await prisma.section.update({ where: { id: sectionId }, data: { title } });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function deleteSection(courseSlug: string, sectionId: string): Promise<void> {
   await requireAdmin();
   await prisma.section.delete({ where: { id: sectionId } });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export type NewBlockInput = {
@@ -80,148 +68,133 @@ export type NewBlockInput = {
   url?: string;
 };
 
-export type NewLessonInput = {
+export async function deleteLesson(courseSlug: string, lessonId: string): Promise<void> {
+  await requireAdmin();
+  await prisma.lesson.delete({ where: { id: lessonId } });
+  await revalidateCourse(courseSlug);
+}
+
+export async function duplicateLesson(
+  courseSlug: string,
+  lessonId: string,
+): Promise<{ id: string }> {
+  await requireAdmin();
+  const source = await prisma.lesson.findFirstOrThrow({
+    where: { id: lessonId, section: { course: { slug: courseSlug } } },
+    include: { blocks: true },
+  });
+  const [, copy] = await prisma.$transaction([
+    prisma.lesson.updateMany({
+      where: { sectionId: source.sectionId, order: { gt: source.order } },
+      data: { order: { increment: 1 } },
+    }),
+    prisma.lesson.create({
+      data: {
+        sectionId: source.sectionId,
+        title: `${source.title} (copy)`,
+        type: source.type,
+        durationMinutes: source.durationMinutes,
+        handsOnMinutes: source.handsOnMinutes,
+        order: source.order + 1,
+        blocks: {
+          create: source.blocks.map(({ type, content, items, url, order }) => ({
+            type,
+            content,
+            items,
+            url,
+            order,
+          })),
+        },
+      },
+      select: { id: true },
+    }),
+  ]);
+  await revalidateCourse(courseSlug);
+  return { id: copy.id };
+}
+
+export async function createBlankLesson(
+  courseSlug: string,
+  sectionId: string,
+): Promise<{ id: string }> {
+  await requireAdmin();
+  await prisma.section.findFirstOrThrow({
+    where: { id: sectionId, course: { slug: courseSlug } },
+    select: { id: true },
+  });
+  const maxOrder = await prisma.lesson.aggregate({ where: { sectionId }, _max: { order: true } });
+  const lesson = await prisma.lesson.create({
+    data: {
+      sectionId,
+      title: 'Untitled lesson',
+      type: PrismaLessonType.TEXT,
+      durationMinutes: 5,
+      handsOnMinutes: 0,
+      order: (maxOrder._max.order ?? -1) + 1,
+      blocks: { create: [{ type: PrismaContentBlockType.TEXT, content: '', order: 0 }] },
+    },
+    select: { id: true },
+  });
+  await revalidateCourse(courseSlug);
+  return lesson;
+}
+
+export type LessonDocument = {
   title: string;
-  type: LessonType;
   durationMinutes: number;
   handsOnMinutes: number;
   blocks: NewBlockInput[];
 };
 
-export async function addLesson(
-  courseSlug: string,
-  sectionId: string,
-  lesson: NewLessonInput,
-): Promise<void> {
-  await requireAdmin();
-  const maxOrder = await prisma.lesson.aggregate({
-    where: { sectionId },
-    _max: { order: true },
-  });
-  await prisma.lesson.create({
-    data: {
-      sectionId,
-      title: lesson.title,
-      type: PrismaLessonType[lesson.type.toUpperCase() as Uppercase<LessonType>],
-      durationMinutes: lesson.durationMinutes,
-      handsOnMinutes: lesson.handsOnMinutes,
-      order: (maxOrder._max.order ?? -1) + 1,
-      blocks: {
-        create: lesson.blocks.map((block, index) => ({
-          type: blockTypeToPrisma[block.type],
-          content: block.content,
-          items: block.items ?? [],
-          url: block.url,
-          order: index,
-        })),
-      },
-    },
-  });
-  revalidateCourse(courseSlug);
-}
+const isMinutes = (n: number, min: number) => Number.isInteger(n) && n >= min && n <= 100_000;
 
-export type UpdateLessonInput = {
-  title: string;
-  type: LessonType;
-  durationMinutes: number;
-  handsOnMinutes: number;
-};
-
-export async function updateLesson(
+/** Autosave target for the lesson canvas: the whole lesson in one write, so typing, reordering and
+ * deleting share one code path. Block ids are not stable across saves; nothing references them. */
+export async function saveLesson(
   courseSlug: string,
   lessonId: string,
-  lesson: UpdateLessonInput,
-): Promise<void> {
+  doc: LessonDocument,
+): Promise<{ ok: true } | { ok: false; error: string }> {
   await requireAdmin();
-  await prisma.lesson.update({
-    where: { id: lessonId },
-    data: {
-      title: lesson.title,
-      type: PrismaLessonType[lesson.type.toUpperCase() as Uppercase<LessonType>],
-      durationMinutes: lesson.durationMinutes,
-      handsOnMinutes: lesson.handsOnMinutes,
-    },
+  if (!isMinutes(doc.durationMinutes, 1) || !isMinutes(doc.handsOnMinutes, 0)) {
+    return { ok: false, error: 'Minutes must be a whole number.' };
+  }
+  if (!doc.blocks.every((b) => Object.hasOwn(blockTypeToPrisma, b.type))) {
+    return { ok: false, error: 'That content type is not supported.' };
+  }
+  const current = await prisma.lesson.findFirst({
+    where: { id: lessonId, section: { course: { slug: courseSlug } } },
+    select: { type: true },
   });
-  revalidateCourse(courseSlug);
-}
+  if (!current) return { ok: false, error: 'This lesson no longer exists.' };
 
-export async function deleteLesson(courseSlug: string, lessonId: string): Promise<void> {
-  await requireAdmin();
-  await prisma.lesson.delete({ where: { id: lessonId } });
-  revalidateCourse(courseSlug);
-}
-
-export async function addContentBlock(lessonId: string, block: NewBlockInput): Promise<void> {
-  await requireAdmin();
-  const [courseSlug, maxOrder] = await Promise.all([
-    courseSlugForLesson(lessonId),
-    prisma.contentBlock.aggregate({ where: { lessonId }, _max: { order: true } }),
-  ]);
-  await prisma.contentBlock.create({
-    data: {
-      lessonId,
-      type: blockTypeToPrisma[block.type],
-      content: block.content,
-      items: block.items ?? [],
-      url: block.url,
-      order: (maxOrder._max.order ?? -1) + 1,
-    },
-  });
-  revalidateCourse(courseSlug);
-}
-
-export type UpdateBlockInput = {
-  type: ContentBlockType;
-  content: string;
-  items?: string[];
-  url?: string;
-};
-
-export async function updateContentBlock(blockId: string, block: UpdateBlockInput): Promise<void> {
-  await requireAdmin();
-  const courseSlug = await courseSlugForBlock(blockId);
-  await prisma.contentBlock.update({
-    where: { id: blockId },
-    data: {
-      type: blockTypeToPrisma[block.type],
-      content: block.content,
-      items: block.items ?? [],
-      url: block.url,
-    },
-  });
-  revalidateCourse(courseSlug);
-}
-
-export async function deleteContentBlock(blockId: string): Promise<void> {
-  await requireAdmin();
-  const courseSlug = await courseSlugForBlock(blockId);
-  await prisma.contentBlock.delete({ where: { id: blockId } });
-  revalidateCourse(courseSlug);
-}
-
-export async function moveContentBlock(
-  lessonId: string,
-  blockId: string,
-  direction: 'up' | 'down',
-): Promise<void> {
-  await requireAdmin();
-  const blocks = await prisma.contentBlock.findMany({
-    where: { lessonId },
-    orderBy: { order: 'asc' },
-  });
-  const index = blocks.findIndex((b) => b.id === blockId);
-  if (index === -1) throw new Error(`Block "${blockId}" not found on lesson "${lessonId}".`);
-
-  const neighborIndex = direction === 'up' ? index - 1 : index + 1;
-  if (neighborIndex < 0 || neighborIndex >= blocks.length) return;
-
-  const current = blocks[index];
-  const neighbor = blocks[neighborIndex];
+  const type = deriveLessonType(current.type.toLowerCase() as LessonType, doc.blocks);
   await prisma.$transaction([
-    prisma.contentBlock.update({ where: { id: current.id }, data: { order: neighbor.order } }),
-    prisma.contentBlock.update({ where: { id: neighbor.id }, data: { order: current.order } }),
+    // First on purpose: its row lock makes an overlapping save wait, so that save's deleteMany
+    // sees these blocks. After the deleteMany, both sets of blocks would survive.
+    prisma.lesson.update({
+      where: { id: lessonId },
+      data: {
+        title: doc.title.trim() || 'Untitled lesson',
+        type: PrismaLessonType[type.toUpperCase() as Uppercase<LessonType>],
+        durationMinutes: doc.durationMinutes,
+        handsOnMinutes: doc.handsOnMinutes,
+      },
+    }),
+    prisma.contentBlock.deleteMany({ where: { lessonId } }),
+    prisma.contentBlock.createMany({
+      data: doc.blocks.map((block, order) => ({
+        lessonId,
+        type: blockTypeToPrisma[block.type],
+        content: block.content,
+        items: block.items ?? [],
+        url: block.url || null,
+        order,
+      })),
+    }),
   ]);
-  revalidateCourse(await courseSlugForLesson(lessonId));
+  await revalidateCourse(courseSlug);
+  return { ok: true };
 }
 
 // Quiz questions are shared bank items (docs/build/LAYER1_DATA_MODEL_DESIGN.md's Quiz Bank
@@ -274,7 +247,7 @@ export async function addQuestion(courseSlug: string, question: NewQuestionInput
       data: { assessmentId, questionId: created.id, order: (maxOrder._max.order ?? -1) + 1 },
     });
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 /** Attaches a question that already exists in the bank to another course — the actual "reuse
@@ -301,7 +274,7 @@ export async function attachExistingQuestion(
     update: {},
     create: { assessmentId, questionId, order: (maxOrder._max.order ?? -1) + 1 },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export type AssessmentSettingsInput = {
@@ -329,7 +302,7 @@ export async function updateAssessmentSettings(
     where: { id: course.assessment.id },
     data: settings,
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export type UpdateQuestionInput = {
@@ -354,7 +327,7 @@ export async function updateQuestion(
       correctIndex: question.correctIndex,
     },
   });
-  for (const slug of await attachedCourseSlugs(questionId)) revalidateCourse(slug);
+  for (const slug of await attachedCourseSlugs(questionId)) await revalidateCourse(slug);
 }
 
 /** Creates a question in the bank attached to nothing — a draft, visible in Quiz Bank's Drafts
@@ -386,7 +359,7 @@ export async function deleteQuestion(courseSlug: string, questionId: string): Pr
   await prisma.assessmentQuestion.deleteMany({
     where: { assessmentId: course.assessment.id, questionId },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 /** Deletes a question from the bank entirely, regardless of how many courses use it — Quiz Bank's
@@ -396,7 +369,7 @@ export async function deleteQuestionEverywhere(questionId: string): Promise<void
   await requireAdmin();
   const slugs = await attachedCourseSlugs(questionId);
   await prisma.quizQuestion.delete({ where: { id: questionId } });
-  for (const slug of slugs) revalidateCourse(slug);
+  for (const slug of slugs) await revalidateCourse(slug);
 }
 
 export type NewCriterionInput = {
@@ -429,7 +402,7 @@ export async function addCriterion(
       order: (maxOrder._max.order ?? -1) + 1,
     },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export type UpdateCriterionInput = {
@@ -454,13 +427,13 @@ export async function updateCriterion(
       mandatoryForCertification: criterion.mandatoryForCertification,
     },
   });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function deleteCriterion(courseSlug: string, criterionId: string): Promise<void> {
   await requireAdmin();
   await prisma.assessmentCriterion.delete({ where: { id: criterionId } });
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }
 
 export async function moveCriterion(
@@ -496,5 +469,5 @@ export async function moveCriterion(
       data: { order: current.order },
     }),
   ]);
-  revalidateCourse(courseSlug);
+  await revalidateCourse(courseSlug);
 }

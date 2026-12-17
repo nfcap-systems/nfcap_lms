@@ -373,3 +373,20 @@ body {
   background: var(--background);
   color: var(--foreground);
 }
+
+
+@layer base {
+  /* Every clickable shows the pointer; disabled ones keep the default arrow. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab'],
+  [role='menuitem'],
+  [role='option'],
+  summary,
+  select,
+  label[for],
+  input:is([type='checkbox'], [type='radio'], [type='submit'], [type='button'], [type='file']):not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+}

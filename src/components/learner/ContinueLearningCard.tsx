@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import { courseImage } from '@/lib/course-thumbnails';
 import { courseLessonCount } from '@/lib/types';
 import type { AdminCourse } from '@/lib/data/courses';
 import type { CourseProgress } from '@/lib/data/progress';
@@ -34,7 +35,13 @@ export function ContinueLearningCard({
   return (
     <div className="cl-card">
       <div className="cl-card-top">
-        <Image src={photoSrc} alt="" width={180} height={128} className="cl-card-thumb" />
+        <Image
+          {...courseImage(course, photoSrc)}
+          alt=""
+          width={180}
+          height={128}
+          className="cl-card-thumb"
+        />
         <div className="cl-card-body">
           <div className="cl-card-badges">
             <span className="catalog-pill">

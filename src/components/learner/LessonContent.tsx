@@ -1,13 +1,18 @@
 import { Icon } from '@/components/icons';
+import { renderRichText } from '@/lib/rich-text';
 import type { ContentBlock, Lesson } from '@/lib/types';
 
-export function LessonContent({ lesson }: { lesson: Lesson }) {
+export function LessonContent({ lesson, hideTitle }: { lesson: Lesson; hideTitle?: boolean }) {
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="text-lg font-semibold text-[var(--ink)]">
-        {lesson.code && <span className="mr-2 font-normal text-[var(--ink-muted)]">{lesson.code}</span>}
-        {lesson.title}
-      </h2>
+      {!hideTitle && (
+        <h2 className="text-lg font-semibold text-[var(--ink)]">
+          {lesson.code && (
+            <span className="mr-2 font-normal text-[var(--ink-muted)]">{lesson.code}</span>
+          )}
+          {lesson.title}
+        </h2>
+      )}
 
       {lesson.blocks.length === 0 ? (
         <p className="text-sm text-[var(--ink-muted)]">This lesson has no content yet.</p>
@@ -89,13 +94,18 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
       );
     case 'text':
     default:
-      return block.content.startsWith('Remember:') ? (
-        <p className="rounded-lg bg-[var(--surface-muted)] px-4 py-3 text-base leading-relaxed text-[var(--ink)]">
-          <b>Remember:</b>
-          {block.content.slice('Remember:'.length)}
-        </p>
-      ) : (
-        <p className="text-base leading-relaxed text-[var(--ink)]">{block.content}</p>
+      return (
+        renderRichText(block.content) ??
+        (block.content.startsWith('Remember:') ? (
+          <p className="rounded-lg bg-[var(--surface-muted)] px-4 py-3 text-base leading-relaxed text-[var(--ink)]">
+            <b>Remember:</b>
+            {block.content.slice('Remember:'.length)}
+          </p>
+        ) : (
+          <p className="text-base leading-relaxed whitespace-pre-line text-[var(--ink)]">
+            {block.content}
+          </p>
+        ))
       );
   }
 }

@@ -1,96 +1,14 @@
-import Link from 'next/link';
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from '@/components/admin-ui/breadcrumb';
-import { Icon } from '@/components/icons';
-import { Badge } from '@/components/ui';
-import { CurriculumBuilderView } from '@/components/admin/CurriculumBuilderView';
-import { getAssessmentCriteria, getCourseBySlug } from '@/lib/data/courses';
-import { getAllBankQuestions } from '@/lib/data/quiz-bank';
-import { getUpcomingCourseSessions } from '@/lib/data/calendar';
-import { getCohortOptions } from '@/lib/data/cohorts';
+import { notFound } from 'next/navigation';
+import { CourseOverviewPanel } from '@/components/admin/CourseOverviewPanel';
+import { getCourseBySlug } from '@/lib/data/courses';
 
-export default async function CurriculumBuilderPage({
+export default async function AdminCourseOverviewPage({
   params,
 }: {
   params: Promise<{ courseId: string }>;
 }) {
   const { courseId } = await params;
-  const [course, criteria, bankQuestions, sessions, cohortOptions] = await Promise.all([
-    getCourseBySlug(courseId),
-    getAssessmentCriteria(courseId),
-    getAllBankQuestions(),
-    getUpcomingCourseSessions(courseId),
-    getCohortOptions(),
-  ]);
-
-  if (!course) {
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <p className="text-sm text-muted-foreground">Course not found.</p>
-        <Link href="/admin/courses" className="text-sm font-medium text-primary hover:underline">
-          Back to Courses
-        </Link>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-        <div className="flex min-w-0 flex-col gap-3">
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink asChild>
-                  <Link href="/admin/courses">Courses</Link>
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem className="min-w-0">
-                <BreadcrumbPage className="max-w-[40ch] truncate" title={course.title}>
-                  {course.title}
-                </BreadcrumbPage>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>Curriculum</BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="neutral">{course.category}</Badge>
-            {course.access === 'restricted' && (
-              <Badge tone="neutral">
-                <Icon name="lock" className="size-3" />
-                Restricted
-              </Badge>
-            )}
-            <Badge tone={course.published ? 'success' : 'neutral'}>
-              {course.published ? 'Published' : 'Unpublished'}
-            </Badge>
-          </div>
-        </div>
-        <Link
-          href={`/learner/courses/${course.id}?preview=1`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn-secondary btn-sm shrink-0"
-        >
-          <Icon name="arrow-right" className="size-4" />
-          Preview as Learner
-        </Link>
-      </div>
-      <CurriculumBuilderView
-        course={course}
-        criteria={criteria}
-        bankQuestions={bankQuestions}
-        sessions={sessions}
-        cohortOptions={cohortOptions}
-      />
-    </div>
-  );
+  const course = await getCourseBySlug(courseId);
+  if (!course) notFound();
+  return <CourseOverviewPanel course={course} />;
 }

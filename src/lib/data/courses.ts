@@ -9,7 +9,7 @@ import type {
   LessonType,
 } from '@/lib/types';
 
-export type AdminCourse = Course & { published: boolean };
+export type AdminCourse = Course & { published: boolean; updatedAt: Date };
 
 const courseInclude = {
   sections: {
@@ -63,7 +63,9 @@ function mapCourse(db: DbCourse): AdminCourse {
     access: db.access === 'RESTRICTED' ? 'restricted' : 'open',
     pathwayOrder: db.pathwayOrder,
     evidencePrompt: db.evidencePrompt,
+    thumbnail: db.thumbnail,
     published: db.isPublished,
+    updatedAt: db.updatedAt,
     sections: db.sections.map((section) => ({
       id: section.id,
       code: section.code,
