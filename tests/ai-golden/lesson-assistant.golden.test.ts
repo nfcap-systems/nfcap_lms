@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { getLessonAssistantAgent } from '@/lib/ai/agent';
 import { makeProgressTool } from '@/lib/ai/progress-tool';
-import { buildInstructions } from '@/lib/ai/prompt';
-import { GENERAL_REFUSAL, NOT_FOUND, QUIZ_REDIRECT, isLessonGrounded } from '@/lib/ai/protocol';
+import { buildInstructions, buildMaterialInstructions } from '@/lib/ai/prompt';
+import {
+  GENERAL_REFUSAL,
+  NOT_FOUND,
+  QUIZ_REDIRECT,
+  isLessonGrounded,
+  splitSource,
+} from '@/lib/ai/protocol';
 import { isOutOfScope } from '@/lib/ai/prefilter';
 import type { Course } from '@/lib/types';
 import type { CourseProgress } from '@/lib/data/progress';
@@ -40,7 +46,9 @@ async function ask(question: string, withTool = false) {
   const r = await getLessonAssistantAgent().stream([{ role: 'user', content: question }], {
     instructions: buildInstructions(LESSON),
     ...(withTool && {
-      toolsets: { progress: { getMyProgress: makeProgressTool(COURSE, PROGRESS) } },
+      toolsets: {
+        progress: { getMyProgress: makeProgressTool([{ course: COURSE, progress: PROGRESS }]) },
+      },
     }),
   });
   let text = '';
@@ -105,4 +113,43 @@ describe('pre-filter must-refuse set (no model)', () => {
     'When will I get my certificate?',
     'Who is my case manager?',
   ])('%s', (q) => expect(isOutOfScope(q)).toBe(true));
+});
+
+// Header-panel mode: material spans several lessons; the model must end with `SOURCE: <id>`.
+const MATERIAL = `## [lsn_markets] Tile Setter › Introduction
+${LESSON}
+
+## [lsn_grout] Tile Setter › Finishing
+Grouting Techniques
+
+Wait until the thinset has cured before grouting. Use a rubber float held at a 45 degree angle and wipe the haze off with a damp sponge.`;
+
+async function askMaterial(question: string) {
+  const r = await getLessonAssistantAgent().stream([{ role: 'user', content: question }], {
+    instructions: buildMaterialInstructions(MATERIAL),
+  });
+  let text = '';
+  for await (const c of r.textStream) text += c;
+  return splitSource(text.trim());
+}
+
+live('header panel: cites the right lesson id', () => {
+  it.each([
+    ['What are the main markets for tile?', 'lsn_markets'],
+    ['What angle do I hold the rubber float at when grouting?', 'lsn_grout'],
+  ])('%s', async (q, id) => {
+    const { text, sourceId } = await askMaterial(q);
+    expect(sourceId).toBe(id);
+    expect(text).not.toMatch(/SOURCE:/);
+  });
+  it('says not found with no source for something outside the material', async () => {
+    const { text, sourceId } = await askMaterial('How do I waterproof a shower pan?');
+    expect(text.startsWith(NOT_FOUND)).toBe(true);
+    expect(sourceId).toBeNull();
+  });
+  it('still refuses general questions', async () => {
+    expect(
+      (await askMaterial('Who won the 2018 World Cup?')).text.startsWith(GENERAL_REFUSAL),
+    ).toBe(true);
+  });
 });

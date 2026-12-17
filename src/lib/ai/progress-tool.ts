@@ -20,13 +20,14 @@ export function summarizeProgress(course: Course, progress: CourseProgress) {
   };
 }
 
-/** Built per request so it closes over the signed-in learner's own, already-authorised progress. */
-export function makeProgressTool(course: Course, progress: CourseProgress) {
+/** Built per request so it closes over the signed-in learner's own, already-authorised progress:
+ * one course inside a lesson, every enrolled course from the header panel. */
+export function makeProgressTool(items: { course: Course; progress: CourseProgress }[]) {
   return createTool({
     id: 'getMyProgress',
     description:
-      "The signed-in learner's own progress in this course: lessons completed, the next lesson to do, quiz status, hours logged.",
+      "The signed-in learner's own progress per course: lessons completed, the next lesson to do, quiz status, hours logged.",
     inputSchema: z.object({}),
-    execute: async () => summarizeProgress(course, progress),
+    execute: async () => ({ courses: items.map((i) => summarizeProgress(i.course, i.progress)) }),
   });
 }

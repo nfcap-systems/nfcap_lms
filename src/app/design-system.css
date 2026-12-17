@@ -5985,3 +5985,17 @@ button.resrow {
   .la-grab { display: block; width: 40px; height: 4px; border-radius: 2px; background: #c9cdd4; margin: 9px auto 0; }
 }
 .la-ans > .la-stopped:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Header-panel variant of the assistant (AI10 j/k/l) + its header button and chips */
+.lhdr-askai { cursor: pointer; background: #fff; color: #6d3fe0; border-color: #ddd6fe; }
+.lhdr-askai:hover, .lhdr-askai.on { background: #f5f3ff; }
+.lhdr-askai:focus-visible { outline: 2px solid #6d3fe0; outline-offset: 2px; }
+.la-w.la-panel { right: 0; top: 0; bottom: 0; height: auto; width: 360px; border-radius: 0; border-width: 0 0 0 1px; }
+.la-chips { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; width: 100%; text-align: left; }
+.la-chip { background: #fff; border: 1px solid var(--border); border-radius: 11px; padding: 10px 13px; font: inherit; color: var(--ink); text-align: left; }
+button.la-chip { cursor: pointer; } button.la-chip:hover { border-color: var(--ai-ink); background: var(--ai-bg); } button.la-chip:disabled { opacity: 0.5; cursor: default; }
+.la-chip b { display: block; font-size: 13.5px; font-weight: 600; margin-bottom: 2px; } .la-chip span { font-size: 12.5px; color: var(--ink-muted); line-height: 1.4; }
+.la-chip.la-info { border-color: var(--ai-ink); background: var(--ai-bg); box-shadow: 0 0 0 3px var(--ai-glow); }
+@media (max-width: 640px) {
+  .la-w.la-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 62vh; border-radius: 22px 22px 0 0; border-width: 1px; }
+}

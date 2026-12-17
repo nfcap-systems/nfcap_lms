@@ -31,6 +31,7 @@ don't assume it's there without checking.
 | Defects, regressions and cross-cutting hardening — the things that are not one of the 65 scoped features | `docs/build/DEFECTS_AND_HARDENING.md` |
 | Closed: WIOA module spec-alignment gaps found 2026-11-25 against the formal developer spec — 6 of 7 resolved same day, see "Current state" below | `docs/plans/wioa-spec-alignment-kickoff.md` |
 | **Active:** the client-demo feedback register (`DEMO-1` through `DEMO-7`) and its per-ticket plans — what's closed (`DEMO-1`–`DEMO-4`) and what's still open (`DEMO-5`/`6`/`7`, pending product decisions) | `docs/plans/demo-feedback-2026-11-27.md`, `docs/plans/demo-1-2-3-coordinator-wioa-plan.md` |
+| Built, on `stage` (PR #61): Learner AI Assistant on the lesson player — decisions, build steps, verification results and open items | `docs/plans/ai-lesson-assistant-build-plan.md` (local-only) |
 | Closed: Partner Staff visibility gaps (case status, appointments, board match, ETPL interest, roster filters, board-performance data-layer fix) — all 6 items built, PR #54 merged to `stage`, see "Current state" below | `docs/plans/partner-visibility-gaps-kickoff.md` |
 | What the 2026-11-25 code-level audit actually found per feature in Phases 5–8 (and re-checked Phase 0/3/4 open items), with file:line evidence | `docs/build/CODE_VERIFICATION_AUDIT_2026-11-25.md` |
 | WIOA module shape and closed decisions | `docs/wioa/WIOA_INTEGRATION_PLAN.md`, `docs/build/WIOA_BUILD_WORKFLOW.md` |
@@ -41,6 +42,30 @@ Do not reopen decisions already closed in `PRODUCT_CONTEXT.md` or the client sco
 
 ## Current state (as of 2026-12-09)
 
+- **First AI feature merged to `stage`, 2026-12-17** — the Learner AI Assistant widget on the lesson
+  player (PR #61, merge commit `9f857815`; plan `docs/plans/ai-lesson-assistant-build-plan.md`,
+  local-only). Answers only from the current lesson's text via Kimi K2.6 (Moonshot) through
+  `@mastra/core`; code in `src/lib/ai/`, route `POST /api/ai/lesson-assistant`, UI
+  `src/components/learner/LessonAssistant.tsx` (`.la-*` in `design-system.css`). No migration, no
+  pgvector; chat history is client state. Pre-filter refuses WIOA/funding/evidence/certification
+  questions with no model call; a read-only `getMyProgress` tool answers progress questions.
+  **Header panel (boards i–l, w) added afterwards on the same branch, 2026-12-17 (commit `fbdde97`,
+  not yet in a PR):** the header's "Ask AI" button (was a disabled "Soon" placeholder) opens a side
+  panel on any learner page that answers from the text of every course the learner is enrolled in,
+  unlocked and past the module gate (`src/lib/ai/material.ts`, capped at 60k chars — beyond that
+  lessons are silently dropped; move to retrieval/pgvector then). Same route with no
+  `courseId`/`lessonId`; the model ends material answers with `SOURCE: <lesson id>`, which the
+  server validates and turns into a linked citation chip. Out of scope by decision: generated
+  tables, mic, persisted thumbs ratings.
+  **On Stage, not Done:** needs `MOONSHOT_API_KEY` set on staging (unset = widget shows "AI is
+  temporarily unavailable"); the Docker `output: 'standalone'` build with Mastra was **never
+  tested** (only `next build`); Kimi latency spikes to 20–50s on ~1 in 4 requests; the rate limit
+  (30/hour/user) is in memory per instance; board p's quiz-redirect copy mentions an "Explain"
+  button that `QuizFlow.tsx` doesn't have; `getMyProgress`'s "next lesson" ignores the module gate.
+  Dev provider only — **re-raise the provider choice before any real learner data** (Moonshot is
+  China-based, NFCAP is US/WIOA); use demo accounts only. Live model eval:
+  `npm run ai:golden` (local, needs the key, 22/22 on one run). Merged on the user's instruction
+  without Anish's review, like PR #54.
 - **Lesson-player idle overlay built, 2026-12-14** (commit `0442074` on
   `feature/weekly-hours-tracking`, local only — not pushed, no PR). When the learner's lesson timer
   pauses (tab visible, no mouse/key/scroll/touch for 60s, no video playing — the existing
@@ -394,7 +419,9 @@ data-dependent pages as you touch them, rather than waiting for another live fai
 ## Conventions
 
 - Prettier + ESLint are configured; run `npm run format` and `npm run lint`.
-- Prisma client is generated to `src/generated/prisma` — it is checked in and **large**. Exclude it
+- Prisma client is generated to `src/generated/prisma` — it is **gitignored** (not checked in, despite
+  older notes): a fresh clone or `git worktree` needs `npx prisma generate` after `npm install`,
+  or `next build` fails with "Can't resolve `@/generated/prisma/enums`". It is also **large**. Exclude it
   from searches; grepping `src/` without excluding it returns the whole inlined schema.
 - Code comments reference docs by repo-relative path (`docs/<folder>/<file>`). Keep that habit.
 - Vitest + Playwright are installed (`tests/unit/`, `tests/e2e/`), wired into `.github/workflows/ci.yml`.
