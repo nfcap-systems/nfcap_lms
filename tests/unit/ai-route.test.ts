@@ -5,6 +5,7 @@ const m = vi.hoisted(() => ({
   course: vi.fn(),
   progress: vi.fn(),
   unlocks: vi.fn(),
+  progressMap: vi.fn(),
   gate: vi.fn(),
   stream: vi.fn(),
 }));
@@ -13,6 +14,7 @@ vi.mock('@/lib/data/courses', () => ({ getCourseBySlug: m.course }));
 vi.mock('@/lib/data/progress', () => ({
   getCourseProgress: m.progress,
   getCourseUnlocksForLearner: m.unlocks,
+  getLearnerProgressMap: m.progressMap,
 }));
 vi.mock('@/lib/progress-gate', () => ({ assertSectionUnlockedForLesson: m.gate }));
 vi.mock('@/lib/ai/agent', () => ({ getLessonAssistantAgent: () => ({ stream: m.stream }) }));
@@ -144,5 +146,46 @@ describe('POST /api/ai/lesson-assistant — behaviour', () => {
   it('503 when the model call fails', async () => {
     m.stream.mockRejectedValue(new Error('boom'));
     expect((await call(body())).status).toBe(503);
+  });
+});
+
+describe('POST /api/ai/lesson-assistant — header panel (no lesson)', () => {
+  const panel = (over: object = {}) => body({ courseId: undefined, lessonId: undefined, ...over });
+  beforeEach(() =>
+    m.progressMap.mockResolvedValue({
+      c1: { enrolled: true, lessonTimeByLessonId: {}, completedLessonIds: [] },
+    }),
+  );
+
+  it('400 when only one of courseId / lessonId is sent', async () => {
+    expect((await call(panel({ courseId: 'c1' }))).status).toBe(400);
+    expect((await call(panel({ lessonId: 'l1' }))).status).toBe(400);
+  });
+  it('puts enrolled course text in the prompt and cites the lesson the model names, with a link', async () => {
+    model('Thinset is mortar.\nSOURCE: l1');
+    const res = await call(panel());
+    expect(await res.text()).toBe(
+      `Thinset is mortar.\nSOURCE: l1${TRAILER_SEPARATOR}{"cite":"Lesson One","href":"/learner/courses/c1/learn/l1"}`,
+    );
+    expect(m.stream.mock.calls[0][1].instructions).toContain('[l1] Course');
+  });
+  it('drops the citation when the model names an id that is not in the material', async () => {
+    model('Something.\nSOURCE: made-up');
+    expect(await (await call(panel())).text()).not.toContain(TRAILER_SEPARATOR);
+  });
+  it('keeps locked text out of the prompt (module gate closed, restricted course not unlocked)', async () => {
+    m.gate.mockReturnValue(false);
+    model('x');
+    await call(panel());
+    expect(m.stream.mock.calls[0][1].instructions).not.toContain('Thinset is mortar.');
+    m.gate.mockReturnValue(true);
+    m.course.mockResolvedValue(course('restricted'));
+    await call(panel());
+    expect(m.stream.mock.calls[1][1].instructions).not.toContain('Thinset is mortar.');
+  });
+  it('still refuses out-of-scope questions without the model', async () => {
+    const res = await call(panel({ messages: [{ role: 'user', content: 'wioa funding?' }] }));
+    expect(res.headers.get('x-ai-kind')).toBe('refusal');
+    expect(m.stream).not.toHaveBeenCalled();
   });
 });

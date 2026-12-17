@@ -8,6 +8,7 @@ import {
   NOT_FOUND,
   QUIZ_REDIRECT,
   isLessonGrounded,
+  splitSource,
   splitTrailer,
   formatReset,
 } from '@/lib/ai/protocol';
@@ -115,5 +116,16 @@ describe('splitTrailer / formatReset', () => {
   it('formats reset time', () => {
     expect(formatReset(8040)).toBe('2 h 14 min');
     expect(formatReset(30)).toBe('1 min');
+  });
+});
+
+describe('splitSource', () => {
+  it('strips the closing SOURCE line and returns its id', () => {
+    expect(splitSource('Answer.\nSOURCE: abc123')).toEqual({ text: 'Answer.', sourceId: 'abc123' });
+    expect(splitSource('Answer.\n\nSOURCE: [abc-1]')).toEqual({
+      text: 'Answer.',
+      sourceId: 'abc-1',
+    });
+    expect(splitSource('No source here.')).toEqual({ text: 'No source here.', sourceId: null });
   });
 });

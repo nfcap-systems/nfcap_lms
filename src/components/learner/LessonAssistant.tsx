@@ -25,6 +25,7 @@ import {
   NOT_FOUND,
   QUIZ_REDIRECT,
   formatReset,
+  splitSource,
   splitTrailer,
 } from '@/lib/ai/protocol';
 import { OUT_OF_SCOPE_REPLY } from '@/lib/ai/prefilter';
@@ -41,6 +42,7 @@ type Msg = {
   status: 'streaming' | 'done' | 'stopped';
   kind?: Kind;
   cite?: string;
+  href?: string;
   rating?: 'up' | 'down';
 };
 type Notice = { kind: 'unavailable' } | { kind: 'limited'; retryAfterSec: number };
@@ -97,8 +99,36 @@ function Rich({ text }: { text: string }) {
   return <div className="la-tx">{out}</div>;
 }
 
-export function LessonAssistant({ courseId, lessonId }: { courseId: string; lessonId: string }) {
-  const [open, setOpen] = useState(false);
+type Props = {
+  /** Set together for the lesson-player widget; omit both for the header panel. */
+  courseId?: string;
+  lessonId?: string;
+  /** 'header' = side panel opened from the header button (controlled via open/onOpenChange). */
+  mode?: 'floating' | 'header';
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+};
+
+const HEADER_CHIPS = [
+  { title: 'Where am I in my course?', sub: 'See your progress and what’s left' },
+  { title: 'What’s next?', sub: 'Find your next step in the course' },
+];
+
+/** Lesson-player widget (floating button + panel). */
+export function LessonAssistant(props: Pick<Props, 'courseId' | 'lessonId'>) {
+  return <Assistant {...props} mode="floating" />;
+}
+
+/** Header panel — chat from any learner page, answering from all enrolled, unlocked courses. */
+export function HeaderAssistant(props: Pick<Props, 'open' | 'onOpenChange'>) {
+  return <Assistant {...props} mode="header" />;
+}
+
+function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOpenChange }: Props) {
+  const header = mode === 'header';
+  const [innerOpen, setInnerOpen] = useState(false);
+  const open = openProp ?? innerOpen;
+  const setOpen = onOpenChange ?? setInnerOpen;
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -142,7 +172,10 @@ export function LessonAssistant({ courseId, lessonId }: { courseId: string; less
       const res = await fetch('/api/ai/lesson-assistant', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ courseId, lessonId, messages: history }),
+        body: JSON.stringify({
+          ...(courseId && lessonId ? { courseId, lessonId } : {}),
+          messages: history,
+        }),
         signal: ctl.signal,
       });
       if (!res.ok || !res.body) {
@@ -160,14 +193,16 @@ export function LessonAssistant({ courseId, lessonId }: { courseId: string; less
         const { done, value } = await reader.read();
         if (done) break;
         raw += dec.decode(value, { stream: true });
-        patch(bot.id, { text: splitTrailer(raw).text });
+        patch(bot.id, { text: splitSource(splitTrailer(raw).text).text });
       }
-      const { text, trailer } = splitTrailer(raw);
+      const { text: rawText, trailer } = splitTrailer(raw);
+      const text = splitSource(rawText).text;
       patch(bot.id, {
         text,
         status: 'done',
         kind: classify(text, !!trailer?.progress, res.headers.get('x-ai-kind')),
         cite: trailer?.cite,
+        href: trailer?.href,
       });
     } catch (e) {
       if (ctl.signal.aborted) patch(bot.id, { status: 'stopped' });
@@ -199,6 +234,7 @@ export function LessonAssistant({ courseId, lessonId }: { courseId: string; less
     setMsgs([]);
     setNotice(null);
     setInput('');
+    if (header) toast('New conversation started');
   }
 
   const limited = notice?.kind === 'limited';
@@ -206,7 +242,7 @@ export function LessonAssistant({ courseId, lessonId }: { courseId: string; less
 
   return (
     <div className="la-root">
-      {!open && (
+      {!open && !header && (
         <>
           <button
             ref={fabRef}
@@ -225,10 +261,12 @@ export function LessonAssistant({ courseId, lessonId }: { courseId: string; less
       )}
       {open && (
         <section
-          className="la-w"
+          className={cn('la-w', header && 'la-panel')}
           role="dialog"
-          aria-label="Lesson assistant"
+          aria-label={header ? 'Course assistant' : 'Lesson assistant'}
           onKeyDown={(e) => e.key === 'Escape' && close()}
+          // A link inside an answer navigates away, so the header panel gets out of the way.
+          onClick={(e) => header && (e.target as HTMLElement).closest('a') && close()}
         >
           <span className="la-grab" aria-hidden />
           <div className="la-wh">
@@ -252,6 +290,26 @@ export function LessonAssistant({ courseId, lessonId }: { courseId: string; less
                   </div>
                   <h4>Hi! I’m your NFCAP learning assistant.</h4>
                   <p>Ask me about your course material.</p>
+                  {header && (
+                    <div className="la-chips">
+                      <div className="la-chip la-info">
+                        <b>Ask about your courses</b>
+                        <span>Ask anything about the material in your enrolled courses</span>
+                      </div>
+                      {HEADER_CHIPS.map((c) => (
+                        <button
+                          key={c.title}
+                          type="button"
+                          className="la-chip"
+                          disabled={busy || limited}
+                          onClick={() => void send(c.title, msgs)}
+                        >
+                          <b>{c.title}</b>
+                          <span>{c.sub}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               {msgs.map((m, i) =>
@@ -299,7 +357,13 @@ export function LessonAssistant({ courseId, lessonId }: { courseId: string; less
                                 <span className="la-ic">
                                   <FileText aria-hidden />
                                 </span>
-                                {m.cite}
+                                {m.href ? (
+                                  <Link prefetch={false} href={m.href} className="la-link">
+                                    {m.cite}
+                                  </Link>
+                                ) : (
+                                  m.cite
+                                )}
                               </span>
                             </div>
                           )}
