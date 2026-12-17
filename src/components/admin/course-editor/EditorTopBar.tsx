@@ -7,11 +7,11 @@ import type { AdminCourse } from '@/lib/data/courses';
 /** docs/superpowers/specs/2026-12-16-course-editor-design.md, goal 2. */
 export function EditorTopBar({ course }: { course: AdminCourse }) {
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b pb-3">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b pb-1.5">
       <Link
         href={`/admin/courses/${course.id}`}
         aria-label="Back to course overview"
-        className="grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:size-9"
+        className="grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:size-8"
       >
         <ArrowLeft className="size-4" />
       </Link>

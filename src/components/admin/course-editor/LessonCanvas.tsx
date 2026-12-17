@@ -191,8 +191,8 @@ export function LessonCanvas({
   const type = deriveLessonType(lesson.type, doc.blocks);
 
   return (
-    <div className="mx-auto w-full max-w-3xl pb-24">
-      <div className="pl-16 lg:pl-14">
+    <div className="w-full max-w-3xl pb-24">
+      <div className="pl-16 lg:pl-12">
         <div className="flex flex-wrap items-center gap-2">
           <span className={chip}>
             <Icon name={lessonTypeIcon[type]} className="size-3.5" />
@@ -267,23 +267,28 @@ export function LessonCanvas({
               if (file) void attach(file);
             }}
           />
-          {files.map((f) => (
-            <span key={f.id} className={chip}>
-              <Icon name="file-text" className="size-3.5" />
-              <span className="max-w-48 truncate" title={f.name}>
-                {f.name}
-              </span>
-              <button
-                type="button"
-                aria-label={`Remove ${f.name}`}
-                className="-mr-2 grid size-9 place-items-center rounded-full hover:bg-muted lg:size-6"
-                onClick={() => detach(f.id)}
-              >
-                <X className="size-3.5" />
-              </button>
-            </span>
-          ))}
         </div>
+        {files.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Downloads</span>
+            {files.map((f) => (
+              <span key={f.id} className={chip}>
+                <Icon name="file-text" className="size-3.5" />
+                <span className="max-w-48 truncate" title={f.name}>
+                  {f.name}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${f.name}`}
+                  className="-mr-2 grid size-9 place-items-center rounded-full hover:bg-muted lg:size-6"
+                  onClick={() => detach(f.id)}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         {fileError && (
           <p role="alert" className="mt-2 text-sm text-destructive">
             {fileError}
@@ -383,7 +388,7 @@ function BlockRow({
     >
       <div
         className={cn(
-          'flex w-16 shrink-0 justify-start lg:w-14 lg:justify-center',
+          'flex w-16 shrink-0 justify-start lg:w-12 lg:justify-center',
           '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100',
           menuOpen && '[@media(hover:hover)]:opacity-100',
         )}

@@ -25,7 +25,7 @@ export default async function CurriculumBuilderPage({
   if (!course) notFound();
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       <EditorTopBar course={course} />
       <CurriculumBuilderView
         course={course}
