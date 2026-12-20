@@ -4,7 +4,7 @@ import { LessonPlayerView } from '@/components/learner/LessonPlayerView';
 import { RestrictedCourseNotice } from '@/components/learner/RestrictedCourseNotice';
 import { getCourseBySlug } from '@/lib/data/courses';
 import { getCourseProgress, getCourseUnlocksForLearner } from '@/lib/data/progress';
-import { getAuthUser } from '@/lib/supabase/server';
+import { getAuthUser, getRole } from '@/lib/supabase/server';
 import { assertSectionUnlockedForLesson, SECTION_LOCKED_MESSAGE } from '@/lib/progress-gate';
 
 export default async function LessonPlayerPage({
@@ -75,6 +75,7 @@ export default async function LessonPlayerPage({
       quizPassed={progress.quizAttempt?.passed ?? false}
       courseTimeSpentSeconds={progress.timeSpentSeconds}
       lessonTimeSpent={progress.lessonTimeByLessonId[lessonId]}
+      isStaff={['ADMIN', 'WIOA_COORDINATOR'].includes(getRole(user) ?? '')}
     />
   );
 }

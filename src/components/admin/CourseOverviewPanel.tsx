@@ -27,7 +27,16 @@ function Detail({ icon, children }: { icon: IconName; children: React.ReactNode 
 
 /** Read-only home of a course; editing lives at ./edit.
  * docs/superpowers/specs/2026-12-16-course-editor-design.md */
-export function CourseOverviewPanel({ course }: { course: AdminCourse }) {
+export function CourseOverviewPanel({
+  course,
+  tab = 'details',
+  discussion,
+}: {
+  course: AdminCourse;
+  tab?: 'details' | 'discussion';
+  /** Rendered in place of the details when tab is discussion. */
+  discussion?: React.ReactNode;
+}) {
   const lessons = courseLessonCount(course);
   const minutes = course.sections
     .flatMap((s) => s.lessons)
@@ -91,64 +100,88 @@ export function CourseOverviewPanel({ course }: { course: AdminCourse }) {
           </p>
         )}
 
-        <section className="flex flex-col gap-4">
-          <h2 className="border-b pb-2 text-sm font-semibold">Details Content</h2>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            <Detail icon="layers">
-              {plural(course.sections.length, 'section')} &amp; {plural(lessons, 'lesson')}
-            </Detail>
-            <Detail icon="award">Certificate of Completion</Detail>
-            <Detail icon="clock">{duration} estimated</Detail>
-          </ul>
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-semibold">Page content</h2>
-              <p className="text-xs text-muted-foreground">
-                {plural(course.sections.length, 'section')}, {plural(lessons, 'lesson')}
-              </p>
-            </div>
-            <Link href={editHref} className="btn-secondary btn-sm">
-              <Icon name="plus" className="size-4" />
-              Add section
+        <nav className="flex gap-6 border-b text-sm font-medium" aria-label="Course sections">
+          {(
+            [
+              ['details', 'Details Content', `/admin/courses/${course.id}`],
+              ['discussion', 'Discussion', `/admin/courses/${course.id}?tab=discussion`],
+            ] as const
+          ).map(([id, label, href]) => (
+            <Link
+              key={id}
+              href={href}
+              aria-current={tab === id ? 'page' : undefined}
+              className={`-mb-px border-b-2 pb-2 ${tab === id ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            >
+              {label}
             </Link>
-          </div>
-          {course.sections.length === 0 && (
-            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-              No sections yet.
-            </p>
-          )}
-          {course.sections.map((section) => (
-            <details key={section.id} className="group rounded-lg border">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 py-2 text-sm">
-                <Icon
-                  name="chevron-right"
-                  className="size-4 shrink-0 transition-transform group-open:rotate-90"
-                />
-                <span className="min-w-0 flex-1 font-medium break-words">{section.title}</span>
-                <span className="text-xs text-muted-foreground">
-                  {plural(section.lessons.length, 'lesson')}
-                </span>
-              </summary>
-              <ol className="border-t px-4 py-2">
-                {section.lessons.length === 0 && (
-                  <li className="py-2 text-sm text-muted-foreground">No lessons yet.</li>
-                )}
-                {section.lessons.map((lesson, i) => (
-                  <li key={lesson.id} className="flex gap-3 py-2 text-sm">
-                    <span className="w-6 shrink-0 text-muted-foreground">{i + 1}.</span>
-                    <span className="min-w-0 flex-1 break-words">{lesson.title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {lesson.durationMinutes + lesson.handsOnMinutes} min
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </details>
           ))}
-        </section>
+        </nav>
+
+        {tab === 'discussion' ? (
+          discussion
+        ) : (
+          <>
+            <section className="flex flex-col gap-4">
+              <h2 className="sr-only">Details Content</h2>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                <Detail icon="layers">
+                  {plural(course.sections.length, 'section')} &amp; {plural(lessons, 'lesson')}
+                </Detail>
+                <Detail icon="award">Certificate of Completion</Detail>
+                <Detail icon="clock">{duration} estimated</Detail>
+              </ul>
+            </section>
+
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold">Page content</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {plural(course.sections.length, 'section')}, {plural(lessons, 'lesson')}
+                  </p>
+                </div>
+                <Link href={editHref} className="btn-secondary btn-sm">
+                  <Icon name="plus" className="size-4" />
+                  Add section
+                </Link>
+              </div>
+              {course.sections.length === 0 && (
+                <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                  No sections yet.
+                </p>
+              )}
+              {course.sections.map((section) => (
+                <details key={section.id} className="group rounded-lg border">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 py-2 text-sm">
+                    <Icon
+                      name="chevron-right"
+                      className="size-4 shrink-0 transition-transform group-open:rotate-90"
+                    />
+                    <span className="min-w-0 flex-1 font-medium break-words">{section.title}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {plural(section.lessons.length, 'lesson')}
+                    </span>
+                  </summary>
+                  <ol className="border-t px-4 py-2">
+                    {section.lessons.length === 0 && (
+                      <li className="py-2 text-sm text-muted-foreground">No lessons yet.</li>
+                    )}
+                    {section.lessons.map((lesson, i) => (
+                      <li key={lesson.id} className="flex gap-3 py-2 text-sm">
+                        <span className="w-6 shrink-0 text-muted-foreground">{i + 1}.</span>
+                        <span className="min-w-0 flex-1 break-words">{lesson.title}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {lesson.durationMinutes + lesson.handsOnMinutes} min
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              ))}
+            </section>
+          </>
+        )}
       </div>
 
       <aside className="order-first flex flex-col gap-3 rounded-xl border p-4 lg:sticky lg:top-6 lg:order-none">

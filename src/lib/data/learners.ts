@@ -95,3 +95,18 @@ export async function getPartnerStaffRoster(): Promise<LearnerRecord[]> {
     .map(toLearnerRecord)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** id -> display name + role for every auth user (one cached listUsers call, see above). Used to
+ * label discussion authors; unknown ids fall back to "Former user" at the call site. */
+export async function getUserDirectory(): Promise<Map<string, { name: string; role: string }>> {
+  const users = await listAllAuthUsers();
+  return new Map(
+    users.map((u) => [
+      u.id,
+      {
+        name: toLearnerRecord(u).name,
+        role: typeof u.app_metadata?.role === 'string' ? u.app_metadata.role : '',
+      },
+    ]),
+  );
+}

@@ -12,7 +12,8 @@ import { flattenLessons } from '@/lib/types';
 import type { Course } from '@/lib/types';
 import { formatTimeSpent } from '@/lib/format-time-spent';
 import { LessonContent } from './LessonContent';
-import { LessonFilesList } from './LessonFilesList';
+import { LessonFilesList, LessonFilesPanel } from './LessonFilesList';
+import { LessonDiscussionPanel } from './LessonDiscussionPanel';
 import { LessonAssistant } from './LessonAssistant';
 import { lessonTypeLabel } from './lesson-type';
 
@@ -25,6 +26,7 @@ export function LessonPlayerView({
   completedLessonIds,
   quizPassed,
   lessonTimeSpent,
+  isStaff = false,
 }: {
   course: Course;
   lessonId: string;
@@ -35,6 +37,8 @@ export function LessonPlayerView({
   courseTimeSpentSeconds: number;
   /** This lesson's own actual time, classroom (heartbeat) and hands-on (manual entry) split. */
   lessonTimeSpent?: { classroomSeconds: number; handsOnSeconds: number };
+  /** Staff see Hide/Unhide on discussion posts. */
+  isStaff?: boolean;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -407,17 +411,18 @@ export function LessonPlayerView({
                   <span className="lp-tx">Quiz</span>
                 </button>
               </div>
+            ) : tab === 'File' ? (
+              <LessonFilesPanel files={active.lesson.files} />
             ) : (
-              <p className="lp-empty">
-                {tab === 'Discussion'
-                  ? 'No discussion on this lesson yet.'
-                  : 'No downloadable files for this lesson.'}
-              </p>
+              <LessonDiscussionPanel key={lessonId} lessonId={lessonId} isStaff={isStaff} />
             )}
           </aside>
         )}
       </div>
-      <LessonAssistant key={lessonId} courseId={course.id} lessonId={lessonId} />
+      {/* The widget is position:fixed above the whole player, so the idle overlay (inside the card) never reaches it; lock it the same way. */}
+      <div className="lp-ai" inert={idleSince !== null} style={{ display: 'contents' }}>
+        <LessonAssistant key={lessonId} courseId={course.id} lessonId={lessonId} />
+      </div>
     </div>
   );
 }

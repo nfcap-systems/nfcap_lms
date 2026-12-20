@@ -47,3 +47,53 @@ export function LessonFilesList({ files }: { files: LessonFileInfo[] }) {
     </section>
   );
 }
+
+/** Same files, shown in the lesson player's side-panel "File" tab: searchable rows with a download button. */
+export function LessonFilesPanel({ files }: { files: LessonFileInfo[] }) {
+  const [q, setQ] = useState('');
+  const [error, setError] = useState('');
+  if (files.length === 0) return <p className="lp-empty">No downloadable files for this lesson.</p>;
+  const shown = files.filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase()));
+
+  async function open(id: string) {
+    setError('');
+    try {
+      window.open(await getLessonFileUrl(id), '_blank', 'noopener,noreferrer');
+    } catch {
+      setError('Could not open that file. Try again.');
+    }
+  }
+
+  return (
+    <div className="lp-list">
+      <input
+        type="search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Search files…"
+        aria-label="Search files"
+        className="mb-3 w-full rounded-lg border px-3 py-2 text-sm"
+      />
+      <ul className="flex flex-col gap-2">
+        {shown.map((f) => (
+          <li key={f.id} className="flex items-center gap-3 rounded-lg border p-3">
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold" title={f.name}>{f.name}</div>
+              <div className="text-xs text-[var(--ink-muted)]">{kb(f.size)}</div>
+            </div>
+            <button
+              type="button"
+              className="text-sm font-semibold underline underline-offset-2"
+              aria-label={`Download ${f.name}`}
+              onClick={() => open(f.id)}
+            >
+              Download
+            </button>
+          </li>
+        ))}
+        {shown.length === 0 && <li className="lp-empty">No files match “{q}”.</li>}
+      </ul>
+      {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+    </div>
+  );
+}
