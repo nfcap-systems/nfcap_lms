@@ -127,9 +127,9 @@ model AssessmentCriterion {
 }
 
 model Section {
-  id       String @id @default(cuid())
+  id       String  @id @default(cuid())
   courseId String
-  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course   Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
   /// The client's own module code (e.g. "NFCAP-TS-APP-001"), where the curriculum source names one.
   code     String?
   title    String
@@ -152,7 +152,7 @@ model Lesson {
   durationMinutes Int
   /// Hands-on (OJT) target minutes, separate from the classroom target above. 0 = no hands-on
   /// component for this lesson.
-  handsOnMinutes  Int @default(0)
+  handsOnMinutes  Int        @default(0)
   /// Display order among sibling lessons of the same section.
   order           Int
   /// See src/lib/course-thumbnails.ts.
@@ -163,6 +163,7 @@ model Lesson {
   timeSpent      LessonTimeSpent[]
   scheduleBlocks LessonScheduleBlock[]
   files          LessonFile[]
+  discussion     DiscussionPost[]
 
   @@index([sectionId])
 }
@@ -301,21 +302,21 @@ model Enrollment {
 /// (LessonPlayerView) while the lesson is in view, not a wall-clock session timer. One row per
 /// (enrollment, lesson); `updatedAt` is the last heartbeat received.
 model LessonTimeSpent {
-  id           String     @id @default(cuid())
-  enrollmentId String
-  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
-  lessonId     String
-  lesson       Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  seconds      Int        @default(0)
+  id                     String     @id @default(cuid())
+  enrollmentId           String
+  enrollment             Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lessonId               String
+  lesson                 Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  seconds                Int        @default(0)
   /// Hands-on (OJT) actual minutes — Admin-marked attendance only (full credit of the lesson's
   /// planned hands-on minutes per mark), never learner self-reported and never written by the
   /// passive heartbeat that writes `seconds`.
-  handsOnSeconds Int      @default(0)
+  handsOnSeconds         Int        @default(0)
   /// Supabase auth.users.id of the Admin who marked attendance, same app-enforced-FK convention
   /// as Enrollment.learnerId. Null until marked.
   handsOnMarkedByAdminId String?
   handsOnMarkedAt        DateTime?
-  updatedAt    DateTime   @updatedAt
+  updatedAt              DateTime   @updatedAt
 
   @@unique([enrollmentId, lessonId])
   @@index([enrollmentId])
@@ -634,29 +635,29 @@ model WorkforceContact {
 /// eligibility flow (docs/plans/wioa-spec-alignment-kickoff.md #1, full split). `courseId` mirrors
 /// `courseCaseId`'s course when set, kept directly for display convenience.
 model WioaCommunication {
-  id            String               @id @default(cuid())
+  id                String               @id @default(cuid())
   /// Supabase auth.users.id — same app-enforced-FK pattern as Enrollment.learnerId.
-  learnerId     String
-  masterCaseId  String
-  masterCase    WioaCase             @relation(fields: [masterCaseId], references: [id], onDelete: Cascade)
-  courseCaseId  String?
-  courseCase    WioaCourseCase?      @relation(fields: [courseCaseId], references: [id])
-  courseId      String?
-  course        Course?              @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  contactId     String?
-  contact       WorkforceContact?    @relation(fields: [contactId], references: [id])
-  channel       CommunicationChannel @default(EMAIL)
-  recipient     String
-  subject       String?
-  body          String?
-  status        CommunicationStatus  @default(SENT)
+  learnerId         String
+  masterCaseId      String
+  masterCase        WioaCase             @relation(fields: [masterCaseId], references: [id], onDelete: Cascade)
+  courseCaseId      String?
+  courseCase        WioaCourseCase?      @relation(fields: [courseCaseId], references: [id])
+  courseId          String?
+  course            Course?              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  contactId         String?
+  contact           WorkforceContact?    @relation(fields: [contactId], references: [id])
+  channel           CommunicationChannel @default(EMAIL)
+  recipient         String
+  subject           String?
+  body              String?
+  status            CommunicationStatus  @default(SENT)
   /// Set only when status is FAILED — the error sendEmail threw, for staff debugging/follow-up.
-  failureReason String?
+  failureReason     String?
   /// Resend's message id for this send (resend.emails.send()'s returned `data.id`) — set only for
   /// sends made after this field was added. Lets the Resend webhook (src/app/api/webhooks/resend)
   /// find this row later when a bounce/complaint event arrives.
   externalMessageId String?
-  sentAt        DateTime             @default(now())
+  sentAt            DateTime             @default(now())
 
   @@index([learnerId])
   @@index([masterCaseId])
@@ -1113,12 +1114,12 @@ enum SessionType {
 /// (docs/plans/learner-calendar-kickoff.md, "Decisions locked"). A repeating weekly series is N
 /// rows sharing `recurrenceGroupId`, materialized at creation — not an RRULE string.
 model CourseSession {
-  id                String       @id @default(cuid())
+  id                String      @id @default(cuid())
   courseId          String
-  course            Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course            Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
   cohortId          String?
-  cohort            Cohort?      @relation(fields: [cohortId], references: [id], onDelete: SetNull)
-  type              SessionType  @default(VIRTUAL_CLASS)
+  cohort            Cohort?     @relation(fields: [cohortId], references: [id], onDelete: SetNull)
+  type              SessionType @default(VIRTUAL_CLASS)
   title             String
   startsAt          DateTime
   endsAt            DateTime
@@ -1134,7 +1135,7 @@ model CourseSession {
   /// Enrollment.learnerId.
   createdBy         String
   canceledAt        DateTime?
-  createdAt         DateTime     @default(now())
+  createdAt         DateTime    @default(now())
 
   @@index([courseId, startsAt])
   @@index([cohortId, startsAt])
@@ -1144,15 +1145,15 @@ model CourseSession {
 /// Fully learner-owned personal calendar entry. Deliberately its own model, not a reuse of
 /// CourseSession with nullable staff-only fields — see CLAUDE.local.md #6 on shared-model overload.
 model PersonalCalendarEvent {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   /// Supabase auth.users.id — same app-enforced-FK convention as Enrollment.learnerId.
   learnerId String
   title     String
   startsAt  DateTime
   endsAt    DateTime?
   notes     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([learnerId, startsAt])
 }
@@ -1200,6 +1201,8 @@ enum NotificationType {
   /// Learner Calendar reminder: a CourseSession or Appointment starts within 24h. Excludes
   /// PersonalCalendarEvent by design (docs/plans/learner-calendar-kickoff.md).
   SESSION_UPCOMING
+  /// Someone replied to a lesson discussion thread the recipient started.
+  DISCUSSION_REPLY
 }
 
 /// Notification Coverage Completion (Phase 6). One row per recipient per event — not broadcast,
@@ -1218,6 +1221,40 @@ model Notification {
 
   @@index([userId, createdAt])
   @@index([userId, readAt])
+}
+
+enum AiMessageRole {
+  USER
+  ASSISTANT
+}
+
+/// Saved AI assistant chat (docs/plans/ai-chat-history-design.md). Owner-only RLS, accessed via
+/// withRlsContext. courseId+lessonId both null = header panel; both set = that lesson's widget.
+/// userId is a Supabase auth id with no FK, same as Notification.
+model AiConversation {
+  id        String      @id
+  userId    String
+  courseId  String?
+  lessonId  String?
+  title     String
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  messages  AiMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model AiMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           AiMessageRole
+  content        String
+  /// { kind, progress, cite, href } so refusal styling and source chips restore on resume.
+  meta           Json?
+  createdAt      DateTime       @default(now())
+
+  @@index([conversationId, createdAt])
 }
 
 /// Trainee <-> Staff Messaging (Phase 6). Gets Postgres RLS via src/lib/db/rls.ts's
@@ -1325,4 +1362,35 @@ model EligibilityCheckResult {
   createdAt DateTime @default(now())
 
   @@index([learnerId])
+}
+
+/// Lesson discussion (docs/plans/lesson-discussion-plan.md). parentId null = thread (has a title),
+/// set = reply (one level deep, enforced in the action). authorId is a Supabase user id
+/// (app-enforced FK). Access is checked in src/lib/actions/discussion.ts, not RLS — course content,
+/// not PII; no WIOA data lives here.
+model DiscussionPost {
+  id        String           @id @default(cuid())
+  lessonId  String
+  lesson    Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  authorId  String
+  parentId  String?
+  parent    DiscussionPost?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   DiscussionPost[] @relation("Replies")
+  title     String?
+  body      String
+  hiddenAt  DateTime?
+  hiddenBy  String?
+  createdAt DateTime         @default(now())
+  likes     DiscussionLike[]
+
+  @@index([lessonId, createdAt])
+  @@index([parentId])
+}
+
+model DiscussionLike {
+  postId String
+  post   DiscussionPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId String
+
+  @@id([postId, userId])
 }

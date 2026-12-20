@@ -9,7 +9,7 @@
 - **Pattern:** copy the healthcare-hrms Mastra setup (`C:\Users\manji\Projects\healthcare-hrms`: `server/ai/agent.ts`, `server/ai/mastra/index.ts`, `domain/ai/rate-limit.ts`) into this repo. Self-contained; no shared package, no cross-repo calls.
 - **Model:** Kimi K2.6 via Moonshot (OpenAI-compatible), reusing the existing key. Dev phase, demo data only. Re-raise the provider question (Moonshot is China-based; NFCAP is US/WIOA) **before any real learner data exists**. Model id lives in one place so swapping is a one-line edit.
 - **No training.** Retrieval only. For this scope the lesson text is sent straight in the prompt: no `pgvector`, no embeddings, no migration.
-- **Conversation history is client state** (session only). "+ New" clears it.
+- **Conversation history is saved server-side** (reversed 2026-12-18 — design `docs/plans/ai-chat-history-design.md`, plan `docs/plans/ai-chat-history-implementation-plan.md`). `AiConversation`/`AiMessage`, owner-only RLS, two separate lists (lesson widget vs header panel), 90-day retention in `runDataRetentionSweep` (placeholder number). "+ New" starts a fresh chat; History resumes/deletes. Originally: client state only.
 
 ## Scope by board
 

@@ -8,8 +8,11 @@ const m = vi.hoisted(() => ({
   progressMap: vi.fn(),
   gate: vi.fn(),
   stream: vi.fn(),
+  load: vi.fn(),
+  save: vi.fn(),
 }));
-vi.mock('@/lib/supabase/server', () => ({ getAuthUser: m.user }));
+vi.mock('@/lib/supabase/server', () => ({ getAuthUser: m.user, getRole: () => 'LEARNER' }));
+vi.mock('@/lib/data/aiConversations', () => ({ loadRecent: m.load, saveTurn: m.save }));
 vi.mock('@/lib/data/courses', () => ({ getCourseBySlug: m.course }));
 vi.mock('@/lib/data/progress', () => ({
   getCourseProgress: m.progress,
@@ -42,7 +45,7 @@ const course = (access = 'open') => ({
 const body = (over: object = {}) => ({
   courseId: 'c1',
   lessonId: 'l1',
-  messages: [{ role: 'user', content: 'What is thinset?' }],
+  message: 'What is thinset?',
   ...over,
 });
 const call = (b: unknown) =>
@@ -70,6 +73,8 @@ beforeEach(() => {
   });
   m.unlocks.mockResolvedValue({});
   m.gate.mockReturnValue(true);
+  m.load.mockResolvedValue([]);
+  m.save.mockResolvedValue(undefined);
 });
 
 describe('POST /api/ai/lesson-assistant — access', () => {
@@ -77,11 +82,9 @@ describe('POST /api/ai/lesson-assistant — access', () => {
     m.user.mockResolvedValue(null);
     expect((await call(body())).status).toBe(401);
   });
-  it('400 on a bad body or when the last turn is not the learner', async () => {
+  it('400 on a bad body or an empty message', async () => {
     expect((await call({ nope: 1 })).status).toBe(400);
-    expect((await call(body({ messages: [{ role: 'assistant', content: 'hi' }] }))).status).toBe(
-      400,
-    );
+    expect((await call(body({ message: '' }))).status).toBe(400);
   });
   it('404 for an unknown course or lesson', async () => {
     m.course.mockResolvedValue(undefined);
@@ -119,7 +122,7 @@ describe('POST /api/ai/lesson-assistant — behaviour', () => {
     expect((await res.json()).retryAfterSec).toBeGreaterThan(0);
   });
   it('refuses out-of-scope questions without calling the model', async () => {
-    const res = await call(body({ messages: [{ role: 'user', content: 'Am I WIOA eligible?' }] }));
+    const res = await call(body({ message: 'Am I WIOA eligible?' }));
     expect(res.headers.get('x-ai-kind')).toBe('refusal');
     expect(m.stream).not.toHaveBeenCalled();
   });
@@ -128,16 +131,25 @@ describe('POST /api/ai/lesson-assistant — behaviour', () => {
     const res = await call(body());
     expect(await res.text()).toBe(`Thinset is mortar.${TRAILER_SEPARATOR}{"cite":"Lesson One"}`);
   });
-  it('marks progress answers instead of citing, and sends only the last 10 turns', async () => {
+  it('marks progress answers instead of citing', async () => {
     model('You have done 0 lessons.', [{}]);
-    const turns = Array.from({ length: 14 }, (_, i) => ({
-      role: i % 2 ? 'assistant' : 'user',
-      content: `t${i}`,
-    }));
-    turns.push({ role: 'user', content: 'where am I?' });
-    const res = await call(body({ messages: turns }));
+    const res = await call(body({ message: 'where am I?' }));
     expect(await res.text()).toBe(`You have done 0 lessons.${TRAILER_SEPARATOR}{"progress":true}`);
+  });
+  it('sends the model the last 10 turns: 9 stored + the new question', async () => {
+    model('ok');
+    m.load.mockResolvedValue(
+      Array.from({ length: 9 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `t${i}` })),
+    );
+    await (await call(body({ conversationId: 'k1' }))).text();
+    expect(m.load).toHaveBeenCalledWith(
+      { userId: 'u1', role: 'LEARNER' },
+      'k1',
+      { courseId: 'c1', lessonId: 'l1' },
+      9,
+    );
     expect(m.stream.mock.calls[0][0]).toHaveLength(10);
+    expect(m.stream.mock.calls[0][0][9]).toEqual({ role: 'user', content: 'What is thinset?' });
   });
   it('adds no trailer to a not-found answer', async () => {
     model('I couldn’t find this in your course material.');
@@ -146,11 +158,55 @@ describe('POST /api/ai/lesson-assistant — behaviour', () => {
   it('503 when the model call fails', async () => {
     m.stream.mockRejectedValue(new Error('boom'));
     expect((await call(body())).status).toBe(503);
+    expect(m.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/ai/lesson-assistant — saved history', () => {
+  it('404, no model call, when the conversation is foreign / unknown / another scope', async () => {
+    m.load.mockResolvedValue(null);
+    expect((await call(body({ conversationId: 'other' }))).status).toBe(404);
+    expect(m.stream).not.toHaveBeenCalled();
+    expect(m.save).not.toHaveBeenCalled();
+  });
+  it('saves a streamed answer with its citation, under the id echoed in the header', async () => {
+    model('Thinset is mortar.');
+    const res = await call(body({ conversationId: 'k1' }));
+    await res.text();
+    expect(res.headers.get('x-ai-conversation')).toBe('k1');
+    expect(m.save).toHaveBeenCalledWith(
+      { userId: 'u1', role: 'LEARNER' },
+      {
+        id: 'k1',
+        scope: { courseId: 'c1', lessonId: 'l1' },
+        question: 'What is thinset?',
+        answer: 'Thinset is mortar.',
+        meta: { kind: 'answer', progress: false, cite: 'Lesson One', href: undefined },
+      },
+    );
+  });
+  it('generates an id for a new chat without loading anything', async () => {
+    model('Thinset is mortar.');
+    const res = await call(body());
+    await res.text();
+    expect(res.headers.get('x-ai-conversation')).toMatch(/^[0-9a-f-]{36}$/);
+    expect(m.load).not.toHaveBeenCalled();
+  });
+  it('saves a pre-filter refusal as a refusal', async () => {
+    const res = await call(body({ message: 'Am I WIOA eligible?' }));
+    expect(res.headers.get('x-ai-conversation')).toBeTruthy();
+    expect(m.save.mock.calls[0][1].meta).toEqual({ kind: 'refusal' });
   });
 });
 
 describe('POST /api/ai/lesson-assistant — header panel (no lesson)', () => {
   const panel = (over: object = {}) => body({ courseId: undefined, lessonId: undefined, ...over });
+  it('loads history with a null scope (a list separate from any lesson)', async () => {
+    model('ok');
+    m.progressMap.mockResolvedValue({});
+    await (await call(panel({ conversationId: 'k1' }))).text();
+    expect(m.load.mock.calls[0][2]).toBeNull();
+  });
   beforeEach(() =>
     m.progressMap.mockResolvedValue({
       c1: { enrolled: true, lessonTimeByLessonId: {}, completedLessonIds: [] },
@@ -184,7 +240,7 @@ describe('POST /api/ai/lesson-assistant — header panel (no lesson)', () => {
     expect(m.stream.mock.calls[1][1].instructions).not.toContain('Thinset is mortar.');
   });
   it('still refuses out-of-scope questions without the model', async () => {
-    const res = await call(panel({ messages: [{ role: 'user', content: 'wioa funding?' }] }));
+    const res = await call(panel({ message: 'wioa funding?' }));
     expect(res.headers.get('x-ai-kind')).toBe('refusal');
     expect(m.stream).not.toHaveBeenCalled();
   });

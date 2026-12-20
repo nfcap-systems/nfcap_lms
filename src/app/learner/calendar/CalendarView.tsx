@@ -16,6 +16,7 @@ import { createEventsServicePlugin } from '@schedule-x/events-service';
 import '@schedule-x/theme-default/dist/index.css';
 import { Icon } from '@/components/icons';
 import { Button, Dialog, Field, Input, Textarea, SegmentedToggle } from '@/components/ui';
+import { DateTimeField } from '@/components/ui/DateTimeField';
 import { getCalendarEventsForRange } from '@/lib/actions/calendar';
 import {
   createPersonalCalendarEvent,
@@ -309,8 +310,13 @@ export function CalendarView({
         />
         <div className="cal-legend">
           {(['SESSION', 'APPOINTMENT', 'DEADLINE', 'PERSONAL'] as const).map((source) => (
-            <span key={source}>
-              <span className="dot" style={{ background: SOURCE_TAG_STYLE[source].ink }} />
+            <span
+              key={source}
+              style={{
+                background: SOURCE_TAG_STYLE[source].bg,
+                color: SOURCE_TAG_STYLE[source].ink,
+              }}
+            >
               {SOURCE_LABEL[source]}
             </span>
           ))}
@@ -463,49 +469,51 @@ export function CalendarView({
                       <span className="srctag" style={{ background: tag.bg, color: tag.ink }}>
                         {SOURCE_LABEL[event.source]}
                       </span>
-                      <Button variant="ghost" size="sm" onClick={() => setDetail(event)}>
-                        Details
-                      </Button>
-                      {event.meetingLink && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            window.open(event.meetingLink!, '_blank', 'noopener,noreferrer')
-                          }
-                        >
-                          Join link
+                      <div className="calrow-actions">
+                        <Button variant="secondary" size="sm" onClick={() => setDetail(event)}>
+                          Details
                         </Button>
-                      )}
-                      {!event.meetingLink && event.href && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => router.push(event.href!)}
-                        >
-                          View
-                        </Button>
-                      )}
-                      {event.editable && (
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          <button
-                            type="button"
-                            aria-label="Edit"
-                            className="iconbtn-sm"
-                            onClick={() => setPersonalDialog({ mode: 'edit', event })}
+                        {event.meetingLink && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() =>
+                              window.open(event.meetingLink!, '_blank', 'noopener,noreferrer')
+                            }
                           >
-                            <Icon name="edit" className="size-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Delete"
-                            className="iconbtn-sm"
-                            onClick={() => setConfirmDeleteId(event.id)}
+                            Join link
+                          </Button>
+                        )}
+                        {!event.meetingLink && event.href && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => router.push(event.href!)}
                           >
-                            <Icon name="trash" className="size-3.5" />
-                          </button>
-                        </div>
-                      )}
+                            View
+                          </Button>
+                        )}
+                        {event.editable && (
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            <button
+                              type="button"
+                              aria-label="Edit"
+                              className="iconbtn-sm"
+                              onClick={() => setPersonalDialog({ mode: 'edit', event })}
+                            >
+                              <Icon name="edit" className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Delete"
+                              className="iconbtn-sm"
+                              onClick={() => setConfirmDeleteId(event.id)}
+                            >
+                              <Icon name="trash" className="size-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })
@@ -647,6 +655,7 @@ function PersonalEventDialog({
       open={state !== null}
       onClose={onClose}
       title={editing ? 'Edit personal event' : 'Add personal event'}
+      className="sm:max-w-xl"
     >
       <form
         onSubmit={(e) => {
@@ -666,21 +675,19 @@ function PersonalEventDialog({
         <Field label="Title" htmlFor="pce-title">
           <Input id="pce-title" name="title" defaultValue={editing?.title} required />
         </Field>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <Field label="Start" htmlFor="pce-start">
-            <Input
+            <DateTimeField
               id="pce-start"
               name="startsAt"
-              type="datetime-local"
               defaultValue={toLocalInputValue(defaultStart)}
               required
             />
           </Field>
           <Field label="End (optional)" htmlFor="pce-end">
-            <Input
+            <DateTimeField
               id="pce-end"
               name="endsAt"
-              type="datetime-local"
               defaultValue={toLocalInputValue(editing?.endsAt ?? null)}
             />
           </Field>

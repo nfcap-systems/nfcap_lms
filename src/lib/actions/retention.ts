@@ -14,10 +14,15 @@ function retentionWindowMonths(): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : RETENTION_MONTHS_DEFAULT;
 }
 
+/** Saved AI chats (docs/plans/ai-chat-history-design.md). 90 days is a placeholder — NFCAP to confirm. */
+export const AI_RETENTION_DAYS = 90;
+export const aiRetentionCutoff = (now: Date) => new Date(now.getTime() - AI_RETENTION_DAYS * 86_400_000);
+
 export type RetentionSweepResult = {
   retentionMonths: number;
   casesSwept: number;
   documentsDestroyed: number;
+  aiMessagesDeleted: number;
 };
 
 /** Destroys the uploaded document *files* (the actual identity-document content — SSN cards, ID,
@@ -90,5 +95,17 @@ export async function runDataRetentionSweep(): Promise<RetentionSweepResult> {
     }
   }
 
-  return { retentionMonths, casesSwept: eligibleCases.length, documentsDestroyed };
+  // Plain prisma (postgres role) bypasses RLS on purpose: a system job, not a learner. Cascade only
+  // runs parent→child, so conversations left with no messages are removed explicitly.
+  const { count: aiMessagesDeleted } = await prisma.aiMessage.deleteMany({
+    where: { createdAt: { lt: aiRetentionCutoff(new Date()) } },
+  });
+  await prisma.aiConversation.deleteMany({ where: { messages: { none: {} } } });
+
+  return {
+    retentionMonths,
+    casesSwept: eligibleCases.length,
+    documentsDestroyed,
+    aiMessagesDeleted,
+  };
 }
