@@ -10,6 +10,7 @@ export function notificationTypeIcon(type: NotificationType): IconName {
     case 'CASE_STATUS_CHANGED':
       return 'clipboard';
     case 'MESSAGE_RECEIVED':
+    case 'DISCUSSION_REPLY':
       return 'message-circle';
     case 'ANNOUNCEMENT_PUBLISHED':
       return 'alert-circle';

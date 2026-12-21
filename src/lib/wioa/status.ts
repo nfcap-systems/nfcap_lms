@@ -410,3 +410,25 @@ export function getFundingSequencingBlockReason(
   }
   return null;
 }
+
+/** Who has to act next at each eligibility status — drives the "Waiting on / Your turn" band at the
+ * top of the coordinator's current-status card. `Coordinator` = the viewer's own turn. */
+export const WIOA_ELIGIBILITY_STATUS_OWNER: Record<
+  WioaEligibilityStatus,
+  'Coordinator' | 'Learner' | 'Workforce board'
+> = {
+  REGISTERED: 'Coordinator',
+  WORKFORCE_BOARD_MATCHED: 'Learner',
+  INITIAL_CONTACT_SENT: 'Workforce board',
+  AWAITING_RESPONSE: 'Workforce board',
+  ORIENTATION_SCHEDULED: 'Learner',
+  ORIENTATION_COMPLETED: 'Learner',
+  CALJOBS_COMPLETED: 'Learner',
+  WIOA_APPLICATION_SUBMITTED: 'Learner',
+  DOCUMENTS_PENDING: 'Learner',
+  DOCUMENTS_SUBMITTED: 'Coordinator',
+  INTAKE_APPOINTMENT_SCHEDULED: 'Workforce board',
+  ELIGIBILITY_UNDER_REVIEW: 'Coordinator',
+  WIOA_ELIGIBLE: 'Learner',
+  CLOSED_INELIGIBLE: 'Coordinator',
+};

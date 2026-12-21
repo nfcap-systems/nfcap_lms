@@ -297,7 +297,16 @@ export function LessonCanvas({
         <section
           aria-label={panel === 'settings' ? 'Lesson settings' : 'Downloads'}
           className="fixed bottom-0 right-12 top-12 z-30 w-72 max-w-[calc(100vw-3rem)] overflow-y-auto border-l bg-background p-4 shadow-lg"
+          onKeyDown={(e) => e.key === 'Escape' && setPanel(null)}
         >
+          <button
+            type="button"
+            aria-label="Close panel"
+            className="absolute right-2 top-2 grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => setPanel(null)}
+          >
+            <X className="size-4" />
+          </button>
           {panel === 'settings' ? (
             <div className="flex flex-col gap-4 text-sm">
               <h2 className="font-semibold">Lesson settings</h2>

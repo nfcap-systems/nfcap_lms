@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from '@/components/admin-ui/select';
 import type { StatusTone } from '@/components/ui/Badge';
+import { Badge as StaffBadge } from '@/components/admin-ui/badge';
 import { Icon } from '@/components/icons';
 import type { WioaCaseSummary } from '@/lib/data/wioa';
 import type { LearnerRecord } from '@/lib/data/learners';
@@ -52,6 +53,15 @@ const PHASE_TONE: Record<WioaUiPhase, StatusTone> = {
   'Eligibility Process': 'pending',
   'Eligibility Review': 'pending',
   Closed: 'danger',
+};
+
+const PHASE_VARIANT: Record<StatusTone, 'success' | 'warning' | 'destructive' | 'secondary'> = {
+  success: 'success',
+  pending: 'warning',
+  restricted: 'destructive',
+  danger: 'destructive',
+  info: 'secondary',
+  neutral: 'secondary',
 };
 
 const APPOINTMENT_TYPE_LABEL: Record<string, string> = {
@@ -431,6 +441,7 @@ export function WioaCaseListView({
             columns={[
               {
                 header: 'Case',
+                width: '22%',
                 cell: (c) => (
                   <div onClick={(e) => e.stopPropagation()}>
                     <Link href={`${basePath}/${c.id}`} className="rowname">
@@ -448,34 +459,57 @@ export function WioaCaseListView({
               {
                 header: 'Workforce board',
                 cell: (c) => (
-                  <div className="rowboard">{c.boardName ?? 'No workforce board matched'}</div>
+                  <div className="rowboard" title={c.boardName ?? undefined}>
+                    {c.boardName ?? 'No workforce board matched'}
+                  </div>
                 ),
               },
               {
-                header: 'Status',
+                header: 'Phase',
+                width: 160,
                 cell: (c) => {
                   const phase = WIOA_STATUS_PHASE[c.status];
+                  // Staff-shell badge (rounded-md, bordered, text-xs) — the old pill was
+                  // heavier than the rest of the staff UI.
                   return (
-                    <div className="rowstatus">
-                      <Badge tone={PHASE_TONE[phase]}>{phase}</Badge>
-                      <div className="sub">{WIOA_STATUS_LABEL[c.status]}</div>
-                    </div>
+                    <StaffBadge variant={PHASE_VARIANT[PHASE_TONE[phase]]}>{phase}</StaffBadge>
                   );
                 },
+              },
+              {
+                header: 'Status',
+                width: 190,
+                cell: (c) => (
+                  <StaffBadge
+                    variant={
+                      c.status === 'WIOA_ELIGIBLE'
+                        ? 'success'
+                        : PHASE_VARIANT[PHASE_TONE[WIOA_STATUS_PHASE[c.status]]]
+                    }
+                  >
+                    {WIOA_STATUS_LABEL[c.status]}
+                  </StaffBadge>
+                ),
               },
               ...(partnerStaffRoster
                 ? [
                     {
                       header: 'Assigned to',
+                      width: 160,
                       cell: (c: WioaCaseSummary) => (
                         <AssignCell c={c} partnerStaffRoster={partnerStaffRoster} />
                       ),
                     },
                   ]
                 : []),
-              { header: 'Next appointment', cell: (c) => formatAppointment(c.nextAppointment) },
+              {
+                header: 'Next appointment',
+                width: 160,
+                cell: (c) => formatAppointment(c.nextAppointment),
+              },
               {
                 header: 'Time in status',
+                width: 160,
                 cell: (c) =>
                   isStalled(c) ? (
                     <span className="stalled-tag">
@@ -488,6 +522,7 @@ export function WioaCaseListView({
               },
               {
                 header: 'Actions',
+                width: 80,
                 align: 'right',
                 cell: (c) => (
                   <ActionsCell

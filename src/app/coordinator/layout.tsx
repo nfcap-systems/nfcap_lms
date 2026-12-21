@@ -23,9 +23,10 @@ export default function CoordinatorLayout({ children }: { children: React.ReactN
         data-system="staff"
         style={{ '--sidebar-width': 'calc(var(--spacing) * 68)' } as CSSProperties}
       >
-        <AppSidebar basePath="/coordinator" navItems={coordinatorNav} showQuickCreate={false} />
+        <AppSidebar basePath="/coordinator" navItems={coordinatorNav} showQuickCreate={false} showInbox={false} />
         <SidebarInset>
           <AdminHeader
+            showInbox
             navItems={coordinatorNav}
             headerMenus={
               <Suspense fallback={<NotificationsBellSkeleton />}>

@@ -4,11 +4,6 @@ import { createCourse, enrollLearner, fakeUserId } from '../setup/fixtures';
 import { E2eTestUser } from './setup/supabase-test-user';
 import { loginAs } from './setup/login';
 
-function toLocalInputValue(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 test.describe('learner calendar — personal events', () => {
   test('add, edit and delete a personal event through the real form; a non-personal item has no edit/delete controls', async ({
     page,
@@ -42,7 +37,14 @@ test.describe('learner calendar — personal events', () => {
 
       await page.getByRole('button', { name: 'Add event' }).click();
       await page.getByLabel('Title').fill('Submit timesheet');
-      await page.getByLabel('Start').fill(toLocalInputValue(new Date(Date.now() + 60 * 60 * 1000)));
+      // Start is a DateTimeField popover, not a text input. Pick tomorrow (arrow-key from today,
+      // so month/week ends work): the picker defaults to 9:00 AM, which today would already be
+      // past and hidden from the "Upcoming list".
+      await page.getByLabel('Start').click();
+      await page.locator('.rdp-today .rdp-day_button').focus();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: 'Done' }).click();
       await page.getByRole('button', { name: 'Save event' }).click();
 
       const personalRow = page.locator('.calrow', { hasText: 'Submit timesheet' });

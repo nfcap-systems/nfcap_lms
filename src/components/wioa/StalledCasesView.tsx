@@ -186,6 +186,10 @@ export function StalledCasesView({
           rowKey={(c) => c.id}
           page={page}
           onPageChange={setPage}
+          rowProps={(c) => ({
+            className: 'clickable-row',
+            onClick: () => router.push(`/coordinator/${c.id}`),
+          })}
           columns={[
             {
               header: 'Case',

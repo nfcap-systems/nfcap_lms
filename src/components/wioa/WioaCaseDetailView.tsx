@@ -1,13 +1,28 @@
 'use client';
 
-import { useState, useTransition, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { showActionError } from '@/lib/toast';
 import { cn } from '@/lib/cn';
-import { Badge, Button, Field, Input, Textarea } from '@/components/ui';
+import { Badge, Button, Dialog, Field, Input, Textarea } from '@/components/ui';
+import { DateTimeField } from '@/components/ui/DateTimeField';
 import { Icon } from '@/components/icons';
+import { RowActionsMenu } from '@/components/ui/DataTableCard';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/admin-ui/dropdown-menu';
 // All of this file's dropdowns are migrated off the bare-native @/components/ui Select (no
 // styling beyond a CSS class — the browser's own oversized native listbox) onto the Radix-based
 // component already used by the rest of the app (@/components/admin-ui, e.g. CohortsView.tsx).
@@ -44,6 +59,7 @@ import type {
 import {
   WIOA_STATUS_LABEL,
   WIOA_ELIGIBILITY_STATUS_STAFF_NEXT_STEP,
+  WIOA_ELIGIBILITY_STATUS_OWNER,
   WIOA_UI_PHASES,
   WIOA_ELIGIBILITY_STATUS_ORDER,
   WIOA_ELIGIBILITY_STATUS_PHASE,
@@ -141,9 +157,38 @@ export function WioaCaseDetailView({
   const [, startTransition] = useTransition();
   const isCoordinator = basePath === '/coordinator';
   const phase = useEligibilityPhase(wioaCase);
+  // The phase tracker sticks to the top while the page scrolls; the right rail sticks just below
+  // it, so the rail's offset has to follow the tracker's real height (it wraps on narrow widths).
+  const rootRef = useRef<HTMLDivElement>(null);
+  const trackerRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    const tracker = trackerRef.current;
+    const rail = railRef.current;
+    if (!root) return;
+    const set = () => {
+      const stickH = tracker?.offsetHeight ?? 0;
+      // A rail taller than the window scrolls with the page until its own bottom edge reaches the
+      // window's bottom, then pins there (negative top) while the left column keeps scrolling;
+      // a short rail just pins under the tracker.
+      const under = stickH + 12;
+      const bottomPin = rail ? window.innerHeight - rail.offsetHeight - 32 : under;
+      root.style.setProperty('--case-rail-top', `${Math.min(under, bottomPin)}px`);
+    };
+    set();
+    const ro = new ResizeObserver(set);
+    if (tracker) ro.observe(tracker);
+    if (rail) ro.observe(rail);
+    window.addEventListener('resize', set);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', set);
+    };
+  }, [phase.isClosed]);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div ref={rootRef} className="flex flex-col gap-5">
       <CaseCrumb wioaCase={wioaCase} basePath={basePath} />
 
       {/* Page-level closed-case banner (coordinator only) — visible regardless of which tab is
@@ -158,20 +203,25 @@ export function WioaCaseDetailView({
         </div>
       )}
 
-      <CaseHeader wioaCase={wioaCase} />
+      <CaseHeader
+        wioaCase={wioaCase}
+        recordHref={isCoordinator ? `${basePath}/${wioaCase.id}/record` : undefined}
+      />
 
       {/* Full width, above the grid (2026-12-01) — matches the width this has always had.
           The step row is here too, not the card below it (see .bodygrid's comment): only the
           card/readback-note moved into the grid, which is what the step row's own height
           otherwise prevented. */}
-      <EligibilityTabsHeader isCoordinator={isCoordinator} phase={phase} />
-      {!phase.isClosed && (
-        <EligibilityStepRow
-          wioaCase={wioaCase}
-          phase={phase.selectedPhase}
-          isCurrentPhase={phase.selectedPhase === phase.currentPhase}
-        />
-      )}
+      <div ref={trackerRef} className="case-tracker-sticky">
+        <EligibilityTabsHeader isCoordinator={isCoordinator} phase={phase} />
+        {!phase.isClosed && (
+          <EligibilityStepRow
+            wioaCase={wioaCase}
+            phase={phase.selectedPhase}
+            isCurrentPhase={phase.selectedPhase === phase.currentPhase}
+          />
+        )}
+      </div>
 
       {/* One shared grid for the rest of the overview (2026-12-01 — previously the eligibility
           card and its rail were their own single-row grid above this one; when the rail (Case
@@ -203,11 +253,19 @@ export function WioaCaseDetailView({
             />
           )}
 
-          <div className="sect-h">Course funding — one per course, independently advanceable</div>
+          <div id="course-funding" />
           {!wioaCase.fundingRequests || wioaCase.fundingRequests.length === 0 ? (
             <EmptyFundingCard wioaCase={wioaCase} />
           ) : (
-            wioaCase.fundingRequests.map((fr) => <FundingSection key={fr.id} courseCase={fr} />)
+            <>
+              {/* The empty card carries its own title; the heading only helps once there are several. */}
+              <div className="sect-h">
+                Course funding — one per course, independently advanceable
+              </div>
+              {wioaCase.fundingRequests.map((fr) => (
+                <FundingSection key={fr.id} courseCase={fr} />
+              ))}
+            </>
           )}
 
           {/* Documents is one rendering, always here, regardless of funding-request state
@@ -218,16 +276,29 @@ export function WioaCaseDetailView({
               eligibility/funding status, so one full list in one place is simpler than three
               different renderings of the same data. */}
           <DocumentsInlineCard wioaCase={wioaCase} startTransition={startTransition} />
+          <ActivityCard
+            wioaCase={wioaCase}
+            activityHref={isCoordinator ? `${basePath}/${wioaCase.id}/activity` : undefined}
+          />
         </div>
 
-        <RightRail
-          wioaCase={wioaCase}
-          partnerStaffRoster={partnerStaffRoster}
-          showEligibilityPanels={isCoordinator && !phase.isClosed}
-        />
+        <div ref={railRef} className="case-rail-sticky">
+          <RightRail
+            wioaCase={wioaCase}
+            partnerStaffRoster={partnerStaffRoster}
+            showEligibilityPanels={isCoordinator && !phase.isClosed}
+          />
+        </div>
       </div>
     </div>
   );
+}
+
+/** Same green/red/amber status pill in the case header and the "Case details" panel. */
+function StatusBadge({ status }: { status: WioaCaseDetail['status'] }) {
+  const tone =
+    status === 'WIOA_ELIGIBLE' ? 'success' : status === 'CLOSED_INELIGIBLE' ? 'danger' : 'pending';
+  return <Badge tone={tone}>{WIOA_STATUS_LABEL[status]}</Badge>;
 }
 
 function CaseCrumb({
@@ -251,20 +322,41 @@ function CaseCrumb({
 /** The .rhdr header shared by the overview and documents views (CRD02/CRD03 redraw,
  * 2026-11-28) — replaces the old .phdr/.pring completion-ring shell for this screen. No course
  * title here (QC finding Q-1/S4 — courses belong to the funding section, not the case header). */
-function CaseHeader({ wioaCase }: { wioaCase: WioaCaseDetail }) {
+function CaseHeader({
+  wioaCase,
+  recordHref,
+}: {
+  wioaCase: WioaCaseDetail;
+  /** Coordinator only — the record includes funding amounts, so Partner Staff never get it. */
+  recordHref?: string;
+}) {
   return (
     <div className="rhdr">
       <div className="rhdr-left">
         <div className="rhdr-avatar">{initials(wioaCase.learnerName)}</div>
         <div style={{ minWidth: 0 }}>
-          <div className="rhdr-type">WIOA Case</div>
-          <h1 className="rhdr-name">{wioaCase.learnerName}</h1>
-          <p className="rhdr-sub">
-            {wioaCase.learnerEmail} · Case opened {formatDate(wioaCase.createdAt)}
-            {wioaCase.boardName && <> · {wioaCase.boardName}</>}
-          </p>
+          <div className="rhdr-titlerow">
+            <h1 className="rhdr-name">{wioaCase.learnerName}</h1>
+            <StatusBadge status={wioaCase.status} />
+          </div>
+          <p className="rhdr-sub">WIOA Case{wioaCase.boardName && <> · {wioaCase.boardName}</>}</p>
+          <div className="rhdr-meta">
+            <span>
+              <Icon name="mail" width={15} height={15} strokeWidth={2.4} /> {wioaCase.learnerEmail}
+            </span>
+            <span>
+              <Icon name="calendar" width={15} height={15} strokeWidth={2.4} /> Opened{' '}
+              {formatDate(wioaCase.createdAt)}
+            </span>
+            <span>Case ID: {wioaCase.id}</span>
+          </div>
         </div>
       </div>
+      {recordHref && (
+        <Link href={recordHref} target="_blank" className="btn-secondary btn-sm rhdr-export">
+          <Icon name="download" width={15} height={15} strokeWidth={2.4} /> Export case record
+        </Link>
+      )}
     </div>
   );
 }
@@ -454,14 +546,30 @@ function EligibilityPhaseBody({
   onGoBack?: () => void;
 }) {
   const isEligible = wioaCase.status === 'WIOA_ELIGIBLE';
+  const eligibleEntry = [...wioaCase.statusHistory]
+    .reverse()
+    .find((h) => h.status === 'WIOA_ELIGIBLE');
 
   return (
     <div className="elig-panel">
       {isCurrentPhase ? (
         isEligible ? (
-          <p className="path-current" style={{ marginTop: 8 }}>
-            <b>WIOA Eligible.</b> No advance control here anymore — everything below is per-course.
-          </p>
+          <div className="elig-done">
+            <span className="elig-done-ico">
+              <Icon name="check" width={18} height={18} strokeWidth={3} />
+            </span>
+            <div>
+              <div className="elig-done-t">Eligibility complete</div>
+              {eligibleEntry && (
+                <div className="elig-done-s">
+                  Approved {formatDate(eligibleEntry.changedAt)} by {eligibleEntry.changedByName}
+                </div>
+              )}
+            </div>
+            <a href="#course-funding" className="btn-secondary btn-sm elig-done-btn">
+              Go to course funding ↓
+            </a>
+          </div>
         ) : (
           // Case details + Activity (previously a side-by-side rail here) now live at the top of
           // the page's one shared right rail (`RightRail`'s `showEligibilityPanels`) instead —
@@ -543,6 +651,70 @@ function PastPhaseReadback({
   );
 }
 
+/** Activity log (status moves + ETPL interest). Lives in the page's left column, under Documents,
+ * so it balances the taller right rail. Coordinator gets the latest few plus a link to the full
+ * page; Partner Staff has no such page, so it shows everything. */
+function ActivityCard({
+  wioaCase,
+  activityHref,
+}: {
+  wioaCase: WioaCaseDetail;
+  activityHref?: string;
+}) {
+  // Appended rather than interleaved by real timestamp — this list's job is "what moved
+  // recently," not a perfectly merged timeline across every field this case tracks.
+  const activity = [...wioaCase.statusHistory].reverse().map((h) => ({
+    message: `Moved to ${WIOA_STATUS_LABEL[h.status]}`,
+    by: h.changedByName,
+    at: formatDate(h.changedAt),
+  }));
+  if (wioaCase.etplInterestDeclaredAt) {
+    activity.push({
+      message: 'ETPL interest declared',
+      by: '—',
+      at: formatDate(wioaCase.etplInterestDeclaredAt),
+    });
+  }
+  const shown = activityHref ? activity.slice(0, 5) : activity;
+
+  return (
+    <div className="ccard">
+      <div className="ccard-h">
+        <div className="ccard-title">
+          Activity <span className="cnt">{activity.length}</span>
+        </div>
+        {activityHref && activity.length > 5 && (
+          <Link href={activityHref} style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink)' }}>
+            See all activity →
+          </Link>
+        )}
+      </div>
+      <div className="ccard-body" style={{ fontSize: 13.5 }}>
+        {shown.length === 0
+          ? 'No activity yet.'
+          : shown.map((a, i) => (
+              <div
+                key={i}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: '8px 0',
+                  borderTop: i === 0 ? 'none' : '1px solid var(--nfcap-border)',
+                }}
+              >
+                <span style={{ color: 'var(--ink)' }}>{a.message}</span>
+                <span style={{ fontSize: 12, color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>
+                  by {a.by} · {a.at}
+                </span>
+              </div>
+            ))}
+      </div>
+    </div>
+  );
+}
+
 function RightRail({
   wioaCase,
   partnerStaffRoster,
@@ -561,21 +733,6 @@ function RightRail({
   const nextAppointment = wioaCase.appointments.find(
     (a) => !a.completedAt && new Date(a.scheduledAt) >= new Date(),
   );
-
-  // Appended rather than interleaved by real timestamp — this list's job is "what moved
-  // recently," not a perfectly merged timeline across every field this case tracks.
-  const activity = [...wioaCase.statusHistory].reverse().map((h) => ({
-    message: `Moved to ${WIOA_STATUS_LABEL[h.status]}`,
-    by: h.changedByName,
-    at: formatDate(h.changedAt),
-  }));
-  if (wioaCase.etplInterestDeclaredAt) {
-    activity.push({
-      message: 'ETPL interest declared',
-      by: '—',
-      at: formatDate(wioaCase.etplInterestDeclaredAt),
-    });
-  }
 
   return (
     <div>
@@ -599,7 +756,9 @@ function RightRail({
             </div>
             <div className="rpanel-row">
               <span className="k">Stage</span>
-              <span className="v">{WIOA_STATUS_LABEL[wioaCase.status]}</span>
+              <span className="v">
+                <StatusBadge status={wioaCase.status} />
+              </span>
             </div>
             <div className="rpanel-row">
               <span className="k">ETPL interest</span>
@@ -624,7 +783,10 @@ function RightRail({
       {partnerStaffRoster ? (
         <div className="rpanel">
           <div className="rpanel-h">
-            <span className="left">Assigned Partner Staff</span>
+            <span className="left">
+              <Icon name="users" className="size-4" />
+              Assigned Partner Staff
+            </span>
           </div>
           <div className="rpanel-b">
             <AssignmentControl wioaCase={wioaCase} partnerStaffRoster={partnerStaffRoster} />
@@ -685,39 +847,6 @@ function RightRail({
             : `Last: ${COMMUNICATION_LABEL[wioaCase.communications[0].channel]}, ${formatDate(wioaCase.communications[0].sentAt)}.`}
         </div>
       </div>
-
-      {/* Activity + Status history used to be two separate panels showing overlapping data (a
-          recent-events list and a count + link to a dedicated page of the same underlying log) —
-          merged into one here, last in the rail (2026-12-01, found redundant once both sat in
-          this one rail instead of two separate ones). The dedicated page (`HistoryView`, the old
-          "View full history" button's target) is gone with it — this list already shows every
-          entry, not just the most recent few, so the separate page had nothing the scroll area
-          here doesn't. */}
-      <div className="rpanel">
-        <div className="rpanel-h">
-          <span className="left">
-            Activity <span className="cnt">{wioaCase.statusHistory.length}</span>
-          </span>
-        </div>
-        <div className="rpanel-b" style={{ maxHeight: 220, overflow: 'auto' }}>
-          {activity.length === 0
-            ? 'No activity yet.'
-            : activity.map((a, i) => (
-                <div
-                  key={i}
-                  style={{
-                    padding: '6px 0',
-                    borderTop: i === 0 ? 'none' : '1px solid var(--nfcap-border)',
-                  }}
-                >
-                  <div style={{ color: 'var(--ink)' }}>{a.message}</div>
-                  <div style={{ fontSize: 11, marginTop: 1 }}>
-                    by {a.by} · {a.at}
-                  </div>
-                </div>
-              ))}
-        </div>
-      </div>
     </div>
   );
 }
@@ -727,77 +856,77 @@ function RightRail({
 function AddAdHocDocumentRequirement({
   wioaCase,
   startTransition,
+  open,
+  setOpen,
 }: {
   wioaCase: WioaCaseDetail;
   startTransition: ReturnType<typeof useTransition>[1];
+  /** Lifted to DocumentsInlineCard so the "Add requirement" button can sit in the card header. */
+  open: boolean;
+  setOpen: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
 
-  if (!open) {
-    return (
-      <div style={{ marginTop: 10 }}>
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-          Add a document requirement
-        </Button>
-      </div>
-    );
+  function close() {
+    setOpen(false);
+    setError('');
+  }
+
+  function save() {
+    setError('');
+    startTransition(async () => {
+      const result = await addAdHocWioaDocumentRequirement(wioaCase.id, name, description);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast.success('Document requirement added');
+      setName('');
+      setDescription('');
+      close();
+      router.refresh();
+    });
   }
 
   return (
-    <div style={{ marginTop: 10 }} className="flex flex-col gap-3">
-      <Field label="Requirement name" htmlFor="adhoc-name" error={error}>
-        <Input
-          id="adhoc-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Proof of enrollment letter"
-        />
-      </Field>
-      <Field label="Description" htmlFor="adhoc-description">
-        <Textarea
-          id="adhoc-description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="What the case manager asked for, and why."
-        />
-      </Field>
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          onClick={() => {
-            setError('');
-            startTransition(async () => {
-              const result = await addAdHocWioaDocumentRequirement(wioaCase.id, name, description);
-              if (!result.ok) {
-                setError(result.error);
-                return;
-              }
-              toast.success('Document requirement added');
-              setName('');
-              setDescription('');
-              setOpen(false);
-              router.refresh();
-            });
-          }}
-        >
-          Add
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            setOpen(false);
-            setError('');
-          }}
-        >
-          Cancel
-        </Button>
+    <Dialog
+      open={open}
+      onClose={close}
+      title="Add a document requirement"
+      description="Asks the learner for one extra document on this case only."
+      footer={
+        <>
+          <Button variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={!name.trim()}>
+            Add
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field label="Requirement name" htmlFor="adhoc-name" error={error}>
+          <Input
+            id="adhoc-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Proof of enrollment letter"
+          />
+        </Field>
+        <Field label="Description" htmlFor="adhoc-description">
+          <Textarea
+            id="adhoc-description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What the case manager asked for, and why."
+          />
+        </Field>
       </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -839,7 +968,10 @@ function DocumentReviewRow({
     }
     setLoadingHistory(true);
     try {
-      setHistory(await getWioaDocumentVersions(doc.id));
+      const versions = await getWioaDocumentVersions(doc.id);
+      // Nothing to list — a toast instead of an empty full-width row.
+      if (versions.length === 0) toast('No earlier versions.');
+      else setHistory(versions);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not load document history.');
     } finally {
@@ -881,138 +1013,175 @@ function DocumentReviewRow({
     });
   }
 
+  const needsReview = doc.status === 'UPLOADED' || doc.status === 'UNDER_REVIEW';
+  const hasHistory = doc.status !== 'MISSING' && doc.status !== 'NOT_APPLICABLE';
+  // No file, no history and no cap yet (a MISSING doc) means every menu item is hidden — don't show an empty menu.
+  const hasMenu = !!doc.fileName || hasHistory || doc.isCapped;
+  const showExtra = reviewing || doc.isCapped || history !== null;
+
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-[var(--nfcap-border)] p-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="flex items-center gap-1.5 text-sm font-medium text-[var(--ink)]">
-            <Icon name="file-text" className="size-3.5 shrink-0 text-[var(--ink-muted)]" />
+    <>
+      <tr>
+        <td>
+          <span className="flex items-center gap-2 font-medium text-[var(--ink)]">
+            <Icon name="file-text" className="size-4 shrink-0 text-[var(--ink-muted)]" />
             {doc.requirementName}
-          </p>
-          {doc.fileName && (
-            // Was underlined accent-colored text next to a paperclip icon — read as a caption,
-            // not a button, in a screenshot (2026-11-30 feedback: "there must be a view doc
-            // button"). The click handler was always real (`viewFile` → `getWioaDocumentUrl` →
-            // opens in a new tab); this only changes the affordance to a bordered pill matching
-            // the Accept/Reject buttons right below it (same `variant="outline"` convention) —
-            // still labeled with the real filename, not a generic caption, and still truncated
-            // (CLAUDE.local.md #5: free-text in a fixed-width row needs explicit truncation).
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={viewFile}
-              title={doc.fileName}
-              className="mt-1.5 w-fit max-w-full gap-1.5"
-            >
+          </span>
+        </td>
+        <td>
+          {doc.fileName ? (
+            <button type="button" onClick={viewFile} title={doc.fileName} className="doc-file">
               <Icon name="paperclip" className="size-3.5 shrink-0" />
               <span className="min-w-0 truncate">{doc.fileName}</span>
-            </Button>
-          )}
-        </div>
-        <Badge tone={docStatusTone[doc.status]}>{doc.status.replace('_', ' ')}</Badge>
-      </div>
-
-      {(doc.status === 'UPLOADED' || doc.status === 'UNDER_REVIEW') && (
-        <>
-          {reviewing ? (
-            <div className="flex flex-col gap-2">
-              <Field label="Rejection reason" htmlFor={`reason-${doc.id}`}>
-                <Textarea
-                  id={`reason-${doc.id}`}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  rows={2}
-                />
-              </Field>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => review('REJECTED')}>
-                  Confirm reject
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setReviewing(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
+            </button>
           ) : (
-            <div className="flex gap-2">
-              <Button size="sm" onClick={() => review('ACCEPTED')}>
-                <Icon name="check" className="size-4" />
-                Accept
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setReviewing(true)}>
-                <Icon name="x" className="size-4" />
-                Reject
-              </Button>
-            </div>
+            <span className="text-[var(--ink-faint)]">—</span>
           )}
-        </>
-      )}
-
-      {doc.isCapped && (
-        <div className="flex flex-col gap-2 rounded-md border border-[var(--status-problem)] bg-[var(--status-problem-bg)] p-2">
-          <p className="text-xs text-[var(--status-problem)]">
-            Upload limit reached — the learner can no longer resubmit this document on their own.
-          </p>
-          <Button size="sm" variant="outline" onClick={allowAnotherUpload}>
-            Allow another upload
-          </Button>
-        </div>
-      )}
-
-      {doc.status !== 'MISSING' && doc.status !== 'NOT_APPLICABLE' && (
-        <div>
-          <button
-            type="button"
-            onClick={toggleHistory}
-            className="text-xs text-[var(--ink-muted)] hover:underline"
-          >
-            {loadingHistory
-              ? 'Loading history…'
-              : history === null
-                ? 'View past versions'
-                : 'Hide past versions'}
-          </button>
-          {history !== null && (
-            <ul className="mt-2 flex flex-col gap-1.5">
-              {history.length === 0 && (
-                <li className="text-xs text-[var(--ink-muted)]">No earlier versions.</li>
+        </td>
+        <td>
+          <Badge tone={docStatusTone[doc.status]}>{doc.status.replace('_', ' ')}</Badge>
+        </td>
+        <td className="text-[var(--ink-muted)]">
+          {doc.uploadedAt ? formatDate(doc.uploadedAt) : '—'}
+        </td>
+        <td>
+          <div className="flex items-center justify-end gap-2">
+            {needsReview && !reviewing && (
+              <>
+                <Button size="sm" onClick={() => review('ACCEPTED')}>
+                  <Icon name="check" className="size-4" />
+                  Accept
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setReviewing(true)}>
+                  <Icon name="x" className="size-4" />
+                  Reject
+                </Button>
+              </>
+            )}
+            {doc.status === 'MISSING' && (
+              <span className="text-xs text-[var(--ink-muted)]">Waiting for learner</span>
+            )}
+            {hasMenu && (
+              <RowActionsMenu label={`Actions for ${doc.requirementName}`}>
+                {doc.fileName && (
+                  <DropdownMenuItem onSelect={viewFile}>
+                    <Icon name="paperclip" className="h-4 w-4" />
+                    View file
+                  </DropdownMenuItem>
+                )}
+                {hasHistory && (
+                  <DropdownMenuItem onSelect={toggleHistory}>
+                    <Icon name="clock" className="h-4 w-4" />
+                    {history === null ? 'View past versions' : 'Hide past versions'}
+                  </DropdownMenuItem>
+                )}
+                {doc.isCapped && (
+                  <DropdownMenuItem onSelect={allowAnotherUpload}>
+                    <Icon name="upload" className="h-4 w-4" />
+                    Allow another upload
+                  </DropdownMenuItem>
+                )}
+              </RowActionsMenu>
+            )}
+          </div>
+        </td>
+      </tr>
+      {showExtra && (
+        <tr className="doc-extra">
+          <td colSpan={5}>
+            <div className="flex flex-col gap-2">
+              {reviewing && (
+                <div className="flex flex-col gap-2">
+                  <Field label="Rejection reason" htmlFor={`reason-${doc.id}`}>
+                    <Textarea
+                      id={`reason-${doc.id}`}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      rows={2}
+                    />
+                  </Field>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => review('REJECTED')}>
+                      Confirm reject
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setReviewing(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
               )}
-              {history.map((v) => (
-                <li
-                  key={v.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--nfcap-border)] bg-[var(--surface-muted)] p-2"
-                >
-                  <div className="flex flex-col gap-0.5">
+
+              {doc.isCapped && (
+                <div className="flex flex-col gap-2 rounded-md border border-[var(--status-problem)] bg-[var(--status-problem-bg)] p-2">
+                  <p className="text-xs text-[var(--status-problem)]">
+                    Upload limit reached — the learner can no longer resubmit this document on their
+                    own.
+                  </p>
+                  <Button size="sm" variant="outline" onClick={allowAnotherUpload}>
+                    Allow another upload
+                  </Button>
+                </div>
+              )}
+
+              {history !== null && (
+                <div className="rounded-lg border-2 border-[var(--nfcap-border-strong,#cbd5e1)] bg-[var(--surface)] p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-xs font-semibold text-[var(--ink)]">
+                      Past versions{' '}
+                      <span className="text-[var(--ink-muted)]">({history.length})</span>
+                    </p>
                     <button
                       type="button"
-                      onClick={() => viewVersion(v.id)}
-                      className="flex items-center gap-1.5 text-xs text-[var(--nfcap-accent)] hover:underline"
+                      onClick={() => setHistory(null)}
+                      aria-label="Close past versions"
+                      className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]"
                     >
-                      <Icon name="paperclip" className="size-3.5" />
-                      {v.fileName}
+                      <Icon name="x" className="size-4" />
                     </button>
-                    <span className="text-[11px] text-[var(--ink-muted)]">
-                      Uploaded{' '}
-                      {v.uploadedAt.toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
-                    </span>
-                    {v.status === 'REJECTED' && v.rejectionReason && (
-                      <span className="text-[11px] text-[var(--status-problem)]">
-                        {v.rejectionReason}
-                      </span>
-                    )}
                   </div>
-                  <Badge tone={docStatusTone[v.status]}>{v.status.replace('_', ' ')}</Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+                  <ul className="flex flex-col gap-1.5">
+                    {history.length === 0 && (
+                      <li className="text-xs text-[var(--ink-muted)]">No earlier versions.</li>
+                    )}
+                    {history.map((v) => (
+                      <li
+                        key={v.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--nfcap-border)] bg-[var(--surface-muted)] p-2"
+                      >
+                        <div className="flex flex-col gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => viewVersion(v.id)}
+                            className="flex items-center gap-1.5 text-xs text-[var(--nfcap-accent)] hover:underline"
+                          >
+                            <Icon name="paperclip" className="size-3.5" />
+                            {v.fileName}
+                          </button>
+                          <span className="text-[11px] text-[var(--ink-muted)]">
+                            Uploaded{' '}
+                            {v.uploadedAt.toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })}
+                          </span>
+                          {v.status === 'REJECTED' && v.rejectionReason && (
+                            <span className="text-[11px] text-[var(--status-problem)]">
+                              {v.rejectionReason}
+                            </span>
+                          )}
+                        </div>
+                        <Badge tone={docStatusTone[v.status]}>{v.status.replace('_', ' ')}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </td>
+        </tr>
       )}
-    </div>
+    </>
   );
 }
 
@@ -1041,24 +1210,34 @@ function AssignmentControl({
     });
   }
 
+  const assigned = wioaCase.assignedPartnerStaffName;
+
   return (
-    <Select
-      value={wioaCase.assignedPartnerStaffId ?? 'unassigned'}
-      disabled={pending}
-      onValueChange={(v) => assign(v)}
-    >
-      <SelectTrigger id="assignedPartnerStaff" className="w-full">
-        <SelectValue placeholder="Unassigned" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="unassigned">Unassigned</SelectItem>
-        {partnerStaffRoster.map((p) => (
-          <SelectItem key={p.id} value={p.id}>
-            {p.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="flex items-center gap-3">
+      <span className="assign-av" aria-hidden="true">
+        {assigned ? initials(assigned) : <Icon name="user" className="size-4" />}
+      </span>
+      <span className="min-w-0 flex-1 truncate font-medium text-[var(--ink)]">
+        {assigned ?? 'Unassigned'}
+      </span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="outline" disabled={pending}>
+            {assigned ? 'Change' : 'Assign Staff'}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {partnerStaffRoster.map((p) => (
+            <DropdownMenuItem key={p.id} onSelect={() => assign(p.id)}>
+              {p.name}
+            </DropdownMenuItem>
+          ))}
+          {assigned && (
+            <DropdownMenuItem onSelect={() => assign('unassigned')}>Unassign</DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 
@@ -1151,33 +1330,45 @@ function EmptyFundingCard({ wioaCase }: { wioaCase: WioaCaseDetail }) {
   const isEligible = wioaCase.status === 'WIOA_ELIGIBLE';
 
   return (
-    <div className="ccard locked">
+    <div className="ccard">
       <div className="ccard-h">
-        <div>
-          <div className="ccard-title" style={{ color: 'var(--ink-faint)' }}>
-            No course selected yet
-          </div>
-          <div className="ccard-meta">
-            A funding request appears here once the learner picks a course
-          </div>
+        <div className="ccard-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Icon name="book" width={18} height={18} strokeWidth={2.2} />
+          Course Funding
+          <span className="ccase-tag">Not started</span>
+          <span style={{ fontWeight: 400, fontSize: 12.5, color: 'var(--ink-muted)' }}>
+            · one per course
+          </span>
         </div>
-        <span className="ccase-tag">Not started</span>
       </div>
       <div className="ccard-body">
-        <div className="pathwrap">
+        <div className="fund-empty">
+          <Icon name="book" width={44} height={44} strokeWidth={1.2} />
+          <div>
+            <div className="fund-empty-t">No course selected yet</div>
+            <div className="fund-empty-s">
+              Course funding information will appear here once the learner selects a training
+              course.
+              <br />
+              {isEligible
+                ? 'Funding cannot be requested until a course is selected.'
+                : 'This case must reach WIOA Eligible before funding can be requested.'}
+            </div>
+          </div>
+        </div>
+        <div className="pathwrap" style={{ marginTop: 16 }}>
           <div className="path sm">
             {linearStatuses.map((s) => (
-              <div key={s} className="path-step wrap2 locked-step">
+              <div key={s} className="path-step wrap2">
                 {wrapLabel(WIOA_FUNDING_STATUS_LABEL[s])}
               </div>
             ))}
           </div>
         </div>
-        <p className="path-current">
-          {isEligible
-            ? 'Funding can be requested once the learner selects a course.'
-            : 'This case must reach WIOA Eligible before funding can be requested.'}
-        </p>
+        <div className="fund-empty-foot">
+          <span>{linearStatuses.length} funding milestones</span>
+          <span>0 of {linearStatuses.length} completed</span>
+        </div>
       </div>
     </div>
   );
@@ -1208,32 +1399,57 @@ function DocumentsInlineCard({
   wioaCase: WioaCaseDetail;
   startTransition: ReturnType<typeof useTransition>[1];
 }) {
+  const [addOpen, setAddOpen] = useState(false);
   const docsAccepted = wioaCase.documents.filter((d) => d.status === 'ACCEPTED').length;
   const docsAwaiting = wioaCase.documents.filter(
     (d) => d.status === 'UPLOADED' || d.status === 'UNDER_REVIEW',
   ).length;
 
   return (
-    <div id="funding-documents" className="rpanel" style={{ marginTop: 14 }}>
+    <div id="funding-documents" className="rpanel" style={{ marginBottom: 32 }}>
       <div className="rpanel-h">
         <span className="left">
-          Documents <span className="cnt">{wioaCase.documents.length}</span>
+          Documents{' '}
+          {wioaCase.documents.length > 0 && (
+            <Badge tone={docsAccepted === wioaCase.documents.length ? 'success' : 'pending'}>
+              {docsAccepted === wioaCase.documents.length
+                ? 'All accepted'
+                : `${docsAccepted} of ${wioaCase.documents.length} accepted${docsAwaiting > 0 ? ` · ${docsAwaiting} awaiting review` : ''}`}
+            </Badge>
+          )}
         </span>
+        <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}>
+          <Icon name="plus" className="size-4" />
+          Add requirement
+        </Button>
       </div>
       <div className="rpanel-b">
-        {wioaCase.documents.length === 0
-          ? 'No documents required for this case.'
-          : `${docsAccepted} accepted${docsAwaiting > 0 ? `, ${docsAwaiting} awaiting review` : ''}.`}
-        {wioaCase.documents.length > 0 && (
-          <div className="doc-panel">
-            <div className="flex flex-col gap-2">
+        {wioaCase.documents.length === 0 ? (
+          'No documents required for this case.'
+        ) : (
+          <table className="doc-table">
+            <thead>
+              <tr>
+                <th>Document</th>
+                <th>File</th>
+                <th>Status</th>
+                <th>Uploaded</th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
               {wioaCase.documents.map((doc) => (
                 <DocumentReviewRow key={doc.id} doc={doc} startTransition={startTransition} />
               ))}
-            </div>
-          </div>
+            </tbody>
+          </table>
         )}
-        <AddAdHocDocumentRequirement wioaCase={wioaCase} startTransition={startTransition} />
+        <AddAdHocDocumentRequirement
+          wioaCase={wioaCase}
+          startTransition={startTransition}
+          open={addOpen}
+          setOpen={setAddOpen}
+        />
       </div>
     </div>
   );
@@ -1530,11 +1746,11 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                 htmlFor={`pcSubmittedAt-${courseCase.id}`}
                 className="w-64"
               >
-                <Input
+                <DateTimeField
                   id={`pcSubmittedAt-${courseCase.id}`}
-                  type="datetime-local"
+                  name="datetime"
                   value={submittedAt}
-                  onChange={(e) => setSubmittedAt(e.target.value)}
+                  onChange={setSubmittedAt}
                 />
               </Field>
             </GatedField>
@@ -1557,11 +1773,11 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
                 htmlFor={`pcCaseManagerNotifiedAt-${courseCase.id}`}
                 className="w-64"
               >
-                <Input
+                <DateTimeField
                   id={`pcCaseManagerNotifiedAt-${courseCase.id}`}
-                  type="datetime-local"
+                  name="datetime"
                   value={caseManagerNotifiedAt}
-                  onChange={(e) => setCaseManagerNotifiedAt(e.target.value)}
+                  onChange={setCaseManagerNotifiedAt}
                 />
               </Field>
             </GatedField>
@@ -1610,11 +1826,11 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
               className="flex-1 min-w-[220px]"
             >
               <Field label="ITA issued at" htmlFor={`pcIta-${courseCase.id}`} className="w-64">
-                <Input
+                <DateTimeField
                   id={`pcIta-${courseCase.id}`}
-                  type="datetime-local"
+                  name="datetime"
                   value={itaIssuedAt}
-                  onChange={(e) => setItaIssuedAt(e.target.value)}
+                  onChange={setItaIssuedAt}
                 />
               </Field>
             </GatedField>
@@ -1769,11 +1985,11 @@ function FundingPipelineCard({ courseCase }: { courseCase: FundingRequest }) {
               htmlFor={`pcAppt-${courseCase.id}`}
               className="w-64 flex-none"
             >
-              <Input
+              <DateTimeField
                 id={`pcAppt-${courseCase.id}`}
-                type="datetime-local"
+                name="datetime"
                 value={scheduledAt}
-                onChange={(e) => setScheduledAt(e.target.value)}
+                onChange={setScheduledAt}
               />
             </Field>
             <Field
@@ -2047,14 +2263,13 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
             initialValue={toDatetimeLocal(funding.submittedAt)}
             display={formatDate}
             toFieldOverrides={(v) => ({ submittedAt: v || undefined })}
-            renderInput={(value, onChange, onKeyDown) => (
+            renderInput={(value, onChange) => (
               <Field label="Submitted" htmlFor={`sumSubmittedAt-${courseCase.id}`} className="w-64">
-                <Input
+                <DateTimeField
                   id={`sumSubmittedAt-${courseCase.id}`}
-                  type="datetime-local"
+                  name="datetime"
                   value={value}
-                  onChange={(e) => onChange(e.target.value)}
-                  onKeyDown={onKeyDown}
+                  onChange={onChange}
                 />
               </Field>
             )}
@@ -2067,18 +2282,17 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
             initialValue={toDatetimeLocal(funding.caseManagerNotifiedAt)}
             display={formatDate}
             toFieldOverrides={(v) => ({ caseManagerNotifiedAt: v || undefined })}
-            renderInput={(value, onChange, onKeyDown) => (
+            renderInput={(value, onChange) => (
               <Field
                 label="Case manager notified"
                 htmlFor={`sumCaseManagerNotifiedAt-${courseCase.id}`}
                 className="w-64"
               >
-                <Input
+                <DateTimeField
                   id={`sumCaseManagerNotifiedAt-${courseCase.id}`}
-                  type="datetime-local"
+                  name="datetime"
                   value={value}
-                  onChange={(e) => onChange(e.target.value)}
-                  onKeyDown={onKeyDown}
+                  onChange={onChange}
                 />
               </Field>
             )}
@@ -2167,18 +2381,17 @@ function FundingDetailsSection({ courseCase }: { courseCase: FundingRequest }) {
             initialValue={toDatetimeLocal(auth.itaIssuedAt)}
             display={formatDate}
             toFieldOverrides={(v) => ({ itaIssuedAt: v || undefined })}
-            renderInput={(value, onChange, onKeyDown) => (
+            renderInput={(value, onChange) => (
               <Field
                 label="ITA issued at"
                 htmlFor={`sumItaIssuedAt-${courseCase.id}`}
                 className="w-64"
               >
-                <Input
+                <DateTimeField
                   id={`sumItaIssuedAt-${courseCase.id}`}
-                  type="datetime-local"
+                  name="datetime"
                   value={value}
-                  onChange={(e) => onChange(e.target.value)}
-                  onKeyDown={onKeyDown}
+                  onChange={onChange}
                 />
               </Field>
             )}
@@ -2346,29 +2559,35 @@ function RescheduleOrientationField({
   }
 
   return (
-    <div className="flex flex-col gap-2" style={{ marginTop: -6 }}>
-      <div className="flex gap-4 items-start flex-wrap">
-        <Field label="New date/time" htmlFor={`${idPrefix}RescheduleAt`} className="w-64 flex-none">
-          <Input
+    <div className="appt-form" style={{ marginTop: 12, marginBottom: 12, maxWidth: 560 }}>
+      <div className="appt-row">
+        <Field label="New date" htmlFor={`${idPrefix}RescheduleAt`}>
+          <DateTimeField
             id={`${idPrefix}RescheduleAt`}
-            type="datetime-local"
+            name="rescheduleDate"
+            part="date"
             value={scheduledAt}
-            onChange={(e) => setScheduledAt(e.target.value)}
+            onChange={setScheduledAt}
           />
         </Field>
-        <Field
-          label="Notes (optional)"
-          htmlFor={`${idPrefix}RescheduleNotes`}
-          className="flex-1 min-w-[200px]"
-        >
-          <Textarea
-            id={`${idPrefix}RescheduleNotes`}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={2}
+        <Field label="New time" htmlFor={`${idPrefix}RescheduleTime`}>
+          <DateTimeField
+            id={`${idPrefix}RescheduleTime`}
+            name="rescheduleTime"
+            part="time"
+            value={scheduledAt}
+            onChange={setScheduledAt}
           />
         </Field>
       </div>
+      <Field label="Notes (optional)" htmlFor={`${idPrefix}RescheduleNotes`}>
+        <Textarea
+          id={`${idPrefix}RescheduleNotes`}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={2}
+        />
+      </Field>
       {error && (
         <p className="text-sm" style={{ color: 'var(--ink-error, #b91c1c)' }}>
           {error}
@@ -2390,6 +2609,182 @@ function RescheduleOrientationField({
  * `EligibilityPhasePanel` shows its own message instead once the case reaches WIOA_ELIGIBLE, and
  * `EligibilitySection` replaces the whole tab strip for CLOSED_INELIGIBLE — so `options.length`
  * is never actually 0 here; kept as a no-form fallback anyway rather than assumed unreachable. */
+/** "Waiting on / Your turn" band — answers "whose turn is it, and for how long?" before any detail.
+ * Days are counted from the latest history entry for the current status. */
+function WhoActsBand({ wioaCase }: { wioaCase: WioaCaseDetail }) {
+  const [now] = useState(() => Date.now());
+  const owner = WIOA_ELIGIBILITY_STATUS_OWNER[wioaCase.status];
+  const mine = owner === 'Coordinator';
+  const since = [...wioaCase.statusHistory].reverse().find((h) => h.status === wioaCase.status);
+  const days = since
+    ? Math.max(0, Math.floor((now - new Date(since.changedAt).getTime()) / 86_400_000))
+    : null;
+  const avatar = owner === 'Workforce board' ? 'WB' : owner === 'Learner' ? 'L' : 'You';
+  return (
+    <div className={`who-band${mine ? ' mine' : ''}`}>
+      <div className="who-av">{avatar}</div>
+      <div className="who-txt">
+        <div className="who-k">{mine ? 'Your turn' : 'Waiting on'}</div>
+        <div className="who-n">{mine ? 'You' : owner}</div>
+        <div className="who-s">{WIOA_ELIGIBILITY_STATUS_STAFF_NEXT_STEP[wioaCase.status]}</div>
+      </div>
+      {days !== null && (
+        <span className={`who-age${days >= 14 ? ' stalled' : ''}`}>Day {days} in this stage</span>
+      )}
+    </div>
+  );
+}
+
+/** Whether the learner's outreach email actually went out — read from the communication log, not
+ * inferred from the status (a status can be advanced by hand with no email ever sent). "Sent" means
+ * the email provider accepted it; bounces/complaints arrive later via the Resend webhook. */
+function OutreachEmailRow({ wioaCase }: { wioaCase: WioaCaseDetail }) {
+  const stage = wioaCase.status;
+  if (!['WORKFORCE_BOARD_MATCHED', 'INITIAL_CONTACT_SENT', 'AWAITING_RESPONSE'].includes(stage)) {
+    return null;
+  }
+  const mail = wioaCase.communications.find((c) => c.channel === 'EMAIL' && !c.courseId);
+  const tone = !mail ? 'pending' : mail.status === 'SENT' ? 'success' : 'danger';
+  const label = !mail
+    ? stage === 'WORKFORCE_BOARD_MATCHED'
+      ? 'Not sent yet'
+      : 'No email on record'
+    : { SENT: 'Sent', FAILED: 'Failed', BOUNCED: 'Bounced', COMPLAINED: 'Marked as spam' }[
+        mail.status
+      ];
+  return (
+    <div className="etpl-row">
+      <span className="etpl-k">Outreach email</span>
+      <Badge
+        tone={tone}
+        title={
+          mail
+            ? undefined
+            : stage === 'WORKFORCE_BOARD_MATCHED'
+              ? 'The learner sends this from their Funding page.'
+              : 'The status was advanced by hand — no send was logged.'
+        }
+      >
+        {label}
+      </Badge>
+      {mail && (
+        <span className="etpl-v muted-v">{`To ${mail.recipient} · ${formatDate(mail.sentAt)}`}</span>
+      )}
+    </div>
+  );
+}
+
+/** Schedule-an-appointment fields for the coordinator's stage card: separate date + time, quick-pick
+ * dates, notes, and a preview of what the learner will see. Value stays one `yyyy-MM-ddTHH:mm` string
+ * so the advance action is unchanged. Scheduling only creates the Appointment record — no email. */
+function AppointmentFields({
+  type,
+  board,
+  scheduledAt,
+  setScheduledAt,
+  notes,
+  setNotes,
+}: {
+  type: AppointmentType;
+  board: string | null;
+  scheduledAt: string;
+  setScheduledAt: (v: string) => void;
+  notes: string;
+  setNotes: (v: string) => void;
+}) {
+  const time = scheduledAt.split('T')[1] ?? '';
+  const set = (d: string, t: string) => setScheduledAt(d ? `${d}T${t || '10:00'}` : '');
+  const quick = (days: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    set(
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+      time,
+    );
+  };
+  const when = scheduledAt
+    ? new Date(scheduledAt).toLocaleString(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : null;
+  return (
+    <div className="appt">
+      <div className="appt-form">
+        <div className="appt-row">
+          <Field label="Date" htmlFor="apptDate">
+            <DateTimeField
+              id="apptDate"
+              name="apptDate"
+              part="date"
+              value={scheduledAt}
+              onChange={setScheduledAt}
+            />
+          </Field>
+          <Field label="Time" htmlFor="apptTime">
+            <DateTimeField
+              id="apptTime"
+              name="apptTime"
+              part="time"
+              value={scheduledAt}
+              onChange={setScheduledAt}
+            />
+          </Field>
+        </div>
+        <div className="appt-chips">
+          {[
+            ['Tomorrow', 1],
+            ['In 3 days', 3],
+            ['In 1 week', 7],
+            ['In 2 weeks', 14],
+          ].map(([label, days]) => (
+            <button
+              key={label}
+              type="button"
+              className="appt-chip"
+              onClick={() => quick(days as number)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <Field
+          label="Notes (optional)"
+          htmlFor="apptNotes"
+          hint="Shown to the learner. Don't include SSNs."
+        >
+          <Textarea
+            id="apptNotes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={2}
+          />
+        </Field>
+      </div>
+      <div className="appt-pv">
+        <div className="appt-pv-k">What the learner will see</div>
+        {when ? (
+          <>
+            <div className="appt-pv-t">{APPOINTMENT_TYPE_LABEL[type] ?? type}</div>
+            <div className="appt-pv-w">{when}</div>
+            {board && <div className="appt-pv-s">{board}</div>}
+            {notes.trim() && <div className="appt-pv-n">“{notes.trim()}”</div>}
+          </>
+        ) : (
+          <div className="appt-pv-s">Pick a date and time to see the preview.</div>
+        )}
+        <div className="appt-pv-s" style={{ marginTop: 12 }}>
+          Appears under Appointments and on their calendar. Nothing is sent by email.
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CurrentStatusCard({
   wioaCase,
   isCoordinator,
@@ -2522,7 +2917,9 @@ function CurrentStatusCard({
       ETPL interest declared {formatDate(wioaCase.etplInterestDeclaredAt)}.
     </p>
   ) : (
-    <div style={{ marginBottom: 10 }}>
+    <div className="etpl-row">
+      <span className="etpl-k">ETPL interest</span>
+      <span className="etpl-v">Not declared</span>
       <Button
         size="sm"
         variant="outline"
@@ -2539,7 +2936,7 @@ function CurrentStatusCard({
           })
         }
       >
-        Mark ETPL interest declared
+        Mark declared
       </Button>
     </div>
   );
@@ -2548,31 +2945,20 @@ function CurrentStatusCard({
     return (
       <div className="elig-current-v2">
         <div className="ecv2-body">
-          <div className="ecv2-kicker">You are here</div>
-          <h3 className="ecv2-h">{WIOA_STATUS_LABEL[wioaCase.status]}</h3>
-          <p className="ecv2-sub">{WIOA_ELIGIBILITY_STATUS_STAFF_NEXT_STEP[wioaCase.status]}</p>
+          <WhoActsBand wioaCase={wioaCase} />
+          <OutreachEmailRow wioaCase={wioaCase} />
 
           {etplBlock}
 
           {appointmentType && (
-            <div className="flex gap-4 items-start flex-wrap">
-              <Field label="Appointment date/time" htmlFor="scheduledAt" className="w-64 flex-none">
-                <Input
-                  id="scheduledAt"
-                  type="datetime-local"
-                  value={scheduledAt}
-                  onChange={(e) => setScheduledAt(e.target.value)}
-                />
-              </Field>
-              <Field label="Notes (optional)" htmlFor="apptNotes" className="flex-1 min-w-[200px]">
-                <Textarea
-                  id="apptNotes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={2}
-                />
-              </Field>
-            </div>
+            <AppointmentFields
+              type={appointmentType}
+              board={wioaCase.boardName}
+              scheduledAt={scheduledAt}
+              setScheduledAt={setScheduledAt}
+              notes={notes}
+              setNotes={setNotes}
+            />
           )}
 
           {forward === 'ORIENTATION_COMPLETED' && (
@@ -2600,7 +2986,7 @@ function CurrentStatusCard({
           )}
 
           {forward === 'CALJOBS_COMPLETED' && (
-            <Field label="CalJOBS account ID" htmlFor="calJobsAccountId">
+            <Field label="CalJOBS account ID" htmlFor="calJobsAccountId" className="w-64">
               <Input
                 id="calJobsAccountId"
                 value={calJobsAccountId}
@@ -2630,10 +3016,15 @@ function CurrentStatusCard({
             <div className="ecv2-block">
               <span>⚠</span>
               <span>
-                {blockReason}{' '}
-                <a href="#funding-documents" className="field-error-link">
-                  Review documents →
-                </a>
+                {blockReason}
+                {/\bdocuments?\b/i.test(blockReason) && (
+                  <>
+                    {' '}
+                    <a href="#funding-documents" className="field-error-link">
+                      Review documents →
+                    </a>
+                  </>
+                )}
               </span>
             </div>
           )}
@@ -2787,11 +3178,11 @@ function CurrentStatusCard({
           {appointmentType && (
             <div className="flex gap-4 items-start flex-wrap">
               <Field label="Appointment date/time" htmlFor="scheduledAt" className="w-64 flex-none">
-                <Input
+                <DateTimeField
                   id="scheduledAt"
-                  type="datetime-local"
+                  name="datetime"
                   value={scheduledAt}
-                  onChange={(e) => setScheduledAt(e.target.value)}
+                  onChange={setScheduledAt}
                 />
               </Field>
               <Field label="Notes (optional)" htmlFor="apptNotes" className="flex-1 min-w-[200px]">

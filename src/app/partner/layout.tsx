@@ -22,9 +22,10 @@ export default function PartnerLayout({ children }: { children: React.ReactNode 
         data-system="staff"
         style={{ '--sidebar-width': 'calc(var(--spacing) * 68)' } as CSSProperties}
       >
-        <AppSidebar basePath="/partner" navItems={partnerNav} showQuickCreate={false} />
+        <AppSidebar basePath="/partner" navItems={partnerNav} showQuickCreate={false} showInbox={false} />
         <SidebarInset>
           <AdminHeader
+            showInbox
             navItems={partnerNav}
             headerMenus={
               <Suspense fallback={<NotificationsBellSkeleton />}>

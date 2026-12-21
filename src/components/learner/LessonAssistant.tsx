@@ -10,12 +10,14 @@ import {
   Info,
   Clock,
   FileText,
+  History,
   LoaderCircle,
   Plus,
   RefreshCw,
   Send,
   Sparkles,
   Square,
+  Trash2,
   ThumbsDown,
   ThumbsUp,
   X,
@@ -28,11 +30,17 @@ import {
   splitSource,
   splitTrailer,
 } from '@/lib/ai/protocol';
+import {
+  deleteMyAiConversation,
+  getMyAiConversation,
+  listMyAiConversations,
+} from '@/lib/actions/aiConversations';
 import { OUT_OF_SCOPE_REPLY } from '@/lib/ai/prefilter';
 import { cn } from '@/lib/cn';
 
-/** AI10 lesson-player assistant (docs/plans/ai-lesson-assistant-build-plan.md). History is client
- * state only — "+ New" or leaving the lesson clears it. */
+/** AI10 lesson-player assistant (docs/plans/ai-lesson-assistant-build-plan.md). Chats are saved
+ * server-side (docs/plans/ai-chat-history-design.md): the widget lists only its lesson's chats, the
+ * header panel only its own. "+ New" starts a fresh one; History resumes or deletes. */
 
 type Kind = 'answer' | 'refusal' | 'notfound' | 'progress';
 type Msg = {
@@ -133,6 +141,10 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [convId, setConvId] = useState<string | null>(null);
+  const [view, setView] = useState<'chat' | 'history'>('chat');
+  const [hist, setHist] = useState<{ id: string; title: string; updatedAt: string }[] | null>(null);
+  const scope = courseId && lessonId ? { courseId, lessonId } : null;
   const abortRef = useRef<AbortController | null>(null);
   const idRef = useRef(0);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -160,9 +172,6 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
   async function send(question: string, base: Msg[]) {
     const user: Msg = { id: ++idRef.current, role: 'user', text: question, status: 'done' };
     const bot: Msg = { id: ++idRef.current, role: 'assistant', text: '', status: 'streaming' };
-    const history = [...base, user]
-      .filter((m) => m.text)
-      .map((m) => ({ role: m.role, content: m.text }));
     setMsgs([...base, user, bot]);
     setNotice(null);
     setBusy(true);
@@ -173,8 +182,9 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          ...(courseId && lessonId ? { courseId, lessonId } : {}),
-          messages: history,
+          ...(scope ?? {}),
+          conversationId: convId ?? undefined,
+          message: question,
         }),
         signal: ctl.signal,
       });
@@ -195,6 +205,8 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
         raw += dec.decode(value, { stream: true });
         patch(bot.id, { text: splitSource(splitTrailer(raw).text).text });
       }
+      // The server saves before it closes the stream, so from here the chat is resumable.
+      setConvId(res.headers.get('x-ai-conversation'));
       const { text: rawText, trailer } = splitTrailer(raw);
       const text = splitSource(rawText).text;
       patch(bot.id, {
@@ -224,17 +236,60 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
     void send(q, msgs);
   }
 
+  // shortcut: regenerate sends the question again as a new turn, so the saved chat keeps both
+  // answers; replace-in-place needs a server-side "drop last turn" — add if it becomes confusing.
   function regenerate(i: number) {
     if (busy || !msgs[i - 1]) return;
     void send(msgs[i - 1].text, msgs.slice(0, i - 1));
   }
 
-  function reset() {
+  async function openHistory() {
+    setView('history');
+    setHist(null);
+    const r = await listMyAiConversations(scope);
+    if (r.ok) setHist(r.items);
+    else {
+      setHist([]);
+      toast.error(r.error);
+    }
+  }
+
+  async function resume(id: string) {
+    const r = await getMyAiConversation(id);
+    if (!r.ok) return void toast.error(r.error);
+    setMsgs(
+      r.messages.map((m) => ({
+        id: ++idRef.current,
+        role: m.role,
+        text: m.text,
+        status: 'done',
+        ...(m.role === 'assistant' && {
+          kind: classify(m.text, !!m.meta?.progress, m.meta?.kind ?? null),
+          cite: m.meta?.cite,
+          href: m.meta?.href,
+        }),
+      })),
+    );
+    setConvId(id);
+    setNotice(null);
+    setView('chat');
+  }
+
+  async function remove(id: string) {
+    const r = await deleteMyAiConversation(id);
+    if (!r.ok) return void toast.error(r.error);
+    setHist((h) => h?.filter((x) => x.id !== id) ?? null);
+    if (id === convId) reset(false);
+  }
+
+  function reset(announce = true) {
     abortRef.current?.abort();
+    setConvId(null);
+    setView('chat');
     setMsgs([]);
     setNotice(null);
     setInput('');
-    if (header) toast('New conversation started');
+    if (header && announce) toast('New conversation started');
   }
 
   const limited = notice?.kind === 'limited';
@@ -271,7 +326,17 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
           <span className="la-grab" aria-hidden />
           <div className="la-wh">
             <span className="la-t">Chat with NFCAP AI</span>
-            <button type="button" className="la-new" onClick={reset}>
+            <button
+              type="button"
+              className="la-sq"
+              aria-label={view === 'history' ? 'Back to chat' : 'Chat history'}
+              aria-pressed={view === 'history'}
+              disabled={busy}
+              onClick={() => (view === 'history' ? setView('chat') : void openHistory())}
+            >
+              <History aria-hidden />
+            </button>
+            <button type="button" className="la-new" onClick={() => reset()}>
               <Plus aria-hidden /> New
             </button>
             <button type="button" className="la-sq" aria-label="Close assistant" onClick={close}>
@@ -282,221 +347,261 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
             <i />
           </div>
           <div className="la-body">
-            <div ref={threadRef} className="la-thread" role="log" aria-live="polite">
-              {msgs.length === 0 && !notice && (
-                <div className="la-hello">
-                  <div className="la-botbox">
-                    <Bot aria-hidden />
+            {view === 'history' && (
+              <div className="la-hist">
+                {hist === null ? (
+                  <div className="la-status">
+                    <LoaderCircle aria-hidden /> Loading…
                   </div>
-                  <h4>Hi! I’m your NFCAP learning assistant.</h4>
-                  <p>Ask me about your course material.</p>
-                  {header && (
-                    <div className="la-chips">
-                      <div className="la-chip la-info">
-                        <b>Ask about your courses</b>
-                        <span>Ask anything about the material in your enrolled courses</span>
+                ) : hist.length === 0 ? (
+                  <p className="la-histempty">No saved chats yet.</p>
+                ) : (
+                  hist.map((h) => (
+                    <div key={h.id} className="la-histrow">
+                      <button
+                        type="button"
+                        className="la-histopen"
+                        onClick={() => void resume(h.id)}
+                      >
+                        <b>{h.title}</b>
+                        <span>{new Date(h.updatedAt).toLocaleDateString()}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="la-ib"
+                        aria-label={`Delete chat: ${h.title}`}
+                        onClick={() => void remove(h.id)}
+                      >
+                        <Trash2 aria-hidden />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+            {view === 'chat' && (
+              <>
+                <div ref={threadRef} className="la-thread" role="log" aria-live="polite">
+                  {msgs.length === 0 && !notice && (
+                    <div className="la-hello">
+                      <div className="la-botbox">
+                        <Bot aria-hidden />
                       </div>
-                      {HEADER_CHIPS.map((c) => (
-                        <button
-                          key={c.title}
-                          type="button"
-                          className="la-chip"
-                          disabled={busy || limited}
-                          onClick={() => void send(c.title, msgs)}
-                        >
-                          <b>{c.title}</b>
-                          <span>{c.sub}</span>
-                        </button>
-                      ))}
+                      <h4>Hi! I’m your NFCAP learning assistant.</h4>
+                      <p>Ask me about your course material.</p>
+                      {header && (
+                        <div className="la-chips">
+                          <div className="la-chip la-info">
+                            <b>Ask about your courses</b>
+                            <span>Ask anything about the material in your enrolled courses</span>
+                          </div>
+                          {HEADER_CHIPS.map((c) => (
+                            <button
+                              key={c.title}
+                              type="button"
+                              className="la-chip"
+                              disabled={busy || limited}
+                              onClick={() => void send(c.title, msgs)}
+                            >
+                              <b>{c.title}</b>
+                              <span>{c.sub}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {msgs.map((m, i) =>
+                    m.role === 'user' ? (
+                      <div key={m.id} className="la-user">
+                        {m.text}
+                      </div>
+                    ) : (
+                      <div key={m.id} className="la-msg">
+                        <span className="la-av">
+                          <Bot aria-hidden />
+                        </span>
+                        {m.kind === 'refusal' || m.kind === 'notfound' ? (
+                          <div className="la-notice la-neutral">
+                            <Info aria-hidden />
+                            <div>
+                              {m.text.trim()}
+                              {m.kind === 'notfound' && (
+                                <>
+                                  <br />
+                                  Try rephrasing, or contact your trainer.
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="la-ans">
+                              {m.status === 'streaming' && !m.text ? (
+                                <>
+                                  <div className="la-status">
+                                    <LoaderCircle aria-hidden /> Thinking…
+                                  </div>
+                                  <div className="la-sk" style={{ width: '94%' }} />
+                                  <div className="la-sk" style={{ width: '82%' }} />
+                                  <div className="la-sk" style={{ width: '60%' }} />
+                                </>
+                              ) : (
+                                <Rich text={m.text} />
+                              )}
+                              {m.cite && (
+                                <div className="la-src">
+                                  <Info aria-hidden /> Based on source
+                                  <span className="la-srcchip">
+                                    <span className="la-ic">
+                                      <FileText aria-hidden />
+                                    </span>
+                                    {m.href ? (
+                                      <Link prefetch={false} href={m.href} className="la-link">
+                                        {m.cite}
+                                      </Link>
+                                    ) : (
+                                      m.cite
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {m.kind === 'progress' && (
+                                <div className="la-src">
+                                  <ChartColumn aria-hidden /> From your progress
+                                </div>
+                              )}
+                              {m.status === 'stopped' && (
+                                <div className="la-stopped">
+                                  <Square aria-hidden /> Answer stopped
+                                  <button
+                                    type="button"
+                                    className="la-btn-ai"
+                                    onClick={() => regenerate(i)}
+                                  >
+                                    <RefreshCw aria-hidden /> Regenerate
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                            {m.status === 'done' && (
+                              <div className="la-rail">
+                                <button
+                                  type="button"
+                                  className={cn('la-ib', m.rating === 'up' && 'la-on')}
+                                  aria-label="Good answer"
+                                  aria-pressed={m.rating === 'up'}
+                                  onClick={() =>
+                                    patch(m.id, { rating: m.rating === 'up' ? undefined : 'up' })
+                                  }
+                                >
+                                  <ThumbsUp aria-hidden />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={cn('la-ib', m.rating === 'down' && 'la-on')}
+                                  aria-label="Bad answer"
+                                  aria-pressed={m.rating === 'down'}
+                                  onClick={() =>
+                                    patch(m.id, {
+                                      rating: m.rating === 'down' ? undefined : 'down',
+                                    })
+                                  }
+                                >
+                                  <ThumbsDown aria-hidden />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="la-ib"
+                                  aria-label="Copy answer"
+                                  onClick={() =>
+                                    navigator.clipboard
+                                      .writeText(m.text)
+                                      .then(() => toast('Copied'))
+                                      .catch(() => toast.error('Could not copy'))
+                                  }
+                                >
+                                  <Copy aria-hidden />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="la-ib"
+                                  aria-label="Regenerate answer"
+                                  disabled={busy}
+                                  onClick={() => regenerate(i)}
+                                >
+                                  <RefreshCw aria-hidden />
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ),
+                  )}
+                  {notice && (
+                    <div className="la-msg">
+                      <span className="la-av">
+                        <Bot aria-hidden />
+                      </span>
+                      <div className="la-notice la-warn" role="alert">
+                        <Clock aria-hidden />
+                        {notice.kind === 'limited' ? (
+                          <div>
+                            <b>You’ve reached your question limit.</b>
+                            <br />
+                            Resets in {formatReset(notice.retryAfterSec)}.
+                          </div>
+                        ) : (
+                          <div>
+                            <b>AI is temporarily unavailable.</b>
+                            <br />
+                            Please try again in a moment.
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
-              )}
-              {msgs.map((m, i) =>
-                m.role === 'user' ? (
-                  <div key={m.id} className="la-user">
-                    {m.text}
-                  </div>
-                ) : (
-                  <div key={m.id} className="la-msg">
-                    <span className="la-av">
-                      <Bot aria-hidden />
-                    </span>
-                    {m.kind === 'refusal' || m.kind === 'notfound' ? (
-                      <div className="la-notice la-neutral">
-                        <Info aria-hidden />
-                        <div>
-                          {m.text.trim()}
-                          {m.kind === 'notfound' && (
-                            <>
-                              <br />
-                              Try rephrasing, or contact your trainer.
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="la-ans">
-                          {m.status === 'streaming' && !m.text ? (
-                            <>
-                              <div className="la-status">
-                                <LoaderCircle aria-hidden /> Thinking…
-                              </div>
-                              <div className="la-sk" style={{ width: '94%' }} />
-                              <div className="la-sk" style={{ width: '82%' }} />
-                              <div className="la-sk" style={{ width: '60%' }} />
-                            </>
-                          ) : (
-                            <Rich text={m.text} />
-                          )}
-                          {m.cite && (
-                            <div className="la-src">
-                              <Info aria-hidden /> Based on source
-                              <span className="la-srcchip">
-                                <span className="la-ic">
-                                  <FileText aria-hidden />
-                                </span>
-                                {m.href ? (
-                                  <Link prefetch={false} href={m.href} className="la-link">
-                                    {m.cite}
-                                  </Link>
-                                ) : (
-                                  m.cite
-                                )}
-                              </span>
-                            </div>
-                          )}
-                          {m.kind === 'progress' && (
-                            <div className="la-src">
-                              <ChartColumn aria-hidden /> From your progress
-                            </div>
-                          )}
-                          {m.status === 'stopped' && (
-                            <div className="la-stopped">
-                              <Square aria-hidden /> Answer stopped
-                              <button
-                                type="button"
-                                className="la-btn-ai"
-                                onClick={() => regenerate(i)}
-                              >
-                                <RefreshCw aria-hidden /> Regenerate
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                        {m.status === 'done' && (
-                          <div className="la-rail">
-                            <button
-                              type="button"
-                              className={cn('la-ib', m.rating === 'up' && 'la-on')}
-                              aria-label="Good answer"
-                              aria-pressed={m.rating === 'up'}
-                              onClick={() =>
-                                patch(m.id, { rating: m.rating === 'up' ? undefined : 'up' })
-                              }
-                            >
-                              <ThumbsUp aria-hidden />
-                            </button>
-                            <button
-                              type="button"
-                              className={cn('la-ib', m.rating === 'down' && 'la-on')}
-                              aria-label="Bad answer"
-                              aria-pressed={m.rating === 'down'}
-                              onClick={() =>
-                                patch(m.id, { rating: m.rating === 'down' ? undefined : 'down' })
-                              }
-                            >
-                              <ThumbsDown aria-hidden />
-                            </button>
-                            <button
-                              type="button"
-                              className="la-ib"
-                              aria-label="Copy answer"
-                              onClick={() =>
-                                navigator.clipboard
-                                  .writeText(m.text)
-                                  .then(() => toast('Copied'))
-                                  .catch(() => toast.error('Could not copy'))
-                              }
-                            >
-                              <Copy aria-hidden />
-                            </button>
-                            <button
-                              type="button"
-                              className="la-ib"
-                              aria-label="Regenerate answer"
-                              disabled={busy}
-                              onClick={() => regenerate(i)}
-                            >
-                              <RefreshCw aria-hidden />
-                            </button>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                ),
-              )}
-              {notice && (
-                <div className="la-msg">
-                  <span className="la-av">
-                    <Bot aria-hidden />
-                  </span>
-                  <div className="la-notice la-warn" role="alert">
-                    <Clock aria-hidden />
-                    {notice.kind === 'limited' ? (
-                      <div>
-                        <b>You’ve reached your question limit.</b>
-                        <br />
-                        Resets in {formatReset(notice.retryAfterSec)}.
-                      </div>
-                    ) : (
-                      <div>
-                        <b>AI is temporarily unavailable.</b>
-                        <br />
-                        Please try again in a moment.
-                      </div>
-                    )}
-                  </div>
+                <form className="la-in" onSubmit={submit}>
+                  <input
+                    ref={inputRef}
+                    className="la-f"
+                    aria-label="Message"
+                    maxLength={1000}
+                    autoComplete="off"
+                    placeholder={
+                      limited ? 'Question limit reached' : busy ? 'Generating…' : 'Messages'
+                    }
+                    disabled={busy || limited}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                  />
+                  {busy ? (
+                    <button
+                      type="button"
+                      className="la-go la-stop"
+                      aria-label="Stop"
+                      onClick={() => abortRef.current?.abort()}
+                    >
+                      <Square aria-hidden />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="la-go"
+                      aria-label="Send"
+                      disabled={limited || !input.trim()}
+                    >
+                      <Send aria-hidden />
+                    </button>
+                  )}
+                </form>
+                <div className="la-pw">
+                  <Sparkles aria-hidden /> Powered by <b>NFCAP</b>
                 </div>
-              )}
-            </div>
-            <form className="la-in" onSubmit={submit}>
-              <input
-                ref={inputRef}
-                className="la-f"
-                aria-label="Message"
-                maxLength={1000}
-                autoComplete="off"
-                placeholder={limited ? 'Question limit reached' : busy ? 'Generating…' : 'Messages'}
-                disabled={busy || limited}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-              />
-              {busy ? (
-                <button
-                  type="button"
-                  className="la-go la-stop"
-                  aria-label="Stop"
-                  onClick={() => abortRef.current?.abort()}
-                >
-                  <Square aria-hidden />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="la-go"
-                  aria-label="Send"
-                  disabled={limited || !input.trim()}
-                >
-                  <Send aria-hidden />
-                </button>
-              )}
-            </form>
-            <div className="la-pw">
-              <Sparkles aria-hidden /> Powered by <b>NFCAP</b>
-            </div>
+              </>
+            )}
           </div>
         </section>
       )}

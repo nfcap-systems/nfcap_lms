@@ -14,7 +14,8 @@ import {
   getLearnerProgressMap,
 } from '@/lib/data/progress';
 import { assertSectionUnlockedForLesson } from '@/lib/progress-gate';
-import { getAuthUser } from '@/lib/supabase/server';
+import { loadRecent, saveTurn, type AiMeta, type AiScope } from '@/lib/data/aiConversations';
+import { getAuthUser, getRole } from '@/lib/supabase/server';
 
 const MAX_TURNS = 10;
 
@@ -24,21 +25,21 @@ const Body = z
   .object({
     courseId: z.string().min(1).optional(),
     lessonId: z.string().min(1).optional(),
-    messages: z
-      .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(4000) }))
-      .min(1),
+    conversationId: z.string().min(1).max(100).optional(),
+    message: z.string().min(1).max(4000),
   })
   .refine((b) => !!b.courseId === !!b.lessonId);
 
 const json = (error: string, status: number) =>
   Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 
-const text = (body: BodyInit, kind: string) =>
+const text = (body: BodyInit, kind: string, conversationId: string) =>
   new Response(body, {
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-store',
       'x-ai-kind': kind,
+      'x-ai-conversation': conversationId,
     },
   });
 
@@ -56,9 +57,9 @@ export async function POST(request: Request) {
 
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json('bad_request', 400);
-  const { courseId, lessonId } = parsed.data;
-  const messages = parsed.data.messages.slice(-MAX_TURNS);
-  if (messages[messages.length - 1].role !== 'user') return json('bad_request', 400);
+  const { courseId, lessonId, conversationId, message: question } = parsed.data;
+  const ctx = { userId: user.id, role: getRole(user) ?? '' };
+  const aiScope: AiScope = courseId && lessonId ? { courseId, lessonId } : null;
 
   let lessonScope: Scope | null = null;
   if (courseId && lessonId) {
@@ -90,6 +91,14 @@ export async function POST(request: Request) {
     };
   }
 
+  // History comes from the DB, never the client. Foreign, unknown and other-scope ids all 404 alike.
+  const history = conversationId ? await loadRecent(ctx, conversationId, aiScope, MAX_TURNS - 1) : [];
+  if (!history) return json('not_found', 404);
+  // A new chat's id is minted here; the row is only written once a turn succeeds.
+  const convId = conversationId ?? crypto.randomUUID();
+  const save = (answer: string, meta: AiMeta) =>
+    saveTurn(ctx, { id: convId, scope: aiScope, question, answer, meta });
+
   if (!process.env.MOONSHOT_API_KEY) return json('unavailable', 503);
   if (!allowMessage(user.id)) {
     return Response.json(
@@ -98,8 +107,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const question = messages[messages.length - 1].content;
-  if (isOutOfScope(question)) return text(OUT_OF_SCOPE_REPLY, 'refusal');
+  if (isOutOfScope(question)) {
+    await save(OUT_OF_SCOPE_REPLY, { kind: 'refusal' }).catch((e) => console.error('[ai] save failed', e));
+    return text(OUT_OF_SCOPE_REPLY, 'refusal', convId);
+  }
 
   try {
     let scope = lessonScope;
@@ -130,7 +141,7 @@ export async function POST(request: Request) {
     }
 
     const result = await getLessonAssistantAgent().stream(
-      messages.map((m) =>
+      [...history, { role: 'user' as const, content: question }].map((m) =>
         m.role === 'user'
           ? { role: 'user' as const, content: m.content }
           : { role: 'assistant' as const, content: m.content },
@@ -161,13 +172,20 @@ export async function POST(request: Request) {
               ? scope.cite(sourceId)
               : null;
           if (trailer) controller.enqueue(enc.encode(TRAILER_SEPARATOR + JSON.stringify(trailer)));
+          // Saved before close, so the client's "done" means the chat is resumable.
+          await save(answerText, {
+            kind: 'answer',
+            progress: usedTools,
+            cite: trailer && 'cite' in trailer ? trailer.cite : undefined,
+            href: trailer && 'href' in trailer ? trailer.href : undefined,
+          }).catch((e) => console.error('[ai] save failed', e));
           controller.close();
         } catch (e) {
           controller.error(e);
         }
       },
     });
-    return text(body, 'answer');
+    return text(body, 'answer', convId);
   } catch {
     return json('unavailable', 503);
   }

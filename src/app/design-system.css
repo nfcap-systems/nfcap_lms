@@ -510,6 +510,19 @@ select:focus-visible,
   cursor: pointer;
   white-space: nowrap;
 }
+.segrange button {
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.segrange button:not(.on):hover {
+  background: color-mix(in srgb, var(--nfcap-accent) 12%, transparent);
+  color: var(--nfcap-accent);
+}
+.segrange button:focus-visible {
+  outline: 2px solid var(--nfcap-accent);
+  outline-offset: 1px;
+}
 .segrange button.on {
   background: var(--nfcap-accent);
   color: var(--nfcap-accent-contrast);
@@ -1071,6 +1084,11 @@ select:focus-visible,
 .rowboard {
   font-size: 13px;
   color: var(--ink);
+  /* The cell's own text-overflow doesn't reach a block child, so a long board name was
+     clipped with no ellipsis — truncate here (full name is in the title attribute). */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .rowboard .sub {
   font-size: 12px;
@@ -3929,6 +3947,72 @@ button.resrow {
   font-size: 12.5px;
   color: var(--ink-muted);
 }
+.rhdr-titlerow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.rhdr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.rhdr-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.rhdr-meta span:last-child {
+  padding-left: 18px;
+  border-left: 1px solid var(--nfcap-border);
+}
+.elig-done {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 0;
+  padding: 16px 20px;
+  background: #ecfdf5;
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+}
+.elig-done-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #15803d;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.elig-done-t {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+}
+.elig-done-s {
+  font-size: 13px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+.elig-done-btn {
+  margin-left: auto;
+  text-decoration: none;
+}
+.rhdr-export {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
 .rhdr-actions {
   display: flex;
   gap: 8px;
@@ -4145,7 +4229,7 @@ button.resrow {
    top spacing here would push the card down below the grid's own top edge, misaligning it from
    the right rail's first panel, which starts flush with the grid. */
 .elig-panel {
-  padding: 0 0 14px;
+  padding: 0 0 32px;
 }
 .elig-readback-note {
   font-size: 11.5px;
@@ -4169,7 +4253,6 @@ button.resrow {
    further out shows its ordinal and "Not reached". */
 .elig-steprow {
   display: flex;
-  margin-bottom: 20px;
 }
 .elig-step {
   display: flex;
@@ -4502,11 +4585,54 @@ button.resrow {
   }
 }
 
+/* Coordinator/partner case page: the phase tracker sticks to the top while the body scrolls, and
+   the right rail scrolls with the page, then pins (bottom edge at the window's bottom if it is
+   taller than the window, else just under the tracker) while the left column keeps going.
+   --case-rail-top is computed in WioaCaseDetailView from the measured tracker/rail heights. */
+.case-tracker-sticky {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+}
+/* Soft fade + blur under the pinned tracker so content scrolling beneath it dissolves instead of
+   being cut off at a hard edge. */
+.case-tracker-sticky::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 28px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--surface), transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent);
+  mask-image: linear-gradient(to bottom, #000 30%, transparent);
+}
+.case-rail-sticky {
+  position: sticky;
+  top: var(--case-rail-top, 12px);
+}
+@media (max-width: 860px) {
+  .case-tracker-sticky,
+  .case-rail-sticky {
+    position: static;
+  }
+  .case-tracker-sticky::after {
+    display: none;
+  }
+}
+
 /* One course funding case. */
 .ccard {
   border: 1px solid var(--nfcap-border);
   border-radius: var(--nfcap-radius-lg);
-  margin-bottom: 14px;
+  margin-bottom: 32px;
   background: var(--surface);
 }
 .ccard-h {
@@ -4545,19 +4671,82 @@ button.resrow {
    FundingSection renders once a real request exists, dashed and muted, so there's no visual jump
    when funding actually starts (temp_ss/mockups/crd-course-funding-empty-state-options.html,
    Option 5). */
-.ccard.locked {
-  border-style: dashed;
-  background: var(--surface-muted);
+.fund-empty {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 18px 22px;
+  border-radius: 10px;
+  background: #eef2fb;
+  color: var(--ink-muted);
 }
-.path-step.locked-step {
-  background: transparent;
-  border: 1px dashed var(--nfcap-border);
-  color: var(--ink-faint);
+.fund-empty-t {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink);
+}
+.fund-empty-s {
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 3px;
+}
+.fund-empty-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--ink-muted);
 }
 
 /* The live, always-visible document checklist under DocumentsInlineCard's summary line (no
    disclosure toggle — Coordinator feedback 2026-11-29: document review is a real, always-needed
    action, not something to hide behind a click). */
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.doc-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  padding: 9px 8px 9px 12px;
+  background: #eaeef7;
+}
+.doc-table th:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.doc-table th:last-child {
+  border-radius: 0 8px 8px 0;
+}
+.doc-table td:first-child {
+  padding-left: 12px;
+}
+.doc-table td {
+  padding: 8px 8px 8px 0;
+  border-bottom: 1px solid var(--nfcap-border);
+  font-size: 13.5px;
+  vertical-align: middle;
+}
+.doc-table tr:last-child td {
+  border-bottom: 0;
+}
+.doc-extra td {
+  background: var(--surface-muted);
+  padding: 12px;
+}
+.doc-file {
+  display: inline-flex;
+  vertical-align: middle;
+  line-height: 1.2;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  font-weight: 600;
+  color: var(--nfcap-accent);
+}
+.doc-file:hover {
+  text-decoration: underline;
+}
 .doc-panel {
   border-top: 1px dashed var(--nfcap-border);
   margin-top: 12px;
@@ -4607,7 +4796,7 @@ button.resrow {
 .rpanel {
   border: 1px solid var(--nfcap-border);
   border-radius: var(--nfcap-radius-lg);
-  margin-bottom: 12px;
+  margin-bottom: 16px;
   background: var(--surface);
 }
 .rpanel-h {
@@ -4761,6 +4950,8 @@ button.resrow {
   gap: 5px;
 }
 .srctag {
+  min-width: 78px;
+  text-align: center;
   font-size: 10.5px;
   font-weight: 700;
   border-radius: var(--nfcap-radius-sm);
@@ -4769,21 +4960,24 @@ button.resrow {
 }
 .cal-legend {
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
   font-size: 12.5px;
-  color: var(--ink-muted);
+  font-weight: 600;
+  color: var(--ink);
 }
-.cal-legend .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
-  margin-right: 6px;
+.cal-legend > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border-radius: 999px;
 }
 /* Schedule-X grid event tint by source, via each event's `_options.additionalClasses`. */
 .sx-calendar-panel {
   height: 720px;
+  /* isolate: Schedule-X's week header uses z-index 100, which otherwise paints over the Dialog (z-50). */
+  isolation: isolate;
 }
 .sx-calendar-panel .sx-react-calendar-wrapper {
   width: 100%;
@@ -5520,8 +5714,25 @@ button.resrow {
   background: transparent;
   color: var(--ink-faint);
 }
-.cal-day.today {
-  border-color: var(--ink);
+/* !important: days with events carry an inline tint that would otherwise hide the today fill. */
+.cal-day.today:not(.sel) {
+  background: color-mix(in srgb, var(--nfcap-accent) 22%, #fff) !important;
+  border: 2px solid var(--nfcap-accent);
+  color: var(--nfcap-accent) !important;
+  font-weight: 700;
+}
+/* Text marker so today reads without relying on colour alone. */
+.cal-day.today::before {
+  content: 'TODAY';
+  position: absolute;
+  top: 5px;
+  left: 0;
+  right: 0;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+  opacity: 0.85;
 }
 .cal-day.sel {
   background: var(--nfcap-accent);
@@ -5996,6 +6207,14 @@ button.resrow {
 .la-t { flex: 1; font-size: 14px; font-weight: 600; }
 .la-sq, .la-new { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; border-radius: 9px; background: #fff; border: 1px solid rgba(15, 23, 32, 0.08); box-shadow: 0 1px 2px rgba(15, 23, 32, 0.05); color: var(--ink); cursor: pointer; font-size: 12.5px; font-weight: 600; }
 .la-sq { width: 32px; font-size: 16px; } .la-new { padding: 0 11px; } .la-new svg { font-size: 14px; }
+.la-sq:disabled { opacity: 0.5; cursor: default; } .la-sq[aria-pressed='true'] { border-color: var(--ai-ink); background: var(--ai-bg); }
+.la-hist { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.la-histempty { margin: 24px 0; text-align: center; font-size: 13px; color: var(--ink-muted); }
+.la-histrow { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--border); border-radius: 11px; padding-right: 6px; }
+.la-histopen { flex: 1; min-width: 0; background: none; border: 0; padding: 10px 13px; font: inherit; color: var(--ink); text-align: left; cursor: pointer; border-radius: 11px; }
+.la-histopen:hover { background: var(--ai-bg); }
+.la-histopen b { display: block; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.la-histopen span { font-size: 12px; color: var(--ink-muted); }
 .la-prog { height: 3px; margin: 0 12px; background: #e5e0fb; border-radius: 2px; overflow: hidden; }
 .la-prog i { display: block; height: 100%; width: 40%; background: var(--ai-ink); border-radius: 2px; animation: la-slide 1.2s ease-in-out infinite; }
 .la-prog.la-idle { background: transparent; } .la-prog.la-idle i { display: none; }
@@ -6058,4 +6277,361 @@ button.la-chip { cursor: pointer; } button.la-chip:hover { border-color: var(--a
 .la-chip.la-info { border-color: var(--ai-ink); background: var(--ai-bg); box-shadow: 0 0 0 3px var(--ai-glow); }
 @media (max-width: 640px) {
   .la-w.la-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 62vh; border-radius: 22px 22px 0 0; border-width: 1px; }
+}
+
+/* DateTimeField popover (components/ui/DateTimeField.tsx). z-50 = same layer as Dialog, portaled later so it paints above. */
+.dtf-pop {
+  z-index: 50;
+  padding: 12px;
+  border: 1px solid var(--nfcap-border);
+  border-radius: var(--nfcap-radius-md);
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgba(15, 23, 32, 0.16);
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  font-size: 13px;
+}
+.dtf-pop .rdp-root {
+  --rdp-day-width: 34px;
+  --rdp-day-height: 34px;
+  --rdp-day_button-width: 32px;
+  --rdp-day_button-height: 32px;
+  --rdp-nav_button-width: 28px;
+  --rdp-nav_button-height: 28px;
+  --rdp-accent-color: var(--nfcap-accent);
+  --rdp-accent-background-color: color-mix(in srgb, var(--nfcap-accent) 14%, #fff);
+}
+.dtf-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--nfcap-border);
+}
+.dtf-actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.dtf-actions button {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nfcap-accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.dtf-pop .rdp-dropdowns {
+  display: inline-flex;
+  gap: 6px;
+}
+.dtf-pop .rdp-day_button,
+.dtf-pop .rdp-weekday,
+.dtf-pop .rdp-caption_label {
+  font-size: 13px;
+}
+
+/* Learner calendar list row: source tag column, then pill-shaped actions right-aligned in a fixed-width slot. */
+.calrow-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 196px;
+  flex: none;
+}
+.calrow-actions > button {
+  border-radius: 999px;
+  padding-inline: 16px;
+}
+
+/* AI assistant button: slow float + pulsing glow ring. Off for the disabled state and reduced-motion users. */
+.la-fab:not(.la-dis) {
+  animation: la-float 3.6s ease-in-out infinite;
+  box-shadow:
+    0 8px 22px rgba(109, 63, 224, 0.38),
+    0 0 18px 2px rgba(139, 92, 246, 0.45),
+    0 2px 6px rgba(15, 23, 32, 0.18);
+}
+.la-fab:not(.la-dis)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(139, 92, 246, 0.55);
+  z-index: -1;
+  animation: la-glow 2.4s ease-out infinite;
+}
+.la-fab:not(.la-dis):hover {
+  animation-play-state: paused;
+  transform: translateY(-4px) scale(1.06);
+  box-shadow:
+    0 12px 28px rgba(109, 63, 224, 0.5),
+    0 0 26px 6px rgba(139, 92, 246, 0.6);
+}
+@keyframes la-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes la-glow {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .la-fab:not(.la-dis),
+  .la-fab:not(.la-dis)::before {
+    animation: none;
+  }
+}
+
+/* Lesson-player idle lock: the AI widget is dimmed and blurred like the lesson card (wrapper gets [inert]). */
+.lp-ai .la-w,
+.lp-ai .la-fab,
+.lp-ai .la-fab-lbl {
+  transition: filter 0.4s ease;
+}
+.lp-ai[inert] .la-w,
+.lp-ai[inert] .la-fab,
+.lp-ai[inert] .la-fab-lbl {
+  filter: blur(6px) brightness(0.75);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Lesson discussion panel (docs/plans/lesson-discussion-plan.md) */
+.ld-search { display: flex; align-items: center; gap: 8px; padding: 4px 2px 12px; color: var(--ink-muted); }
+.ld-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 13px; color: var(--ink); }
+.ld-box { display: flex; flex-direction: column; gap: 6px; padding: 12px; margin-bottom: 14px; border-radius: 10px; background: #f3f4f6; }
+.ld-box input, .ld-box textarea { width: 100%; border: 0; outline: 0; background: none; font-size: 13px; resize: none; color: var(--ink); }
+.ld-box input { font-weight: 600; padding-bottom: 6px; border-bottom: 1px solid #e1e3e6; }
+.ld-send { align-self: flex-end; padding: 6px 18px; font-size: 13px; font-weight: 600; border: 0; border-radius: 8px; background: var(--ink); color: #fff; cursor: pointer; }
+.ld-send:disabled { background: #e1e3e6; color: var(--ink-muted); cursor: default; }
+.ld-item { padding: 14px 2px; border-top: 1px solid var(--nfcap-border); }
+.ld-reply { margin-left: 14px; }
+.ld-title, .ld-title-static { display: block; width: 100%; text-align: left; font-size: 14px; font-weight: 700; border: 0; background: none; padding: 0; cursor: pointer; color: var(--ink); }
+.ld-title-static { cursor: default; font-size: 15px; margin-bottom: 6px; }
+.ld-body { margin: 4px 0 8px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.ld-muted { color: var(--ink-muted); font-style: italic; }
+.ld-meta { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--ink-muted); }
+.ld-who { font-size: 12px; color: var(--ink-muted); }
+.ld-who b { color: var(--ink); }
+.ld-tag { display: inline-block; margin: 0 6px 2px 0; padding: 1px 6px; border-radius: 4px; background: #eef0f2; font-size: 11px; font-weight: 600; color: var(--ink-muted); }
+.ld-like, .ld-link, .ld-back { border: 0; background: none; padding: 0; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--ink-muted); }
+.ld-like[aria-pressed="true"] { color: #b42318; }
+.ld-back { margin-bottom: 10px; color: var(--ink); }
+.ld-sub { margin: 14px 0 0; font-size: 12px; font-weight: 700; color: var(--ink-muted); }
+.ld-err { margin: 8px 0; font-size: 13px; color: #b42318; }
+.ld-item { padding: 18px 2px; }
+.ld-title { font-size: 15px; }
+.ld-tag { display: inline-flex; align-items: center; margin: 0 0 6px; padding: 0; background: none; font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+.ld-who .ld-tag { margin: 0 6px 0 0; }
+.ld-meta { margin-top: 2px; }
+.ld-like { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.ld-like[aria-pressed="true"] { color: #2563eb; }
+.ld-replies { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 0; border: 0; background: none; font-size: 12px; color: var(--ink-muted); cursor: pointer; }
+.ld-replies b { color: var(--ink); font-weight: 700; }
+.ld-avatars { display: inline-flex; }
+.ld-avatars i { display: grid; place-items: center; width: 24px; height: 24px; margin-left: -6px; border: 2px solid var(--surface); border-radius: 50%; background: #dbe4ff; font-size: 11px; font-style: normal; font-weight: 700; color: #3b4a8a; }
+.ld-avatars i:first-child { margin-left: 0; }
+
+/* Assigned Partner Staff row (avatar + name + Assign/Change). */
+.assign-av {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #eceef3;
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  flex: none;
+}
+
+/* Coordinator current-status card: "Waiting on / Your turn" band (docs: temp_ss/mockups/wioa-stage-panel-three-options.html, concept 3). */
+.who-band {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border: 1px solid #fed7aa;
+  background: #fff7ed;
+  border-radius: 10px;
+}
+.who-band.mine {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+.who-av {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  background: #fde4b0;
+  color: #92400e;
+}
+.who-band.mine .who-av {
+  background: #bbf7d0;
+  color: #166534;
+}
+.who-txt {
+  min-width: 0;
+  flex: 1;
+}
+.who-k {
+  font-size: 12px;
+  font-weight: 500;
+  color: #1d4ed8;
+}
+.who-n {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.who-s {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+.who-age {
+  flex: none;
+  align-self: flex-start;
+  height: 20px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  border: 1px solid rgb(202 138 4 / 0.5);
+  background: #fefce8;
+  color: #a16207;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.who-age.stalled {
+  border-color: transparent;
+  background: rgb(220 38 38 / 0.1);
+  color: #b91c1c;
+}
+
+/* ETPL interest: one quiet row (label · value · action) instead of a lone button under a heading. */
+.etpl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  margin-bottom: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.etpl-k {
+  color: var(--ink-muted);
+}
+.etpl-v {
+  font-weight: 500;
+  margin-right: auto;
+}
+.etpl-v.muted-v {
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+/* Coordinator appointment fields (mockup: temp_ss/mockups/wioa-appointment-form-options.html, option C) */
+.appt {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 20px;
+  margin: 4px 0 12px;
+}
+.appt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.appt-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.appt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -4px;
+}
+.appt-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+  cursor: pointer;
+}
+.appt-chip:hover {
+  background: var(--surface-muted);
+}
+.appt-pv {
+  padding: 12px 14px;
+  border-left: 1px solid var(--border);
+  font-size: 13px;
+}
+.appt-pv-k {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 8px;
+}
+.appt-pv-t {
+  font-size: 16px;
+  font-weight: 600;
+}
+.appt-pv-w {
+  font-weight: 500;
+}
+.appt-pv-s {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.appt-pv-n {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+@media (max-width: 720px) {
+  .appt {
+    grid-template-columns: 1fr;
+  }
+  .appt-pv {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding-left: 0;
+  }
+}
+.appt textarea,
+.appt-form textarea {
+  min-height: 56px;
+  height: 56px;
 }
