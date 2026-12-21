@@ -8,6 +8,8 @@ export type DataTableColumn<T> = {
   cell: (row: T) => ReactNode;
   align?: 'left' | 'right';
   style?: CSSProperties;
+  /** Fixed column width; omit to share the leftover space equally. */
+  width?: number | string;
 };
 
 export type DataTableProps<T> = {
@@ -116,8 +118,17 @@ export function DataTable<T>({
         {/* Fixed layout: first column gets a larger share, the rest split the remainder equally. */}
         <colgroup>
           {selectable && <col style={{ width: 44 }} />}
-          {columns.map((_, i) => (
-            <col key={i} style={i === 0 && columns.length > 2 ? { width: '30%' } : undefined} />
+          {columns.map((c, i) => (
+            <col
+              key={i}
+              style={
+                c.width
+                  ? { width: c.width }
+                  : i === 0 && columns.length > 2
+                    ? { width: '30%' }
+                    : undefined
+              }
+            />
           ))}
           {rowActions && <col style={{ width: 80 }} />}
         </colgroup>
