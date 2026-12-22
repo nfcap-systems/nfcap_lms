@@ -4,7 +4,6 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin, requireUser } from './guard';
 import { logAuditEvent } from './audit';
-import { getActiveCohortId } from '@/lib/data/cohorts';
 
 /** Cohorts & Deadlines (docs/build/LAYER1_DATA_MODEL_DESIGN.md) — admin-authoring actions here are
  * admin-only, same shape as curriculum.ts's authoring actions. UI: `src/app/admin/cohorts/CohortsView.tsx`
@@ -38,7 +37,7 @@ export async function createCohort(params: {
 }
 
 /** Exactly one Cohort is active at a time. Registration (`assignLearnerToActiveCohortIfAny`,
- * src/lib/actions/cohorts.ts) assigns new learners into whichever cohort this points at. */
+ * src/lib/assign-active-cohort.ts) assigns new learners into whichever cohort this points at. */
 export async function setActiveCohort(cohortId: string): Promise<void> {
   const admin = await requireAdmin();
   await prisma.$transaction([
@@ -52,19 +51,6 @@ export async function setActiveCohort(cohortId: string): Promise<void> {
     targetId: cohortId,
   });
   revalidatePath('/admin');
-}
-
-/** Called from signup() for the brand-new learner themselves (no session/role exists to check
- * yet) and from scripts/backfill-active-cohort.ts for existing cohortless learners. A no-op when
- * no cohort is currently active -- a visible gap for Admin to fix, not a silent dead end. */
-export async function assignLearnerToActiveCohortIfAny(learnerId: string): Promise<void> {
-  const activeCohortId = await getActiveCohortId();
-  if (!activeCohortId) return;
-  await prisma.cohortMembership.upsert({
-    where: { cohortId_learnerId: { cohortId: activeCohortId, learnerId } },
-    update: {},
-    create: { cohortId: activeCohortId, learnerId },
-  });
 }
 
 export async function updateCohort(

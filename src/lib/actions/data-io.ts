@@ -10,6 +10,7 @@ import { getProgressByLearner } from '@/lib/data/progress';
 import { getAllUsersWithRoles } from '@/lib/data/users';
 import { getWioaCases } from '@/lib/data/wioa';
 import { sendEmail } from '@/lib/email';
+import { csvEscape } from '@/lib/safe';
 
 /** ADM15-DataInOut — no backend existed for this board at all (docs/MOCKUP-INDEX.md's routing-gaps
  * list). Exports are read-only CSV generation over existing data; bulk-enroll only enrolls
@@ -18,10 +19,6 @@ import { sendEmail } from '@/lib/email';
  * app; "Add Learner" is disabled everywhere else for the same reason, see DashboardView/
  * LearnersRosterView). Restricted courses stay gated through CourseUnlock/WioaCase exactly as
  * everywhere else — bulk CSV enrollment deliberately can't bypass that. */
-
-function csvEscape(value: string): string {
-  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-}
 
 function toCsv(headers: string[], rows: string[][]): string {
   return [headers, ...rows].map((row) => row.map(csvEscape).join(',')).join('\n');

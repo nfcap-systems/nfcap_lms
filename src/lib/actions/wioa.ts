@@ -1,5 +1,6 @@
 'use server';
 
+import { safeFileName } from '@/lib/safe';
 import { revalidatePath, updateTag } from 'next/cache';
 import type { User } from '@supabase/supabase-js';
 import { prisma } from '@/lib/prisma';
@@ -429,7 +430,7 @@ export async function uploadWioaDocument(
   // file (e.g. one later rejected) stays retrievable via its WioaDocumentVersion snapshot below.
   // Uploaded before the RLS transaction opens (CLAUDE.md performance conventions — never hold a
   // pooler slot across a Storage call).
-  const path = `${user.id}/${doc.masterCaseId}/${doc.requirementId}/${Date.now()}-${file.name}`;
+  const path = `${user.id}/${doc.masterCaseId}/${doc.requirementId}/${Date.now()}-${safeFileName(file.name)}`;
   await uploadWioaDocumentFile(path, file);
 
   const role = getRole(user) ?? 'LEARNER';
@@ -1451,31 +1452,6 @@ export async function assignWioaCasePartnerStaff(
   revalidatePath(`/coordinator/${masterCaseId}`);
   revalidatePath('/partner');
   return { ok: true };
-}
-
-/** Clears a Partner Staff account's open case assignments — called when they lose the
- * PARTNER_STAFF role (`updateUserRole`, src/lib/actions/roles.ts) or get deactivated
- * (`setUserActive`, src/lib/actions/users.ts). Neither of those actions used to touch WioaCase at
- * all, so a case stayed "Assigned to [someone who can no longer act on it]" indefinitely with
- * nothing surfacing that to the Coordinator. Returns the count so the caller can fold it into its
- * own audit-log entry rather than this writing a second, separate one. `actingAdminId` is the
- * admin making the role/status change, not the Partner Staff account being unassigned — same
- * convention as `assignWioaCasePartnerStaff` passing the real caller into `withRlsContext`. */
-export async function unassignPartnerStaffCases(
-  actingAdminId: string,
-  partnerStaffId: string,
-): Promise<number> {
-  const { count } = await withRlsContext({ userId: actingAdminId, role: 'ADMIN' }, (tx) =>
-    tx.wioaCase.updateMany({
-      where: { assignedPartnerStaffId: partnerStaffId },
-      data: { assignedPartnerStaffId: null },
-    }),
-  );
-  if (count > 0) {
-    revalidatePath('/coordinator');
-    revalidatePath('/partner');
-  }
-  return count;
 }
 
 /** Partner Staff/Coordinator follow-up note on a learner's case (PTN02-LearnerDetail's "Add a

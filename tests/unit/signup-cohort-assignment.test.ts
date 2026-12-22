@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '@/lib/prisma';
-import { setActiveCohort, assignLearnerToActiveCohortIfAny } from '@/lib/actions/cohorts';
+import { setActiveCohort } from '@/lib/actions/cohorts';
+import { assignLearnerToActiveCohortIfAny } from '@/lib/assign-active-cohort';
 import { mockAuthUser } from '../setup/auth-mock';
 import { createCohort, addCohortMember, fakeUserId } from '../setup/fixtures';
 import { runBackfill } from '../../scripts/backfill-active-cohort';

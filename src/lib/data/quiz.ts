@@ -4,7 +4,6 @@ export type QuizAttemptQuestion = {
   id: string;
   prompt: string;
   options: string[];
-  correctIndex: number;
 };
 
 export type QuizForAttempt = {
@@ -31,9 +30,8 @@ function shuffle<T>(items: T[]): T[] {
  * question regardless of pool size. When `questionsPerAttempt` is set, draws that many at
  * random from the full bank; `randomizeOrder` shuffles the drawn set. Both null/false reproduce
  * today's existing behavior exactly (every question, fixed order) for every assessment that
- * hasn't opted into the new fields. Quiz scoring stays client-trusted, same as before
- * (src/lib/data/courses.ts's mapCourse already sends `correctIndex` to the client) — this
- * function only changes which/how-many questions reach the client, not the trust model.
+ * hasn't opted into the new fields. Answers are never sent
+ * here; `recordQuizAttempt` grades on the server.
  *
  * Called from `app/learner/courses/[courseId]/quiz/page.tsx`, which overrides the course's full
  * `assessment.questions` with this function's result before handing it to `QuizFlow`. */
@@ -72,7 +70,6 @@ export async function getQuizForAttempt(courseSlug: string): Promise<QuizForAtte
       id: q.id,
       prompt: q.prompt,
       options: q.options,
-      correctIndex: q.correctIndex,
     })),
   };
 }

@@ -6,7 +6,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { withRlsContext } from '@/lib/db/rls';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { getOrigin } from '@/lib/origin';
-import { assignLearnerToActiveCohortIfAny } from '@/lib/actions/cohorts';
+import { safePath } from '@/lib/safe';
+import { assignLearnerToActiveCohortIfAny } from '@/lib/assign-active-cohort';
 
 const LOGIN_LIMIT = 10;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -54,7 +55,7 @@ export async function login(_prevState: AuthFormState, formData: FormData): Prom
   // real reload. Returning the target here and letting the client do a full
   // `window.location.href` navigation (LoginAstryx.tsx) guarantees a fresh document load — the
   // same code path as the manual refresh that always fixed it.
-  return { next: next || '/' };
+  return { next: safePath(next) };
 }
 
 /** Learner self-signup (docs/product/PRODUCT_CONTEXT.md: single Admin role, no admin signup UI — Admin
