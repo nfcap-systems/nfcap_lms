@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   // the curriculum layer is separate, future work that requires the Redis cache handler and the
   // WIOA-consumer audit described in docs/build/PERFORMANCE_PLAN.md §5.1 first.
   cacheComponents: true,
+  // Sentry loads this hook by path at runtime, so file tracing misses it in the standalone build.
+  outputFileTracingIncludes: {
+    '/*': ['./node_modules/@sentry/{server-runtime-injection,server-utils,core,conventions}/**/*'],
+  },
   // Mastra is imported only from AI routes and must not be bundled.
   serverExternalPackages: ['@mastra/*'],
   experimental: {
