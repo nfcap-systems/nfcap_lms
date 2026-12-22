@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { prisma } from '@/lib/prisma';
 import type { CourseWhereInput } from '@/generated/prisma/models';
 import type {
@@ -122,16 +123,17 @@ export async function getCoursePathwayList(): Promise<CoursePathwayEntry[]> {
 
 /** All courses regardless of publish state — for admin, and for any learner-facing lookup where
  * a course a learner is already enrolled in must stay reachable even if Admin unpublished it. */
-export async function getAllCourses(): Promise<AdminCourse[]> {
+// cache(): one full-curriculum fetch per request, shared with getPublishedCourses below — pages that
+// call both (Home, Explore) used to load every lesson/block/question twice.
+export const getAllCourses = cache(async (): Promise<AdminCourse[]> => {
   const courses = await findCourses();
   return courses.map(mapCourse);
-}
+});
 
 /** Learner discovery only (Explore, Home's pathway shelf) — hides unpublished courses. Never use
  * this for an enrollment/progress/detail lookup (see getAllCourses' doc comment). */
 export async function getPublishedCourses(): Promise<AdminCourse[]> {
-  const courses = await findCourses({ isPublished: true });
-  return courses.map(mapCourse);
+  return (await getAllCourses()).filter((c) => c.published);
 }
 
 export async function getCourseBySlug(slug: string): Promise<AdminCourse | undefined> {
