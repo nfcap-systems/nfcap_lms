@@ -1,4 +1,4 @@
-import { getAllCourses, getPublishedCourses } from '@/lib/data/courses';
+import { getCourseSummaries } from '@/lib/data/courses';
 import { getLearnerProgressMap, getCourseUnlocksForLearner } from '@/lib/data/progress';
 import { getCredentialsForLearner } from '@/lib/data/credentials';
 import { getActiveAnnouncementsForViewer } from '@/lib/data/announcements';
@@ -14,8 +14,10 @@ export default async function LearnerHomePage() {
 
   // Discovery (the pathway shelf) only shows published courses; enrollment/continuation logic
   // uses the full set so a learner already enrolled never loses access if Admin unpublishes it.
-  const [allCourses, published] = await Promise.all([getAllCourses(), getPublishedCourses()]);
-  const pathway = [...published].sort((a, b) => a.pathwayOrder - b.pathwayOrder);
+  const allCourses = await getCourseSummaries();
+  const pathway = allCourses
+    .filter((c) => c.published)
+    .sort((a, b) => a.pathwayOrder - b.pathwayOrder);
 
   // None of these five depend on each other (only on `user`/`allCourses`, already resolved
   // above), so they run as one batch instead of serially. Unlike the WIOA queries below, none of

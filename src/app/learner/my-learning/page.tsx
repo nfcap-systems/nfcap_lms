@@ -1,4 +1,4 @@
-import { getAllCourses, getPublishedCourses } from '@/lib/data/courses';
+import { getCourseSummaries } from '@/lib/data/courses';
 import {
   getLearnerProgressMap,
   getCourseUnlocksForLearner,
@@ -10,8 +10,10 @@ import { MyLearningRealtimeView } from './MyLearningRealtimeView';
 
 export default async function MyLearningPage() {
   const user = await getAuthUser();
-  const [allCourses, published] = await Promise.all([getAllCourses(), getPublishedCourses()]);
-  const pathway = [...published].sort((a, b) => a.pathwayOrder - b.pathwayOrder);
+  const allCourses = await getCourseSummaries();
+  const pathway = allCourses
+    .filter((c) => c.published)
+    .sort((a, b) => a.pathwayOrder - b.pathwayOrder);
   const progressMap = user
     ? await getLearnerProgressMap(user.id)
     : ({} as Record<string, CourseProgress>);

@@ -1,4 +1,4 @@
-import { getPublishedCourses } from '@/lib/data/courses';
+import { getCourseSummaries } from '@/lib/data/courses';
 import {
   getLearnerProgressMap,
   getCourseUnlocksForLearner,
@@ -11,13 +11,13 @@ import { ExploreRealtimeView } from './ExploreRealtimeView';
 export default async function ExplorePage() {
   const user = await getAuthUser();
   const [courses, progressMap, unlocks] = await Promise.all([
-    getPublishedCourses(),
+    getCourseSummaries(),
     user ? getLearnerProgressMap(user.id) : Promise.resolve<Record<string, CourseProgress>>({}),
     user
       ? getCourseUnlocksForLearner(user.id)
       : Promise.resolve<Record<string, CourseUnlockRecord>>({}),
   ]);
-  const sorted = [...courses].sort((a, b) => a.pathwayOrder - b.pathwayOrder);
+  const sorted = courses.filter((c) => c.published).sort((a, b) => a.pathwayOrder - b.pathwayOrder);
 
   return (
     <ExploreRealtimeView
