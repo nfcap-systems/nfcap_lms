@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { getRequestOrigin } from '@/lib/origin';
+import { safePath } from '@/lib/safe';
 
 /** Verifies the token_hash from a Supabase auth email link (password recovery and signup
  * confirmation) and, on success, establishes a real session via cookies before redirecting to
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
   const origin = getRequestOrigin(request);
   const tokenHash = searchParams.get('token_hash');
   const type = searchParams.get('type') as EmailOtpType | null;
-  const next = searchParams.get('next') ?? '/';
+  const next = safePath(searchParams.get('next') ?? '/');
 
   if (tokenHash && type) {
     const supabase = await createClient();

@@ -5,7 +5,7 @@ import { createAdminClient, listAllUsers } from '@/lib/supabase/admin';
 import { isRole, type Role } from '@/lib/roles';
 import { requireAdmin } from './guard';
 import { logAuditEvent } from './audit';
-import { unassignPartnerStaffCases } from './wioa';
+import { unassignPartnerStaffCases } from '@/lib/wioa/unassign';
 
 export type UpdateRoleResult = { error: string } | { success: true };
 

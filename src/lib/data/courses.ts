@@ -57,7 +57,7 @@ type DbCourse = Awaited<ReturnType<typeof findCourses>>[number];
 // mapped to the DB's readable `slug`, not the internal cuid, so routes stay human-readable
 // (/learner/courses/safety-tools) and the not-yet-migrated progress-store's mock keys still line
 // up. Section/lesson ids stay as real DB ids since nothing routes by them.
-function mapCourse(db: DbCourse): AdminCourse {
+function mapCourse(db: DbCourse, withAnswers = false): AdminCourse {
   return {
     id: db.slug,
     code: db.code,
@@ -101,7 +101,7 @@ function mapCourse(db: DbCourse): AdminCourse {
         id: link.question.id,
         prompt: link.question.prompt,
         options: link.question.options,
-        correctIndex: link.question.correctIndex,
+        ...(withAnswers && { correctIndex: link.question.correctIndex }),
       })),
     },
   };
@@ -127,7 +127,7 @@ export async function getCoursePathwayList(): Promise<CoursePathwayEntry[]> {
 // call both (Home, Explore) used to load every lesson/block/question twice.
 export const getAllCourses = cache(async (): Promise<AdminCourse[]> => {
   const courses = await findCourses();
-  return courses.map(mapCourse);
+  return courses.map((course) => mapCourse(course));
 });
 
 /** For Home, My Learning, Explore and Certificates: same shape, but lesson `blocks`/`files` and quiz `questions`
@@ -160,9 +160,13 @@ export async function getPublishedCourses(): Promise<AdminCourse[]> {
   return (await getAllCourses()).filter((c) => c.published);
 }
 
-export async function getCourseBySlug(slug: string): Promise<AdminCourse | undefined> {
+/** `withAnswers` is for the admin curriculum editor only. */
+export async function getCourseBySlug(
+  slug: string,
+  { withAnswers = false } = {},
+): Promise<AdminCourse | undefined> {
   const course = await prisma.course.findUnique({ where: { slug }, include: courseInclude });
-  return course ? mapCourse(course) : undefined;
+  return course ? mapCourse(course, withAnswers) : undefined;
 }
 
 /** A course's assessment criteria, in display order — for Admin authoring (feature #4) and

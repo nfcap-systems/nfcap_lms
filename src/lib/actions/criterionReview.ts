@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin } from './guard';
-import { applyEvidenceStatus, type ProgressActionResult } from './progress';
+import { applyEvidenceStatus } from '@/lib/evidence-status';
+import type { ProgressActionResult } from './progress';
 import { logAuditEvent } from './audit';
 import type { AnnotationMark } from '@/lib/types/annotation';
 

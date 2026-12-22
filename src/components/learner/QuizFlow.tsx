@@ -6,7 +6,7 @@ import { showActionError } from '@/lib/toast';
 import { Badge, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { cn } from '@/lib/cn';
-import { recordQuizAttempt } from '@/lib/actions/progress';
+import { recordQuizAttempt, type QuizResult } from '@/lib/actions/progress';
 import type { QuizAttempt } from '@/lib/data/progress';
 import type { Assessment, Course } from '@/lib/types';
 
@@ -21,7 +21,7 @@ type Step = 'pre' | 'question' | 'result';
  * up, in the quiz page (`app/learner/courses/[courseId]/quiz/page.tsx` calls `getQuizForAttempt`
  * and overrides `assessment.questions` before this component ever sees it) — this component just
  * renders whatever question list it's handed, drawn or not. `maxAttempts` is read here too (see
- * `canRevealAnswers` below, fixing the answer-leakage regression from
+ * the server's `answerKey`, fixing the answer-leakage regression from
  * docs/build/CODE_VERIFICATION_AUDIT_2026-11-25.md) — the server already enforced the attempt cap
  * (`recordQuizAttempt`), this was only ever a result-screen display gap. */
 export function QuizFlow({
@@ -45,10 +45,9 @@ export function QuizFlow({
   const [answers, setAnswers] = useState<Record<string, number>>({});
   // Only set once the learner finishes a quiz in THIS session — a persisted attempt loaded fresh
   // from the DB has no per-question answers to review (recordQuizAttempt only stores the score).
-  const [sessionResult, setSessionResult] = useState<{
-    scorePercent: number;
-    passed: boolean;
-  } | null>(null);
+  const [sessionResult, setSessionResult] = useState<Extract<QuizResult, { ok: true }> | null>(
+    null,
+  );
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const total = assessment.questions.length;
@@ -72,13 +71,10 @@ export function QuizFlow({
       setQuestionIndex((i) => i + 1);
       return;
     }
-    const correct = assessment.questions.filter((q) => answers[q.id] === q.correctIndex).length;
-    const scorePercent = Math.round((correct / total) * 100);
-    const passed = correct / total >= assessment.passThreshold;
     startTransition(async () => {
-      const result = await recordQuizAttempt(course.id, scorePercent, passed);
+      const result = await recordQuizAttempt(course.id, answers);
       if (result.ok) {
-        setSessionResult({ scorePercent, passed });
+        setSessionResult(result);
         setStep('result');
         router.refresh();
       } else {
@@ -229,7 +225,6 @@ export function QuizFlow({
     const attemptsUsedAfterThisOne = attemptCount + (sessionResult ? 1 : 0);
     const attemptsRemaining =
       assessment.maxAttempts === null ? null : assessment.maxAttempts - attemptsUsedAfterThisOne;
-    const canRevealAnswers = passed || (attemptsRemaining !== null && attemptsRemaining <= 0);
 
     return (
       <div
@@ -328,7 +323,8 @@ export function QuizFlow({
               Review your answers
             </div>
             {assessment.questions.map((q) => {
-              const isCorrect = answers[q.id] === q.correctIndex;
+              const isCorrect = !sessionResult.wrongIds.includes(q.id);
+              const answer = sessionResult.answerKey?.[q.id];
               return (
                 <div
                   key={q.id}
@@ -360,12 +356,12 @@ export function QuizFlow({
                     >
                       Your answer: {q.options[answers[q.id]] ?? '—'}
                     </div>
-                    {!isCorrect && canRevealAnswers && (
+                    {!isCorrect && answer !== undefined && (
                       <div style={{ color: 'var(--status-complete)', marginTop: 2 }}>
-                        Correct answer: {q.options[q.correctIndex]}
+                        Correct answer: {q.options[answer]}
                       </div>
                     )}
-                    {!isCorrect && !canRevealAnswers && (
+                    {!isCorrect && answer === undefined && (
                       <div style={{ color: 'var(--ink-muted)', marginTop: 2, fontStyle: 'italic' }}>
                         Correct answer hidden —{' '}
                         {attemptsRemaining !== null

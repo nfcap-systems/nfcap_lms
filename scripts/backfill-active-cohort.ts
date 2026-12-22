@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { prisma } from '../src/lib/prisma';
 import { getActiveCohortId } from '../src/lib/data/cohorts';
-import { assignLearnerToActiveCohortIfAny } from '../src/lib/actions/cohorts';
+import { assignLearnerToActiveCohortIfAny } from '../src/lib/assign-active-cohort';
 
 // One-time backfill for learners who registered before Cohort.isActive existed (or while no
 // cohort was active). Every new registration auto-assigns itself going forward

@@ -15,7 +15,7 @@ export default async function CurriculumBuilderPage({
 }) {
   const [{ courseId }, { section, lesson, newLesson }] = await Promise.all([params, searchParams]);
   const [course, criteria, bankQuestions, sessions, cohortOptions] = await Promise.all([
-    getCourseBySlug(courseId),
+    getCourseBySlug(courseId, { withAnswers: true }),
     getAssessmentCriteria(courseId),
     getAllBankQuestions(),
     getUpcomingCourseSessions(courseId),

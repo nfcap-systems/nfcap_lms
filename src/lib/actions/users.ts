@@ -5,7 +5,7 @@ import { createAdminClient, listAllUsers } from '@/lib/supabase/admin';
 import { isUserActive } from '@/lib/data/users';
 import { requireAdmin } from './guard';
 import { logAuditEvent } from './audit';
-import { unassignPartnerStaffCases } from './wioa';
+import { unassignPartnerStaffCases } from '@/lib/wioa/unassign';
 
 export type SetActiveResult = { error: string } | { success: true };
 

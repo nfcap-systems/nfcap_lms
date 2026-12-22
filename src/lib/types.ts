@@ -52,7 +52,8 @@ export type QuizQuestion = {
   id: string;
   prompt: string;
   options: string[];
-  correctIndex: number;
+  /** Admin editor only; absent everywhere a learner could receive it. */
+  correctIndex?: number;
 };
 
 export type Assessment = {
