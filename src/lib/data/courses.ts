@@ -130,6 +130,30 @@ export const getAllCourses = cache(async (): Promise<AdminCourse[]> => {
   return courses.map(mapCourse);
 });
 
+/** For Home, My Learning, Explore and Certificates: same shape, but lesson `blocks`/`files` and quiz `questions`
+ * come back EMPTY and their tables are never read. Don't use it anywhere that renders them. */
+export const getCourseSummaries = cache(async (): Promise<AdminCourse[]> => {
+  const courses = await prisma.course.findMany({
+    orderBy: { pathwayOrder: 'asc' },
+    include: {
+      sections: {
+        orderBy: { order: 'asc' },
+        include: { lessons: { orderBy: { order: 'asc' } } },
+      },
+    },
+  });
+  return courses.map((course) =>
+    mapCourse({
+      ...course,
+      sections: course.sections.map((s) => ({
+        ...s,
+        lessons: s.lessons.map((l) => ({ ...l, blocks: [], files: [] })),
+      })),
+      assessment: null,
+    }),
+  );
+});
+
 /** Learner discovery only (Explore, Home's pathway shelf) — hides unpublished courses. Never use
  * this for an enrollment/progress/detail lookup (see getAllCourses' doc comment). */
 export async function getPublishedCourses(): Promise<AdminCourse[]> {

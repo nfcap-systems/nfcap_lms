@@ -63,16 +63,17 @@ Do not reopen decisions already closed in `PRODUCT_CONTEXT.md` or the client sco
   `src/components/learner/LessonAssistant.tsx` (`.la-*` in `design-system.css`). No migration, no
   pgvector; chat history is client state. Pre-filter refuses WIOA/funding/evidence/certification
   questions with no model call; a read-only `getMyProgress` tool answers progress questions.
-  **Saved chat history built, 2026-12-18 (uncommitted on `fix/ui-polish-2026-12-18`):** `AiConversation`/`AiMessage`
+  **Saved chat history built, 2026-12-18, merged to `stage` 2026-12-21 (commit `53a152f`, PR #64):** `AiConversation`/`AiMessage`
   (migration `20261218100000`, applied live, owner-only forced RLS, via `withRlsContext`), the route now takes
   `{message, conversationId?}` and loads/saves history itself, History button + resume/delete in
   `LessonAssistant.tsx`, two separate lists (lesson widget / header panel), 90-day retention (placeholder) in
   `runDataRetentionSweep`. Plan: `docs/plans/ai-chat-history-implementation-plan.md`. **Seen working in the browser by the user, 2026-12-18**
   (agent-browser couldn't log in — demo password drift, `CLAUDE.local.md` #13); data layer + RLS checked live by script,
   route by unit tests. **Still unchecked:** retention sweep against real expired rows, full test suite (no Docker); the
-  90-day number is a placeholder for NFCAP to confirm.
-  **Header panel (boards i–l, w) added afterwards on the same branch, 2026-12-17 (commit `fbdde97`,
-  not yet in a PR):** the header's "Ask AI" button (was a disabled "Soon" placeholder) opens a side
+  90-day number is a placeholder for NFCAP to confirm. **Next, not built:** RAG (pgvector retrieval)
+  to replace the 60k-char prompt stuffing — `docs/plans/ai-rag-architecture-plan.md`, awaiting approval;
+  embedding model unproven (needs a spike).
+  **Header panel (boards i–l, w) added afterwards, 2026-12-17 (commit `fbdde97`, now on `stage`):** the header's "Ask AI" button (was a disabled "Soon" placeholder) opens a side
   panel on any learner page that answers from the text of every course the learner is enrolled in,
   unlocked and past the module gate (`src/lib/ai/material.ts`, capped at 60k chars — beyond that
   lessons are silently dropped; move to retrieval/pgvector then). Same route with no

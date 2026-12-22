@@ -1,4 +1,4 @@
-import { getAllCourses, getPublishedCourses } from '@/lib/data/courses';
+import { getCourseSummaries } from '@/lib/data/courses';
 import { getCredentialsForLearner, type Credential } from '@/lib/data/credentials';
 import {
   getLearnerProgressMap,
@@ -10,8 +10,10 @@ import { CertificatesRealtimeView } from './CertificatesRealtimeView';
 
 export default async function CertificatesPage() {
   const user = await getAuthUser();
-  const [allCourses, published] = await Promise.all([getAllCourses(), getPublishedCourses()]);
-  const pathway = [...published].sort((a, b) => a.pathwayOrder - b.pathwayOrder);
+  const allCourses = await getCourseSummaries();
+  const pathway = allCourses
+    .filter((c) => c.published)
+    .sort((a, b) => a.pathwayOrder - b.pathwayOrder);
   const [credentials, progressMap, unlockedCourseSlugs] = await Promise.all([
     user ? getCredentialsForLearner(user.id, allCourses) : Promise.resolve<Credential[]>([]),
     user ? getLearnerProgressMap(user.id) : Promise.resolve<Record<string, CourseProgress>>({}),
