@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Icon } from '@/components/icons';
 import { GlobalSearch } from '@/components/layout/GlobalSearch';
 import { SidebarTrigger } from '@/components/admin-ui/sidebar';
+import { AdminAskAI } from './AdminAskAI';
 import { adminNav, type NavEntry } from '@/lib/nav';
 
 /** ADM01-Shell's `.hdr` row — collapse icon, divider, search pill on the left; the notifications
@@ -16,6 +17,7 @@ export function AdminHeader({
   headerMenus,
   navItems = adminNav,
   showInbox = false,
+  showAssistant = false,
 }: {
   /** A single `<Suspense>`-wrapped `ResolvedStaffHeaderMenus` from the layout — kept as a slot
    * rather than fetched here so this static chrome (search bar, the header's own border) never
@@ -36,6 +38,8 @@ export function AdminHeader({
   navItems?: NavEntry[];
   /** Admin only — placeholder Inbox icon (no route yet) shown before the bell. */
   showInbox?: boolean;
+  /** Admin layout only — the AI assistant button (AI02a). */
+  showAssistant?: boolean;
 }) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
@@ -43,6 +47,7 @@ export function AdminHeader({
       <SidebarTrigger className="-ml-1 md:hidden" />
       <GlobalSearch variant="bar" navItems={navItems} />
       <div className="ml-auto flex shrink-0 items-center gap-1">
+        {showAssistant && <AdminAskAI />}
         {showInbox && (
           <button
             type="button"

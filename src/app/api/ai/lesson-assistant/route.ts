@@ -1,13 +1,15 @@
 import { z } from 'zod';
 import { getLessonAssistantAgent } from '@/lib/ai/agent';
 import { lessonToText } from '@/lib/ai/lesson-text';
-import { buildMaterial } from '@/lib/ai/material';
-import { buildInstructions, buildMaterialInstructions } from '@/lib/ai/prompt';
+import { ADMIN_GUIDE } from '@/lib/ai/admin-guide';
+import { makeTotalsTool } from '@/lib/ai/admin-totals';
+import { buildAdminMaterial, buildMaterial } from '@/lib/ai/material';
+import { buildAdminInstructions, buildInstructions, buildMaterialInstructions } from '@/lib/ai/prompt';
 import { makeProgressTool } from '@/lib/ai/progress-tool';
 import { TRAILER_SEPARATOR, isLessonGrounded, splitSource, type Trailer } from '@/lib/ai/protocol';
 import { OUT_OF_SCOPE_REPLY, isOutOfScope } from '@/lib/ai/prefilter';
 import { allowMessage, msUntilAllowed } from '@/lib/ai/rate-limit';
-import { getCourseBySlug } from '@/lib/data/courses';
+import { getAllCourses, getCourseBySlug } from '@/lib/data/courses';
 import {
   getCourseProgress,
   getCourseUnlocksForLearner,
@@ -45,7 +47,8 @@ const text = (body: BodyInit, kind: string, conversationId: string) =>
 
 type Scope = {
   instructions: string;
-  tool: ReturnType<typeof makeProgressTool>;
+  /** The learner's own progress, or (admin panel) portal-wide counts. */
+  tools: Record<string, ReturnType<typeof makeProgressTool | typeof makeTotalsTool>>;
   /** Builds the citation trailer for a lesson-grounded answer (null → no chip). */
   cite: (sourceId: string | null) => Trailer | null;
 };
@@ -86,7 +89,7 @@ export async function POST(request: Request) {
     if (!lesson) return json('not_found', 404);
     lessonScope = {
       instructions: buildInstructions(lessonToText(lesson)),
-      tool: makeProgressTool([{ course, progress }]),
+      tools: { getMyProgress: makeProgressTool([{ course, progress }]) },
       cite: () => ({ cite: lesson.title }),
     };
   }
@@ -107,13 +110,30 @@ export async function POST(request: Request) {
     );
   }
 
-  if (isOutOfScope(question)) {
+  // The pre-filter would block admin how-to ("where is the WIOA email template?"); the admin prompt
+  // limits answers to course text + the portal guide instead.
+  const isAdmin = ctx.role === 'ADMIN';
+  if (!isAdmin && isOutOfScope(question)) {
     await save(OUT_OF_SCOPE_REPLY, { kind: 'refusal' }).catch((e) => console.error('[ai] save failed', e));
     return text(OUT_OF_SCOPE_REPLY, 'refusal', convId);
   }
 
   try {
     let scope = lessonScope;
+    let dropped = 0;
+    if (!scope && isAdmin) {
+      // Role comes from the session, never the request. Every course, drafts included, ungated.
+      const material = buildAdminMaterial(await getAllCourses());
+      dropped = material.dropped;
+      scope = {
+        instructions: buildAdminInstructions(material.text, ADMIN_GUIDE),
+        tools: { getTotals: makeTotalsTool() },
+        cite: (id) => {
+          const ref = id ? material.lessons.get(id) : undefined;
+          return ref ? { cite: ref.title, href: ref.href } : null;
+        },
+      };
+    }
     if (!scope) {
       // Header panel: only courses the learner is enrolled in; locked content is filtered out
       // inside buildMaterial, so it never reaches the prompt.
@@ -132,7 +152,7 @@ export async function POST(request: Request) {
       const material = buildMaterial(items, unlocks);
       scope = {
         instructions: buildMaterialInstructions(material.text),
-        tool: makeProgressTool(items),
+        tools: { getMyProgress: makeProgressTool(items) },
         cite: (id) => {
           const ref = id ? material.lessons.get(id) : undefined;
           return ref ? { cite: ref.title, href: ref.href } : null;
@@ -150,7 +170,7 @@ export async function POST(request: Request) {
         // Stop button (client abort) and a hard ceiling — Kimi latency spikes to 30–50s at times.
         abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(45_000)]),
         instructions: scope.instructions,
-        toolsets: { progress: { getMyProgress: scope.tool } },
+        toolsets: { app: scope.tools },
       },
     );
     const enc = new TextEncoder();
@@ -166,18 +186,26 @@ export async function POST(request: Request) {
           // a progress marker when the progress tool ran.
           const usedTools = (await result.toolCalls).length > 0;
           const { text: answerText, sourceId } = splitSource(answer);
-          const trailer = usedTools
+          // An admin totals answer carries its own page link: no marker, and the lesson cap is irrelevant.
+          const totals = isAdmin && usedTools && !lessonScope;
+          const trailer = totals
+            ? null
+            : usedTools
             ? { progress: true }
             : isLessonGrounded(answerText, false)
               ? scope.cite(sourceId)
               : null;
-          if (trailer) controller.enqueue(enc.encode(TRAILER_SEPARATOR + JSON.stringify(trailer)));
+          // Admin: say so when the cap cut lessons, even on a not-found answer (that is when it matters).
+          const cut = totals ? 0 : dropped;
+          const out: Trailer | null = cut ? { ...trailer, dropped: cut } : trailer;
+          if (out) controller.enqueue(enc.encode(TRAILER_SEPARATOR + JSON.stringify(out)));
           // Saved before close, so the client's "done" means the chat is resumable.
           await save(answerText, {
             kind: 'answer',
-            progress: usedTools,
+            progress: usedTools && !totals,
             cite: trailer && 'cite' in trailer ? trailer.cite : undefined,
             href: trailer && 'href' in trailer ? trailer.href : undefined,
+            dropped: cut || undefined,
           }).catch((e) => console.error('[ai] save failed', e));
           controller.close();
         } catch (e) {

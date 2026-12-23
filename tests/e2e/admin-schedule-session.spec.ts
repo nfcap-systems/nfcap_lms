@@ -9,13 +9,7 @@ function toLocalInputValue(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** `/admin/courses/[courseId]` is a dynamic route under `/admin` — exactly the pattern
- * `docs/build/DEFECTS_AND_HARDENING.md` D-11 names as having an open, unfixed `cacheComponents`
- * (PPR) "resumable slots" mismatch on every render. The Learner Calendar plan itself flagged this
- * before this spec was written (docs/plans/learner-calendar-kickoff.md, "Flag before writing this
- * one"). Quarantined for the same reason `wioa-status.spec.ts` is — not a reflection of a real bug
- * in the scheduling feature, see D-11 for the real fix options. */
-test.describe.skip('admin — schedule a course session', () => {
+test.describe('admin — schedule a course session', () => {
   test('a one-off virtual class shows up on the learner calendar', async ({ page }) => {
     const course = await createCourse();
     const admin = await E2eTestUser.create('ADMIN');
@@ -40,7 +34,7 @@ test.describe.skip('admin — schedule a course session', () => {
       await page.context().clearCookies();
       await loginAs(page, learner);
       await page.goto('/learner/calendar');
-      await expect(page.getByText('Live Q&A')).toBeVisible();
+      await expect(page.locator('.calrow-title', { hasText: 'Live Q&A' })).toBeVisible();
     } finally {
       await learner.delete();
       await admin.delete();

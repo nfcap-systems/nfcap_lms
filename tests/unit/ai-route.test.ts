@@ -10,10 +10,12 @@ const m = vi.hoisted(() => ({
   stream: vi.fn(),
   load: vi.fn(),
   save: vi.fn(),
+  role: vi.fn(),
+  allCourses: vi.fn(),
 }));
-vi.mock('@/lib/supabase/server', () => ({ getAuthUser: m.user, getRole: () => 'LEARNER' }));
+vi.mock('@/lib/supabase/server', () => ({ getAuthUser: m.user, getRole: () => m.role() }));
 vi.mock('@/lib/data/aiConversations', () => ({ loadRecent: m.load, saveTurn: m.save }));
-vi.mock('@/lib/data/courses', () => ({ getCourseBySlug: m.course }));
+vi.mock('@/lib/data/courses', () => ({ getCourseBySlug: m.course, getAllCourses: m.allCourses }));
 vi.mock('@/lib/data/progress', () => ({
   getCourseProgress: m.progress,
   getCourseUnlocksForLearner: m.unlocks,
@@ -65,6 +67,8 @@ beforeEach(() => {
   resetRateLimitForTests();
   process.env.MOONSHOT_API_KEY = 'test';
   m.user.mockResolvedValue({ id: 'u1' });
+  m.role.mockReturnValue('LEARNER');
+  m.allCourses.mockResolvedValue([]);
   m.course.mockResolvedValue(course());
   m.progress.mockResolvedValue({
     enrolled: true,
@@ -243,5 +247,79 @@ describe('POST /api/ai/lesson-assistant — header panel (no lesson)', () => {
     const res = await call(panel({ message: 'wioa funding?' }));
     expect(res.headers.get('x-ai-kind')).toBe('refusal');
     expect(m.stream).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/ai/lesson-assistant — admin panel', () => {
+  const panel = (over: object = {}) =>
+    body({ courseId: undefined, lessonId: undefined, message: 'which lessons mention thinset?', ...over });
+  const draft = { ...course(), id: 'draft-1', title: 'Draft Course' };
+
+  beforeEach(() => {
+    m.role.mockReturnValue('ADMIN');
+    m.allCourses.mockResolvedValue([draft]);
+    m.progressMap.mockResolvedValue({});
+  });
+
+  it('puts every course (drafts, ungated, no enrollment) in the prompt and links the editor', async () => {
+    m.gate.mockReturnValue(false);
+    model('Thinset is mortar.\nSOURCE: l1');
+    const res = await call(panel());
+    expect(await res.text()).toBe(
+      `Thinset is mortar.\nSOURCE: l1${TRAILER_SEPARATOR}{"cite":"Draft Course › undefined › Lesson One","href":"/admin/courses/draft-1/edit?lesson=l1"}`,
+    );
+    const { instructions } = m.stream.mock.calls[0][1];
+    expect(instructions).toContain('Thinset is mortar.');
+    expect(instructions).toContain('/admin/wioa/boards'); // the portal guide
+    expect(Object.keys(m.stream.mock.calls[0][1].toolsets.app)).toEqual(['getTotals']);
+    expect(m.progressMap).not.toHaveBeenCalled();
+  });
+  it('sends a totals answer with no progress marker', async () => {
+    model('**2 learners** are enrolled.', [{}]);
+    expect(await (await call(panel({ message: 'how many learners?' }))).text()).toBe(
+      '**2 learners** are enrolled.',
+    );
+  });
+  it('skips the WIOA pre-filter so portal how-to reaches the model', async () => {
+    model('See [Email Template](/admin/wioa/email-template).');
+    await (await call(panel({ message: 'where is the wioa email template?' }))).text();
+    expect(m.stream).toHaveBeenCalled();
+  });
+  it.each(['LEARNER', 'WIOA_COORDINATOR', 'PARTNER_STAFF'])(
+    'never gives %s the all-courses material',
+    async (role) => {
+      m.role.mockReturnValue(role);
+      m.progressMap.mockResolvedValue({});
+      model('x');
+      await call(panel());
+      expect(m.allCourses).not.toHaveBeenCalled();
+      expect(m.stream.mock.calls[0][1].instructions).not.toContain('Thinset is mortar.');
+    },
+  );
+  it('reports lessons the cap cut, even on a not-found answer', async () => {
+    const big = {
+      ...course(),
+      sections: [
+        {
+          lessons: ['a', 'b'].map((id) => ({
+            id,
+            title: id,
+            blocks: [{ id: 'b', type: 'text', content: 'x'.repeat(29_000), items: [], order: 1 }],
+          })),
+        },
+        {
+          lessons: ['c'].map((id) => ({
+            id,
+            title: id,
+            blocks: [{ id: 'b', type: 'text', content: 'x'.repeat(29_000), items: [], order: 1 }],
+          })),
+        },
+      ],
+    };
+    m.allCourses.mockResolvedValue([big]);
+    model('I couldn’t find this in your course material.');
+    const out = await (await call(panel())).text();
+    expect(out).toContain(`${TRAILER_SEPARATOR}{"dropped":1}`);
+    expect(m.save.mock.calls[0][1].meta.dropped).toBe(1);
   });
 });
