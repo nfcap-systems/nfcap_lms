@@ -26,13 +26,7 @@ test.describe('enrollment gating', () => {
     }
   });
 
-  // QUARANTINED 2026-12-07 — D-11 (docs/build/DEFECTS_AND_HARDENING.md): this test's admin
-  // step hits a dynamic [param] route under /admin, which has a confirmed, pre-existing
-  // cacheComponents (PPR) "resumable slots" tree mismatch. Failed CI run 47681397482
-  // (2026-12-06) with the exact signature also seen on wioa-status.spec.ts (same file,
-  // already quarantined for this reason). Re-enable once the Next.js 16.4.6 upgrade or the
-  // staff-shell Suspense unification lands.
-  test.skip('a RESTRICTED course has no enroll control until an admin grants access', async ({
+  test('a RESTRICTED course has no enroll control until an admin grants access', async ({
     page,
     browser,
   }) => {
@@ -54,6 +48,13 @@ test.describe('enrollment gating', () => {
       // (LearnerProfileView.tsx), not the default Overview tab.
       await adminPage.getByRole('tab', { name: 'Enrollment' }).click();
       await adminPage.getByRole('button', { name: 'Grant access' }).click();
+      // The page only live-updates through Supabase Realtime, which the local test database
+      // can't send: wait for the write, then reload.
+      await expect
+        .poll(() => prisma.courseUnlock.count({ where: { learnerId: learner.id } }))
+        .toBe(1);
+      await adminPage.reload();
+      await adminPage.getByRole('tab', { name: 'Enrollment' }).click();
       // exact: true — otherwise this also matches the "Unlocked via Admin assignment" caption.
       await expect(adminPage.getByText('Unlocked', { exact: true })).toBeVisible();
       await adminContext.close();
