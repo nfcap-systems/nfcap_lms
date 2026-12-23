@@ -24,6 +24,9 @@ import {
 } from 'lucide-react';
 import {
   GENERAL_REFUSAL,
+  ADMIN_REFUSAL,
+  NAMES_REFUSAL,
+  TOTALS_FAILED,
   NOT_FOUND,
   QUIZ_REDIRECT,
   formatReset,
@@ -51,11 +54,20 @@ type Msg = {
   kind?: Kind;
   cite?: string;
   href?: string;
+  /** Admin only: lessons the material cap cut. */
+  dropped?: number;
   rating?: 'up' | 'down';
 };
 type Notice = { kind: 'unavailable' } | { kind: 'limited'; retryAfterSec: number };
 
-const REFUSALS = [QUIZ_REDIRECT, GENERAL_REFUSAL, OUT_OF_SCOPE_REPLY];
+const REFUSALS = [
+  QUIZ_REDIRECT,
+  GENERAL_REFUSAL,
+  ADMIN_REFUSAL,
+  NAMES_REFUSAL,
+  TOTALS_FAILED,
+  OUT_OF_SCOPE_REPLY,
+];
 
 function classify(text: string, progress: boolean, header: string | null): Kind {
   const t = text.trim();
@@ -67,10 +79,10 @@ function classify(text: string, progress: boolean, header: string | null): Kind 
 // Inline **bold** and in-app [text](/learner/...) links only — nothing else from the model is
 // ever rendered as markup.
 function inline(s: string): ReactNode[] {
-  return s.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(\/learner\/[^)\s]+\))/).map((part, i) => {
+  return s.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(\/(?:learner|admin)\/[^)\s]+\))/).map((part, i) => {
     const bold = /^\*\*([^*]+)\*\*$/.exec(part);
     if (bold) return <b key={i}>{bold[1]}</b>;
-    const link = /^\[([^\]]+)\]\((\/learner\/[^)\s]+)\)$/.exec(part);
+    const link = /^\[([^\]]+)\]\((\/(?:learner|admin)\/[^)\s]+)\)$/.exec(part);
     if (link)
       return (
         <Link key={i} prefetch={false} href={link[2]} className="la-link">
@@ -113,6 +125,8 @@ type Props = {
   lessonId?: string;
   /** 'header' = side panel opened from the header button (controlled via open/onOpenChange). */
   mode?: 'floating' | 'header';
+  /** Admin portal panel: all courses + portal how-to (the server decides from the session role). */
+  admin?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 };
@@ -121,6 +135,10 @@ const HEADER_CHIPS = [
   { title: 'Where am I in my course?', sub: 'See your progress and what’s left' },
   { title: 'What’s next?', sub: 'Find your next step in the course' },
 ];
+const ADMIN_CHIPS = [
+  { title: 'Which lessons mention OSHA?', sub: 'Search across every course' },
+  { title: 'Where do I manage cohorts?', sub: 'Find a page in the admin portal' },
+];
 
 /** Lesson-player widget (floating button + panel). */
 export function LessonAssistant(props: Pick<Props, 'courseId' | 'lessonId'>) {
@@ -128,11 +146,18 @@ export function LessonAssistant(props: Pick<Props, 'courseId' | 'lessonId'>) {
 }
 
 /** Header panel — chat from any learner page, answering from all enrolled, unlocked courses. */
-export function HeaderAssistant(props: Pick<Props, 'open' | 'onOpenChange'>) {
+export function HeaderAssistant(props: Pick<Props, 'open' | 'onOpenChange' | 'admin'>) {
   return <Assistant {...props} mode="header" />;
 }
 
-function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOpenChange }: Props) {
+function Assistant({
+  courseId,
+  lessonId,
+  mode = 'floating',
+  admin = false,
+  open: openProp,
+  onOpenChange,
+}: Props) {
   const header = mode === 'header';
   const [innerOpen, setInnerOpen] = useState(false);
   const open = openProp ?? innerOpen;
@@ -215,6 +240,7 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
         kind: classify(text, !!trailer?.progress, res.headers.get('x-ai-kind')),
         cite: trailer?.cite,
         href: trailer?.href,
+        dropped: trailer?.dropped,
       });
     } catch (e) {
       if (ctl.signal.aborted) patch(bot.id, { status: 'stopped' });
@@ -267,6 +293,7 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
           kind: classify(m.text, !!m.meta?.progress, m.meta?.kind ?? null),
           cite: m.meta?.cite,
           href: m.meta?.href,
+          dropped: m.meta?.dropped,
         }),
       })),
     );
@@ -294,6 +321,14 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
 
   const limited = notice?.kind === 'limited';
   const close = () => setOpen(false);
+  const chips = admin ? ADMIN_CHIPS : HEADER_CHIPS;
+  const droppedNote = (n?: number) =>
+    n ? (
+      <div className="la-src">
+        <Info aria-hidden /> {n} {n === 1 ? 'lesson was' : 'lessons were'} too long to include, so this
+        answer may be incomplete.
+      </div>
+    ) : null;
 
   return (
     <div className="la-root">
@@ -318,7 +353,7 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
         <section
           className={cn('la-w', header && 'la-panel')}
           role="dialog"
-          aria-label={header ? 'Course assistant' : 'Lesson assistant'}
+          aria-label={admin ? 'Admin assistant' : header ? 'Course assistant' : 'Lesson assistant'}
           onKeyDown={(e) => e.key === 'Escape' && close()}
           // A link inside an answer navigates away, so the header panel gets out of the way.
           onClick={(e) => header && (e.target as HTMLElement).closest('a') && close()}
@@ -387,15 +422,23 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
                       <div className="la-botbox">
                         <Bot aria-hidden />
                       </div>
-                      <h4>Hi! I’m your NFCAP learning assistant.</h4>
-                      <p>Ask me about your course material.</p>
+                      <h4>Hi! I’m your NFCAP {admin ? 'admin' : 'learning'} assistant.</h4>
+                      <p>
+                        {admin
+                          ? 'Ask about any course, or where to find something in the portal.'
+                          : 'Ask me about your course material.'}
+                      </p>
                       {header && (
                         <div className="la-chips">
                           <div className="la-chip la-info">
-                            <b>Ask about your courses</b>
-                            <span>Ask anything about the material in your enrolled courses</span>
+                            <b>{admin ? 'Ask about any course' : 'Ask about your courses'}</b>
+                            <span>
+                              {admin
+                                ? 'Searches every course, drafts included'
+                                : 'Ask anything about the material in your enrolled courses'}
+                            </span>
                           </div>
-                          {HEADER_CHIPS.map((c) => (
+                          {chips.map((c) => (
                             <button
                               key={c.title}
                               type="button"
@@ -425,13 +468,16 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
                           <div className="la-notice la-neutral">
                             <Info aria-hidden />
                             <div>
-                              {m.text.trim()}
+                              <Rich text={m.text.trim()} />
                               {m.kind === 'notfound' && (
                                 <>
                                   <br />
-                                  Try rephrasing, or contact your trainer.
+                                  {admin
+                                    ? 'If it should exist, check the Curriculum Builder.'
+                                    : 'Try rephrasing, or contact your trainer.'}
                                 </>
                               )}
+                              {droppedNote(m.dropped)}
                             </div>
                           </div>
                         ) : (
@@ -466,6 +512,7 @@ function Assistant({ courseId, lessonId, mode = 'floating', open: openProp, onOp
                                   </span>
                                 </div>
                               )}
+                              {droppedNote(m.dropped)}
                               {m.kind === 'progress' && (
                                 <div className="la-src">
                                   <ChartColumn aria-hidden /> From your progress

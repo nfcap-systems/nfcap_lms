@@ -5,6 +5,12 @@ export const QUIZ_REDIRECT =
   "I can't help with quiz answers. Review the lesson and try the quiz yourself.";
 export const GENERAL_REFUSAL = 'I can only answer questions about your NFCAP course material.';
 
+// Admin panel only. Links must be a sub-page of /admin or the UI leaves them as plain text.
+export const ADMIN_REFUSAL = 'I can only answer questions about course content, the admin portal and totals.';
+export const NAMES_REFUSAL =
+  'I can give totals, but not names or details about individual learners. You can see them on [Learners](/admin/learners).';
+export const TOTALS_FAILED = 'I couldn’t get that number just now.';
+
 /** Separates the streamed answer from a JSON trailer, e.g. `{"cite":"Lesson title"}`. */
 export const TRAILER_SEPARATOR = '\u001e';
 
@@ -12,10 +18,11 @@ export const TRAILER_SEPARATOR = '\u001e';
 export function isLessonGrounded(answer: string, usedTools: boolean): boolean {
   if (usedTools) return false;
   const a = answer.trim();
-  return a.length > 0 && ![NOT_FOUND, QUIZ_REDIRECT, GENERAL_REFUSAL].some((p) => a.startsWith(p));
+  return a.length > 0 && ![NOT_FOUND, QUIZ_REDIRECT, GENERAL_REFUSAL, ADMIN_REFUSAL, NAMES_REFUSAL, TOTALS_FAILED].some((p) => a.startsWith(p));
 }
 
-export type Trailer = { cite?: string; href?: string; progress?: boolean };
+/** `dropped` (admin only): lessons the material cap cut, so the answer may be incomplete. */
+export type Trailer = { cite?: string; href?: string; progress?: boolean; dropped?: number };
 
 /** Splits a (possibly still-streaming) response into answer text and its optional JSON trailer. */
 export function splitTrailer(raw: string): { text: string; trailer: Trailer | null } {

@@ -5,7 +5,13 @@ import { withRlsContext, type SessionContext } from '@/lib/db/rls';
 
 /** null = header panel (course-wide); otherwise that lesson's widget. */
 export type AiScope = { courseId: string; lessonId: string } | null;
-export type AiMeta = { kind: 'answer' | 'refusal'; progress?: boolean; cite?: string; href?: string };
+export type AiMeta = {
+  kind: 'answer' | 'refusal';
+  progress?: boolean;
+  cite?: string;
+  href?: string;
+  dropped?: number;
+};
 export type StoredMessage = { role: 'user' | 'assistant'; text: string; meta: AiMeta | null };
 
 const scopeWhere = (s: AiScope) => ({ courseId: s?.courseId ?? null, lessonId: s?.lessonId ?? null });

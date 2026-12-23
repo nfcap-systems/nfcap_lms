@@ -28,6 +28,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <SidebarInset>
           <AdminHeader
             showInbox
+            showAssistant
             headerMenus={
               <Suspense fallback={<NotificationsBellSkeleton />}>
                 <ResolvedStaffHeaderMenus />
